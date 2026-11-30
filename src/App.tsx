@@ -24,7 +24,7 @@ import Settings from "./pages/Settings";
 import Auth from "./pages/Auth";
 import Onboarding from "./pages/Onboarding";
 import { RootRoute } from "./components/RootRoute";
-import { HostGate } from "./components/HostGate";
+import { HostGate, HostRouteWatcher } from "./components/HostGate";
 import NotFound from "./pages/NotFound";
 import AdminSyncTuitions from "./pages/AdminSyncTuitions";
 import MasterAdmin from "./pages/MasterAdmin";
@@ -45,6 +45,7 @@ const App = () => (
       <Sonner />
       <HostGate>
       <BrowserRouter>
+        <HostRouteWatcher />
         <ThemeProvider defaultTheme="light" storageKey="lovable-ui-theme">
           <AuthProvider>
             <MasterAdminProvider>
