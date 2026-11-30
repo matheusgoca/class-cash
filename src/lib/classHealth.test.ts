@@ -311,12 +311,14 @@ describe("composeRevenueBar (barra de composição sobre o potencial da turma)",
     const b = composeRevenueBar({ potential: 10000, contracted: 6000, received: 7200 });
     expect(b).toMatchObject({ received: 6000, toReceive: 0, idle: 4000 });
     expect(sum(b)).toBe(10000);
+    expect(b.receivedPct).toBe(60);
   });
 
   it("sem contrato: tudo é vaga (potencial pela mensalidade base), mesmo com recebido no mês", () => {
     const b = composeRevenueBar({ potential: 30000, contracted: 0, received: 450 });
     expect(b).toMatchObject({ received: 0, toReceive: 0, idle: 30000 });
     expect(sum(b)).toBe(30000);
+    expect(b.receivedPct).toBe(0);
     expect(b.contractedPct).toBe(0);
   });
 

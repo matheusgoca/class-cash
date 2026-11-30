@@ -134,7 +134,7 @@ function ClassHealthCard({ health }: { health: ClassHealth }) {
             <div className="h-full bg-success/40" style={{ width: `${bar.toReceivePct}%` }} data-testid="bar-to-receive" />
           </div>
           <p className="text-sm">
-            <span className="font-medium">{Math.round(bar.contractedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
+            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
           </p>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="bar-legend">
             <span className="flex items-center gap-1">

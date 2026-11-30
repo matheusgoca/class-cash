@@ -118,9 +118,10 @@ export interface RevenueBar {
   toReceive: number;
   /** (c) vagas ociosas = potencial − contratado (fundo cinza da barra). */
   idle: number;
+  /** (a) sobre o potencial: o segmento escuro e o "X% do potencial da turma" do card. */
   receivedPct: number;
   toReceivePct: number;
-  /** (a)+(b) sobre o potencial: o "X% do potencial da turma". */
+  /** (a)+(b) sobre o potencial. */
   contractedPct: number;
 }
 

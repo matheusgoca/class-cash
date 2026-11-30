@@ -122,4 +122,46 @@ describe("ClassHealthCards", () => {
     expect(screen.getByText("Excelente")).toBeTruthy();
     expect(screen.queryByTestId("low-occupancy")).toBeNull();
   });
+
+  describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potencial, Y = potencial", () => {
+    const potentialText = () => screen.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ");
+
+    it("recebido < contratado: X é o recebido, não o contratado", async () => {
+      seed();
+      mocks.data.tuitions_paid = [
+        { amount: 430, final_amount: 430, status: "paid", due_date: "2026-11-05", paid_date: "2026-11-05", contracts: { class_id: "A" } },
+      ];
+      render(<ClassHealthCards selectedMonth="2026-11" />);
+      await screen.findByText("1º Ano");
+      // recebido 430 + serviço 50 = 480 de 2.400 = 20% (o contratado seria 25%)
+      expect(potentialText()).toMatch(/^20% do potencial da turma \(R\$ 2\.400,00\)$/);
+      expect(screen.getByTestId("bar-received").style.width).toBe("20%");
+    });
+
+    it("recebido > contratado: X limitado ao contratado", async () => {
+      seed(); // recebido 650, contratado 600
+      render(<ClassHealthCards selectedMonth="2026-11" />);
+      await screen.findByText("1º Ano");
+      expect(potentialText()).toMatch(/^25% do potencial da turma \(R\$ 2\.400,00\)$/);
+    });
+
+    it("sem contrato: X = 0% e Y pela mensalidade base", async () => {
+      seed();
+      mocks.data.contracts = [];
+      render(<ClassHealthCards selectedMonth="2026-11" />);
+      await screen.findByText("1º Ano");
+      // 4 vagas × mensalidade base 800 = 3.200; recebido no mês (650) não entra na barra
+      expect(potentialText()).toMatch(/^0% do potencial da turma \(R\$ 3\.200,00\)$/);
+    });
+
+    it("potencial 0: 0% de R$ 0,00, sem NaN", async () => {
+      seed();
+      mocks.data.contracts = [];
+      mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 4, monthly_fee: 0, class_teachers: [] }];
+      render(<ClassHealthCards selectedMonth="2026-11" />);
+      await screen.findByText("1º Ano");
+      expect(potentialText()).toMatch(/^0% do potencial da turma \(R\$ 0,00\)$/);
+      expect(document.body.textContent).not.toMatch(/NaN/);
+    });
+  });
 });
