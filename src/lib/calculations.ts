@@ -1,3 +1,4 @@
+import { todaySaoPaulo } from "./dateUtils";
 /**
  * Financial calculation utilities
  * These functions ensure consistent calculation across the application
@@ -89,18 +90,9 @@ export function isTuitionOverdue(
 ): boolean {
   if (status === "overdue") return true;
   if (status !== "pending") return false;
-
-  // Parse as local calendar date (not UTC — 'YYYY-MM-DD' passed straight to
-  // `new Date()` parses as UTC midnight, which in negative-offset timezones
-  // like Brazil (UTC-3) makes a tuition due "today" look overdue from ~21h
-  // the day before). A tuition stays "pending" through the entire local day
-  // it's due, and only becomes overdue starting the next local day.
-  const [year, month, day] = dueDate.split('-').map(Number);
-  const due = new Date(year, month - 1, day);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  return due < today;
+  // Pendente vence no dia seguinte ao vencimento, pela data de HOJE em São Paulo (fase 2b): nem o fuso do navegador nem
+  // o UTC. Comparação de strings 'YYYY-MM-DD' (sem converter para Date, que reintroduziria o fuso).
+  return dueDate < todaySaoPaulo();
 }
 
 /**

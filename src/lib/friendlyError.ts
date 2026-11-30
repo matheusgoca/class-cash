@@ -9,6 +9,10 @@
  * friendly one.
  */
 export function getFriendlyErrorMessage(error: any, fallback?: string): string {
+  // fetchAllRows: consulta acima do teto de segurança (lista cortada). Nunca mostrar a lista como se estivesse completa.
+  if (error?.name === 'IncompleteDataError') {
+    return 'Dados incompletos: não foi possível carregar todos os registros. Recarregue a página; se continuar, fale com o suporte.';
+  }
   const code = error?.code;
   const message: string = error?.message ?? '';
 

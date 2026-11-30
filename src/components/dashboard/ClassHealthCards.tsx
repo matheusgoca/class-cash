@@ -7,9 +7,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency, formatCurrencyWhole } from "@/lib/calculations";
 import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
+import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { todaySaoPaulo } from "@/lib/dateUtils";
+import {
+  computeDelinquencyBy,
+  delinquencyServerRange,
+  formatDelinquencyRate,
+  rollingMonthsWindow,
+  ROLLING_DELINQUENCY_MONTHS,
+} from "@/lib/delinquency";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
-  computeClassDefaultRates,
   composeRevenueBar,
   classHealthAlerts,
   type AlertLevel,
@@ -42,6 +51,7 @@ interface TuitionWithClass {
   status: string;
   due_date: string;
   paid_date?: string | null;
+  payment_method?: string | null;
   contracts: { class_id: string | null } | null;
 }
 
@@ -50,6 +60,7 @@ const statusConfig = {
   good: { label: "Bom", color: "bg-success", badgeVariant: "secondary" as const },
   warning: { label: "Atenção", color: "bg-warning", badgeVariant: "secondary" as const },
   critical: { label: "Crítico", color: "bg-destructive", badgeVariant: "destructive" as const },
+  nodata: { label: "Sem dados", color: "bg-muted-foreground/40", badgeVariant: "outline" as const },
 };
 
 /** Percentual em pt-BR com até 1 casa (24,7%; 15%). */
@@ -75,8 +86,10 @@ function Chip({ tone, children, testId }: { tone: keyof typeof chipTone; childre
 }
 
 function RevenueBlock({ health }: { health: ClassHealth }) {
+  const noCapacity = health.capacity === null;
   const bar = composeRevenueBar({
-    potential: health.possibleRevenue,
+    // Sem capacidade definida não há vagas: a barra vale o contratado (fase 2b).
+    potential: health.possibleRevenue ?? health.contractedRevenue,
     contracted: health.contractedRevenue,
     received: health.receivedRevenue,
   });
@@ -98,8 +111,16 @@ function RevenueBlock({ health }: { health: ClassHealth }) {
         <div className="h-full bg-primary" style={{ width: `${bar.receivedPct}%` }} data-testid="bar-received" />
         <div className="h-full bg-success/40" style={{ width: `${bar.toReceivePct}%` }} data-testid="bar-to-receive" />
       </div>
-      <p className="text-sm">
-        <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
+      <p className="text-sm" data-testid="potential-line">
+        {noCapacity ? (
+          <>
+            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do contratado (capacidade não definida)
+          </>
+        ) : (
+          <>
+            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
+          </>
+        )}
       </p>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="bar-legend">
         <span className="flex items-center gap-1">
@@ -110,10 +131,12 @@ function RevenueBlock({ health }: { health: ClassHealth }) {
           <span className="inline-block h-2 w-2 rounded-full bg-success/40" aria-hidden="true" />
           A receber {formatCurrency(bar.toReceive)}
         </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground/20" aria-hidden="true" />
-          Vagas {formatCurrency(bar.idle)}
-        </span>
+        {!noCapacity && (
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground/20" aria-hidden="true" />
+            Vagas {formatCurrency(bar.idle)}
+          </span>
+        )}
       </p>
     </div>
   );
@@ -125,12 +148,17 @@ function AlertChips({ health }: { health: ClassHealth }) {
     <div className="flex flex-wrap gap-2" data-testid="alert-chips">
       {a.delinquency && (
         <Chip tone={a.delinquency.level} testId="chip-delinquency">
-          Inadimplência {pctBR(a.delinquency.rate)} · 12 meses
+          Inadimplência {pctBR(a.delinquency.rate)} · {ROLLING_DELINQUENCY_MONTHS} meses
         </Chip>
       )}
       {a.lowOccupancy && (
         <Chip tone={a.lowOccupancy.level} testId="chip-occupancy">
           Ocupação baixa · {Math.round(a.lowOccupancy.pct)}%
+        </Chip>
+      )}
+      {a.noBillingHistory && (
+        <Chip tone="neutral" testId="chip-no-billing">
+          Sem histórico de cobrança
         </Chip>
       )}
       {a.studentsWithoutContract > 0 && (
@@ -193,16 +221,26 @@ function ClassHealthDetails({
           <X className="h-5 w-5" aria-hidden="true" />
         </DialogClose>
         <dl className="divide-y" data-testid="class-details">
-          <DetailRow label="Alunos ativos e ocupação" value={`${health.activeStudents}/${health.capacity} · ${pctBR(health.occupancyPct)}`} />
+          <DetailRow
+            label="Alunos ativos e ocupação"
+            value={
+              health.capacity === null || health.occupancyPct === null
+                ? `${health.activeStudents} · capacidade não definida`
+                : `${health.activeStudents}/${health.capacity} · ${pctBR(health.occupancyPct)}`
+            }
+          />
           <DetailRow label="Receita contratada" value={formatCurrency(health.contractedRevenue)} />
           <DetailRow label="Recebida no mês" value={formatCurrency(health.receivedRevenue)} />
-          <DetailRow label="Potencial da turma (turma cheia)" value={formatCurrency(health.possibleRevenue)} />
+          <DetailRow
+            label="Potencial da turma (turma cheia)"
+            value={health.possibleRevenue === null ? "capacidade não definida" : formatCurrency(health.possibleRevenue)}
+          />
           <DetailRow
             label="Potencial das vagas ociosas"
-            value={formatCurrency(health.potentialRevenue)}
-            hint={`${pctBR(health.potentialPct)} do potencial`}
+            value={health.potentialRevenue === null ? "capacidade não definida" : formatCurrency(health.potentialRevenue)}
+            hint={health.potentialPct === null ? undefined : `${pctBR(health.potentialPct)} do potencial`}
           />
-          <DetailRow label="Inadimplência (12 meses)" value={pctBR(health.defaultRate)} />
+          <DetailRow label={`Inadimplência (${ROLLING_DELINQUENCY_MONTHS} meses)`} value={formatDelinquencyRate(health.defaultRate)} />
         </dl>
         <Link
           to={`/relatorios?turma=${encodeURIComponent(health.id)}`}
@@ -263,7 +301,7 @@ function ClassHealthCard({ health }: { health: ClassHealth }) {
           <div className="flex items-center justify-between border-t pt-3 text-sm" data-testid="active-students-row">
             <span className="text-muted-foreground">Alunos ativos</span>
             <span className="font-medium">
-              {health.activeStudents}/{health.capacity}
+              {health.capacity === null ? `${health.activeStudents} · capacidade não definida` : `${health.activeStudents}/${health.capacity}`}
             </span>
           </div>
 
@@ -282,88 +320,124 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
   const { schoolId } = useSchool();
   const [classes, setClasses] = useState<ClassHealth[]>([]);
   const [loading, setLoading] = useState(true);
+  const [incomplete, setIncomplete] = useState(false);
 
   const fetchClassData = useCallback(async () => {
+    setIncomplete(false);
     try {
       const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
       const year = yearNum;
       const month = monthNum - 1; // 0-indexed
       const { start, end } = monthBounds(year, month);
 
-      // Inadimplência: janela de 12 meses a partir de hoje (regra mantida; ver dívida no STATUS).
-      const twelveMonthsAgo = new Date();
-      twelveMonthsAgo.setFullYear(twelveMonthsAgo.getFullYear() - 1);
-      const cutoff = twelveMonthsAgo.toISOString().slice(0, 10);
+      // Inadimplência (delinquency.ts): 3 meses móveis terminando no mês do seletor, data de hoje em São Paulo.
+      const today = todaySaoPaulo();
+      const delinquencyWindow = rollingMonthsWindow(year, month, ROLLING_DELINQUENCY_MONTHS);
+      const delinquencyRange = delinquencyServerRange(delinquencyWindow, today);
 
       // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
+      // Listas que crescem com a escola vêm paginadas (fetchAllRows), sem o corte de 1.000 linhas da API.
+      // A inadimplência só baixa o que pode ter vencido na janela (vencimento até ontem); a conta é a de delinquency.ts.
       const [
         { data: classData, error: classError },
-        { data: studentsData, error: studentsError },
-        { data: enrollmentsData, error: enrollmentsError },
-        { data: contractsData, error: contractsError },
-        { data: delinquencyData, error: delinquencyError },
-        { data: paidData, error: paidError },
-        { data: servicesData, error: servicesError },
+        studentsData,
+        enrollmentsData,
+        contractsData,
+        delinquencyData,
+        paidData,
+        servicesData,
         { data: teachersData },
       ] = await Promise.all([
         db.from("classes")
           .select("id, name, color, max_capacity, monthly_fee, class_teachers ( teacher_id )")
           .eq("school_id", schoolId)
           .order("name"),
-        db.from("students").select("id, status").eq("school_id", schoolId),
+        fetchAllRows<HealthStudent>(() => db.from("students").select("id, status").eq("school_id", schoolId), {
+          label: "alunos",
+        }),
         // enrollments não tem school_id: o cálculo só considera alunos da lista acima (da escola).
-        db.from("enrollments").select("student_id, class_id"),
-        db.from("contracts")
-          .select("student_id, class_id, status, start_date, end_date, final_amount")
-          .eq("school_id", schoolId)
-          .eq("status", "active")
-          .lte("start_date", end)
-          .gte("end_date", start),
-        db.from("tuitions")
-          .select("final_amount, amount, status, due_date, contracts(class_id)")
-          .eq("school_id", schoolId)
-          .gte("due_date", cutoff),
-        db.from("tuitions")
-          .select("final_amount, amount, status, due_date, paid_date, contracts(class_id)")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", start)
-          .lte("paid_date", end),
-        db.from("service_charges")
-          .select("amount, student_id, status, paid_date")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", start)
-          .lte("paid_date", end),
+        fetchAllRows<HealthEnrollment>(() => db.from("enrollments").select("student_id, class_id"), { label: "matrículas" }),
+        fetchAllRows<HealthContract>(
+          () =>
+            db.from("contracts")
+              .select("student_id, class_id, status, start_date, end_date, final_amount")
+              .eq("school_id", schoolId)
+              .eq("status", "active")
+              .lte("start_date", end)
+              .gte("end_date", start),
+          { label: "contratos em vigor" },
+        ),
+        delinquencyRange
+          ? fetchAllRows<TuitionWithClass>(
+              () =>
+                db.from("tuitions")
+                  .select("final_amount, amount, status, due_date, payment_method, contracts(class_id)")
+                  .eq("school_id", schoolId)
+                  .neq("status", "cancelled")
+                  .gte("due_date", delinquencyRange.start)
+                  .lte("due_date", delinquencyRange.end),
+              { label: "mensalidades da janela de inadimplência" },
+            )
+          : Promise.resolve([] as TuitionWithClass[]),
+        fetchAllRows<TuitionWithClass>(
+          () =>
+            db.from("tuitions")
+              .select("final_amount, amount, status, due_date, paid_date, contracts(class_id)")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", start)
+              .lte("paid_date", end),
+          { label: "mensalidades pagas no mês" },
+        ),
+        fetchAllRows<{ amount: number | string; student_id: string; status: string; paid_date: string | null }>(
+          () =>
+            db.from("service_charges")
+              .select("amount, student_id, status, paid_date")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", start)
+              .lte("paid_date", end),
+          { label: "serviços pagos no mês" },
+        ),
         // teachers.salary é restrito a admin/financial no RLS: o nome vem da view sem salário.
         db.from("teachers_directory").select("id, full_name").eq("school_id", schoolId),
       ]);
 
-      const firstError =
-        classError || studentsError || enrollmentsError || contractsError || delinquencyError || paidError || servicesError;
-      if (firstError) throw firstError;
+      if (classError) throw classError;
+      // Turmas e professores vêm numa resposta só: se vier exatamente no limite, pode ter sido cortada.
+      if (checkRowCap("turmas", classData) || checkRowCap("professores", teachersData)) {
+        setIncomplete(true);
+        return;
+      }
 
       const classRows = (classData || []) as ClassRow[];
-      const enrollments = (enrollmentsData || []) as HealthEnrollment[];
-      const withClass = (rows: TuitionWithClass[] | null) =>
-        (rows || []).map((t) => ({ ...t, paid_date: t.paid_date ?? null, class_id: t.contracts?.class_id ?? null }));
+      const enrollments = enrollmentsData;
+      const withClass = (rows: TuitionWithClass[]) =>
+        rows.map((t) => ({ ...t, paid_date: t.paid_date ?? null, class_id: t.contracts?.class_id ?? null }));
 
       const receivedByClass = computeClassReceivedRevenue({
-        tuitions: withClass(paidData as TuitionWithClass[] | null),
-        serviceCharges: servicesData || [],
+        tuitions: withClass(paidData),
+        serviceCharges: servicesData,
         enrollments,
         year,
         month,
       });
-      const defaultRateByClass = computeClassDefaultRates(withClass(delinquencyData as TuitionWithClass[] | null));
+      const delinquencyByClass = computeDelinquencyBy(
+        withClass(delinquencyData).map((t) => ({ ...t, key: t.class_id })),
+        delinquencyWindow,
+        today,
+      );
+      const defaultRateByClass: Record<string, number | null> = Object.fromEntries(
+        Object.entries(delinquencyByClass).map(([k, r]) => [k, r.rate]),
+      );
 
       const metrics = computeClassHealthMetrics({
         classes: classRows,
-        students: (studentsData || []) as HealthStudent[],
+        students: studentsData,
         enrollments,
-        contracts: (contractsData || []) as HealthContract[],
+        contracts: contractsData,
         receivedByClass,
         defaultRateByClass,
         year,
@@ -387,6 +461,7 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       );
     } catch (error) {
       console.error("Error fetching class data:", error);
+      if (isIncompleteDataError(error)) setIncomplete(true);
     } finally {
       setLoading(false);
     }
@@ -419,6 +494,8 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       </div>
     );
   }
+
+  if (incomplete) return <IncompleteDataNotice area="Saúde das turmas" />;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

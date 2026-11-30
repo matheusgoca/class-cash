@@ -9,24 +9,20 @@ type Call = { table: string; filters: [string, string, unknown][] };
 const mocks = vi.hoisted(() => ({ calls: [] as Call[], data: {} as Record<string, unknown[]> }));
 
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
-vi.mock("@/integrations/supabase/client", () => {
+// Servidor PostgREST falso (filtros, ordem, range e o corte de 1.000 linhas do Supabase), montado a cada consulta com os
+// dados atuais do teste. As mensalidades "pagas no mês" e "da janela de inadimplência" ficam na mesma tabela, como no banco.
+vi.mock("@/integrations/supabase/client", async () => {
+  const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
+  const withSchool = (rows: unknown[] = []) => rows.map((r) => ({ school_id: "school-1", ...(r as object) }));
   const from = (table: string) => {
-    const call: Call = { table, filters: [] };
-    mocks.calls.push(call);
-    const builder: Record<string, unknown> = {};
-    const chain = (op: string) => (col: string, val: unknown) => {
-      call.filters.push([op, col, val]);
-      return builder;
-    };
-    for (const op of ["eq", "gte", "lte"]) builder[op] = chain(op);
-    builder.select = () => builder;
-    builder.order = () => builder;
-    builder.then = (resolve: (v: unknown) => void) => {
-      const paidQuery = call.filters.some(([op, col]) => col === "paid_date" && op === "gte");
-      const key = table === "tuitions" ? (paidQuery ? "tuitions_paid" : "tuitions_12m") : table;
-      resolve({ data: mocks.data[key] ?? [], error: null });
-    };
-    return builder;
+    const d = mocks.data;
+    const fake = createFakePostgrest({
+      ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, withSchool(v)])),
+      tuitions: withSchool([...(d.tuitions_paid ?? []), ...(d.tuitions_12m ?? [])]),
+    });
+    const q = fake.client.from(table);
+    mocks.calls.push(fake.calls[0] as unknown as Call);
+    return q;
   };
   return { supabase: { from } };
 });
@@ -76,8 +72,8 @@ function seed() {
 function seedClass({ capacity, active, paid = 0, overdue = 0 }: { capacity: number; active: number; paid?: number; overdue?: number }) {
   const ids = Array.from({ length: active }, (_, i) => `s${i}`);
   const tuitions12m = [];
-  if (paid) tuitions12m.push({ amount: paid, final_amount: paid, status: "paid", due_date: "2026-03-05", contracts: { class_id: "A" } });
-  if (overdue) tuitions12m.push({ amount: overdue, final_amount: null, status: "overdue", due_date: "2026-04-05", contracts: { class_id: "A" } });
+  if (paid) tuitions12m.push({ amount: paid, final_amount: paid, status: "paid", due_date: "2026-10-05", contracts: { class_id: "A" } });
+  if (overdue) tuitions12m.push({ amount: overdue, final_amount: null, status: "overdue", due_date: "2026-10-05", contracts: { class_id: "A" } });
   mocks.data = {
     classes: [{ id: "A", name: "1º Ano", color: null, max_capacity: capacity, monthly_fee: 500, class_teachers: [] }],
     students: ids.map((id) => ({ id, status: "active" })),
@@ -191,7 +187,7 @@ describe("etiqueta de inadimplência (12 meses)", () => {
     seedClass({ capacity: 10, active: 9, paid: 75.3, overdue: 24.7 });
     renderCards();
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
-    expect(chip.textContent).toBe("Inadimplência 24,7% · 12 meses");
+    expect(chip.textContent).toBe("Inadimplência 24,7% · 3 meses");
     expect(chip.dataset.tone).toBe("warning");
   });
 
@@ -199,7 +195,7 @@ describe("etiqueta de inadimplência (12 meses)", () => {
     seedClass({ capacity: 10, active: 9, paid: 60, overdue: 40 });
     renderCards();
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
-    expect(chip.textContent).toBe("Inadimplência 40% · 12 meses");
+    expect(chip.textContent).toBe("Inadimplência 40% · 3 meses");
     expect(chip.dataset.tone).toBe("critical");
     expect(chip.className).toMatch(/bg-destructive\/10/);
   });
@@ -282,7 +278,7 @@ describe("modal de detalhes (teclado)", () => {
     expect(details).toContain("Recebida no mêsR$ 650,00");
     expect(details).toContain("Potencial da turma (turma cheia)R$ 2.400,00");
     expect(details).toContain("Potencial das vagas ociosasR$ 1.200,0050% do potencial");
-    expect(details).toContain("Inadimplência (12 meses)0%");
+    expect(details).toContain("Inadimplência (3 meses)0,0%");
     expect(d.getByRole("link", { name: "Ver relatório da turma" }).getAttribute("href")).toBe("/relatorios?turma=A");
 
     const close = d.getByRole("button", { name: "Fechar" });
@@ -340,3 +336,42 @@ describe("consultas", () => {
     expect(services.filters).toEqual(expect.arrayContaining([["gte", "paid_date", "2026-02-01"], ["lte", "paid_date", "2026-02-28"]]));
   });
 });
+
+describe("fase 2b no card", () => {
+  it("sem nada vencido na janela: etiqueta neutra 'Sem histórico de cobrança' e nada de 'Sem alertas'", async () => {
+    seedClass({ capacity: 10, active: 9 });
+    renderCards();
+    const c = within(await cardOf());
+    const chip = c.getByTestId("chip-no-billing");
+    expect(chip.textContent).toBe("Sem histórico de cobrança");
+    expect(chip.dataset.tone).toBe("neutral");
+    expect(c.queryByTestId("chip-ok")).toBeNull();
+    expect(c.queryByTestId("chip-delinquency")).toBeNull();
+  });
+
+  it("turma sem capacidade definida: sem 30 inventado, sem etiqueta de ocupação, barra sobre o contratado", async () => {
+    seed();
+    mocks.data.classes = [{ id: "A", name: "1º Ano", color: null, max_capacity: null, monthly_fee: 800, class_teachers: [] }];
+    renderCards();
+    const c = within(await cardOf());
+    expect(c.getByTestId("active-students-row").textContent).toBe("Alunos ativos2 · capacidade não definida");
+    expect(c.getByTestId("potential-line").textContent).toMatch(/capacidade não definida/);
+    expect(c.queryByTestId("chip-occupancy")).toBeNull();
+    expect(c.getByTestId("bar-legend").textContent).not.toMatch(/Vagas/);
+  });
+
+  it("inadimplência com mais de 1.000 mensalidades na janela", async () => {
+    seedClass({ capacity: 10, active: 9 });
+    let i = 0;
+    const t = (o: Record<string, unknown>) => ({ id: `x${String(i++).padStart(6, "0")}`, contracts: { class_id: "A" }, ...o });
+    mocks.data.tuitions_12m = [
+      ...Array.from({ length: 500 }, () => t({ amount: 10, final_amount: null, status: "overdue", due_date: "2026-10-05" })),
+      ...Array.from({ length: 1500 }, () => t({ amount: 10, final_amount: 10, status: "paid", due_date: "2026-10-05" })),
+    ];
+    renderCards();
+    const chip = within(await cardOf()).getByTestId("chip-delinquency");
+    expect(chip.textContent).toBe("Inadimplência 25% · 3 meses");
+    expect(chip.dataset.tone).toBe("warning");
+  });
+});
+

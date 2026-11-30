@@ -4,6 +4,7 @@ import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from '@/contexts/SchoolContext';
 import { StudentForm } from '@/components/students/StudentForm';
 import { buildStudentPayload } from '@/lib/studentPayload';
@@ -35,36 +36,38 @@ const Students = () => {
   const fetchStudents = async () => {
     try {
       // Fetch all students
-      const { data: studentsData, error: studentsError } = await supabase
+      const buildStudents = () =>
+        supabase
         .from('students')
         .select('*')
-        .eq('school_id', schoolId)
-        .order('name');
-
-      if (studentsError) throw studentsError;
+        .eq('school_id', schoolId);
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const studentsData = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildStudents>>['data']>[number]>(buildStudents, { label: 'alunos', order: [{ column: 'name', ascending: true }] });
 
       // Fetch enrollments with class info
-      const { data: enrollmentsData, error: enrollmentsError } = await supabase
-        .from('enrollments' as any)
-        .select(`
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const enrollmentsData = await fetchAllRows<{ student_id: string; classes: { id: string; name: string } | null }>(
+        () =>
+          supabase.from('enrollments' as never).select(`
           student_id,
           classes (
             id,
             name
           )
-        `) as any;
-
-      if (enrollmentsError) throw enrollmentsError;
+        `),
+        { label: 'matrículas' },
+      );
 
       // Item I: o contrato é a fonte do valor. A coluna "Mensalidade" mostra o valor do contrato vigente
       // ou, sem contrato, a referência da turma; os campos legados do cadastro do aluno não são usados.
-      const { data: contractsData, error: contractsError } = await (supabase as any)
+      const buildContracts = () =>
+        (supabase as any)
         .from('contracts')
         .select('id, student_id, status, start_date, end_date, final_amount, discount')
         .eq('school_id', schoolId)
         .eq('status', 'active');
-
-      if (contractsError) throw contractsError;
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const contractsData = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildContracts>>['data']>[number]>(buildContracts, { label: 'contratos ativos' });
 
       // Merge student data with enrollment and active-contract data
       const studentsWithClasses = (studentsData || []).map(student => {

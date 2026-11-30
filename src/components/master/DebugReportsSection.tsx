@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,9 +48,13 @@ export function DebugReportsSection() {
         { data: schools, error: schoolsErr },
         { data: profiles, error: profilesErr },
       ] = await Promise.all([
-        (supabase as any).from('debug_reports').select('*').order('created_at', { ascending: false }),
-        (supabase as any).from('schools').select('id, name'),
-        (supabase as any).from('profiles').select('user_id, full_name, email'),
+        // Paginados (fetchAllAsResult): sem o corte de 1.000 linhas da API.
+        fetchAllAsResult<DebugReportRow>(() => (supabase as any).from('debug_reports').select('*'), {
+          label: 'relatórios de erro',
+          order: [{ column: 'created_at', ascending: false }],
+        }),
+        fetchAllAsResult(() => (supabase as any).from('schools').select('id, name'), { label: 'escolas' }),
+        fetchAllAsResult(() => (supabase as any).from('profiles').select('user_id, full_name, email'), { label: 'perfis' }),
       ]);
       if (reportsErr) throw reportsErr;
       if (schoolsErr) throw schoolsErr;

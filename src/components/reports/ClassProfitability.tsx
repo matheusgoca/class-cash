@@ -10,6 +10,8 @@ import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { formatCurrency } from "@/lib/calculations";
 import { computeClassCosts } from "@/lib/classCost";
 import { computeClassReceivedRevenue, monthBounds, type ReceivedTuition } from "@/lib/classRevenue";
+import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 
 interface ClassRow {
   id: string;
@@ -24,11 +26,13 @@ interface ClassRow {
   margin: number;        // %
 }
 
-export function ClassProfitability() {
+/** `selectedMonth` 'yyyy-MM': o seletor de mês da página de Relatórios (fase 2b; antes era sempre o mês corrente). */
+export function ClassProfitability({ selectedMonth }: { selectedMonth: string }) {
   const { schoolId } = useSchool();
   const [rows, setRows] = useState<ClassRow[]>([]);
   const [unallocatedCost, setUnallocatedCost] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [incomplete, setIncomplete] = useState(false);
   // Link "Ver relatório da turma" do card Saúde das Turmas: /relatorios?turma=<id> destaca e rola até a linha.
   const [searchParams] = useSearchParams();
   const focusClassId = searchParams.get("turma");
@@ -36,7 +40,8 @@ export function ClassProfitability() {
 
   useEffect(() => {
     if (schoolId) fetchData();
-  }, [schoolId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolId, selectedMonth]);
 
   const fetchData = async () => {
     try {
@@ -45,17 +50,18 @@ export function ClassProfitability() {
       // unidades (ex: 24 meses de mensalidade paga contra 1 mês de salário),
       // fazendo toda turma parecer cada vez mais lucrativa quanto mais tempo
       // a escola usa o sistema.
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = now.getMonth();
+      const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
+      const year = yearNum;
+      const month = monthNum - 1; // 0-indexed
       const { start: monthStart, end: monthEnd } = monthBounds(year, month);
 
       const [
         { data: classes, error: classErr },
-        { data: tuitions, error: tErr },
-        { data: enrollments, error: eErr },
-        { data: expensesData, error: expErr },
-        { data: serviceCharges, error: scErr },
+        tuitions,
+        enrollments,
+        studentRows,
+        expensesData,
+        serviceCharges,
       ] = await Promise.all([
         // Classes with embedded teacher salary info
         (supabase as any)
@@ -63,58 +69,78 @@ export function ClassProfitability() {
           .select(`id, name, level, class_teachers ( teacher_id, weekly_hours, teachers ( salary ) )`)
           .eq("school_id", schoolId),
         // Paid tuitions joined to class via contracts — só o mês corrente,
-        // pra bater com o salário (mensal) usado no custo
-        (supabase as any)
-          .from("tuitions")
-          .select("final_amount, amount, status, paid_date, contracts(class_id)")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", monthStart)
-          .lte("paid_date", monthEnd),
+        // pra bater com o salário (mensal) usado no custo. Listas paginadas (fetchAllRows): sem o corte de 1.000 linhas.
+        fetchAllRows<Omit<ReceivedTuition, "class_id"> & { contracts: { class_id: string | null } | null }>(
+          () =>
+            (supabase as any)
+              .from("tuitions")
+              .select("final_amount, amount, status, paid_date, contracts(class_id)")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", monthStart)
+              .lte("paid_date", monthEnd),
+          { label: "mensalidades pagas no mês" },
+        ),
         // Student counts per class, and student→class attribution for service
         // revenue below — enrollments has no school_id, scoped via class_id
-        (supabase as any)
-          .from("enrollments")
-          .select("student_id, class_id"),
+        fetchAllRows<{ student_id: string; class_id: string }>(
+          () => (supabase as any).from("enrollments").select("student_id, class_id"),
+          { label: "matrículas" },
+        ),
+        // Fase 2b: a contagem de alunos e o rateio per_student usam só alunos ATIVOS.
+        fetchAllRows<{ id: string; status: string | null }>(
+          () => supabase.from("students").select("id, status").eq("school_id", schoolId),
+          { label: "alunos" },
+        ),
         // Paid expenses with allocation method for cost apportionment — só o mês corrente
-        (supabase as any)
-          .from("expenses")
-          .select("amount, class_id, expense_categories(allocation_method)")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", monthStart)
-          .lte("paid_date", monthEnd),
+        fetchAllRows<{ amount: number | string; class_id: string | null; expense_categories: { allocation_method: "school" | "per_class" | "per_student" } | null }>(
+          () =>
+            (supabase as any)
+              .from("expenses")
+              .select("amount, class_id, expense_categories(allocation_method)")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", monthStart)
+              .lte("paid_date", monthEnd),
+          { label: "despesas pagas no mês" },
+        ),
         // Paid service charges (alimentação, cursos extras...), attributed via
         // student's enrollment — só o mês corrente
-        (supabase as any)
-          .from("service_charges")
-          .select("amount, student_id, status, paid_date")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", monthStart)
-          .lte("paid_date", monthEnd),
+        fetchAllRows<{ amount: number | string; student_id: string; status: string; paid_date: string | null }>(
+          () =>
+            (supabase as any)
+              .from("service_charges")
+              .select("amount, student_id, status, paid_date")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", monthStart)
+              .lte("paid_date", monthEnd),
+          { label: "serviços pagos no mês" },
+        ),
       ]);
 
       if (classErr) throw classErr;
-      if (tErr) throw tErr;
-      if (eErr) throw eErr;
-      if (expErr) throw expErr;
-      if (scErr) throw scErr;
+      if (checkRowCap("turmas", classes)) {
+        setIncomplete(true);
+        return;
+      }
 
       // Recebida no mês por turma: mesmo cálculo do card "Saúde das Turmas" do Dashboard (classRevenue.ts).
       const revenueByClass = computeClassReceivedRevenue({
-        tuitions: ((tuitions || []) as (Omit<ReceivedTuition, "class_id"> & { contracts: { class_id: string | null } | null })[]).map((t) => ({
+        tuitions: tuitions.map((t) => ({
           ...t,
           class_id: t.contracts?.class_id ?? null,
         })),
-        serviceCharges: serviceCharges || [],
-        enrollments: enrollments || [],
+        serviceCharges,
+        enrollments,
         year,
         month,
       });
 
+      const activeIds = new Set(studentRows.filter((st) => st.status === "active").map((st) => st.id));
       const studentsByClass: Record<string, number> = {};
-      for (const e of enrollments || []) {
+      for (const e of enrollments) {
+        if (!activeIds.has(e.student_id)) continue;
         studentsByClass[e.class_id] = (studentsByClass[e.class_id] || 0) + 1;
       }
 
@@ -130,7 +156,7 @@ export function ClassProfitability() {
           }))
       );
 
-      const expenseInputs = (expensesData || []).map((e: any) => ({
+      const expenseInputs = expensesData.map((e) => ({
         amount: Number(e.amount || 0),
         classId: e.class_id ?? null,
         allocationMethod: e.expense_categories?.allocation_method || 'school',
@@ -172,6 +198,7 @@ export function ClassProfitability() {
       setRows(result);
     } catch (err) {
       console.error("ClassProfitability error:", err);
+      if (isIncompleteDataError(err)) setIncomplete(true);
     } finally {
       setLoading(false);
     }
@@ -199,6 +226,8 @@ export function ClassProfitability() {
       </Card>
     );
   }
+
+  if (incomplete) return <IncompleteDataNotice area="Rentabilidade por turma" />;
 
   return (
     <div className="space-y-4">

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from "@/contexts/SchoolContext";
 import { useToast } from "@/hooks/use-toast";
 import { generateExpenses } from "@/lib/generateExpenses";
@@ -86,7 +87,8 @@ const Expenses = () => {
   const fetchExpenses = async () => {
     if (!schoolId) return;
     try {
-      const { data, error } = await (supabase as any)
+      const buildExpenses = () =>
+        (supabase as any)
         .from("expenses")
         .select(
           `
@@ -96,10 +98,9 @@ const Expenses = () => {
           classes ( name )
         `
         )
-        .eq("school_id", schoolId)
-        .order("due_date", { ascending: false });
-
-      if (error) throw error;
+        .eq("school_id", schoolId);
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const data = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildExpenses>>['data']>[number]>(buildExpenses, { label: 'despesas', order: [{ column: 'due_date', ascending: false }] });
 
       const typed: ExpenseTableRow[] = (data || []).map((item: any) => ({
         ...item,

@@ -4,6 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency } from "@/lib/calculations";
 import { buildCashTrend } from "@/lib/cashTrend";
+import { currentMonthSaoPaulo } from "@/lib/dateUtils";
+import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Cell, LineChart, Line, Legend, ReferenceLine,
@@ -17,6 +20,7 @@ export function DashboardCharts() {
   const [studentDist, setStudentDist]   = useState<any[]>([]);
   const [monthlyTrend, setMonthlyTrend] = useState<any[]>([]);
   const [loading, setLoading]           = useState(true);
+  const [incomplete, setIncomplete]     = useState(false);
 
   useEffect(() => {
     if (schoolId) fetchChartData();
@@ -24,11 +28,11 @@ export function DashboardCharts() {
 
   const fetchChartData = async () => {
     try {
-      // Build 6-month window once — used for both queries and bucketing
-      const now = new Date();
+      // Build 6-month window once — used for both queries and bucketing. Mês corrente pela data de São Paulo (não UTC).
+      const [nowYear, nowMonth] = currentMonthSaoPaulo().split("-").map(Number);
       const months: { key: string; name: string }[] = [];
       for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const d = new Date(nowYear, nowMonth - 1 - i, 1);
         months.push({
           key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
           name: d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }),
@@ -36,43 +40,63 @@ export function DashboardCharts() {
       }
       const sixMonthsAgo = months[0].key + "-01";
 
+      // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = supabase as any;
+      type PaidRow = { amount: number | string; final_amount?: number | string | null; status: string; due_date: string; paid_date: string | null };
+      // Listas que crescem com a escola vêm paginadas (fetchAllRows): sem o corte de 1.000 linhas da API, que deixava o
+      // gráfico de 6 meses com parte das pagas (ex.: 1.300 pagas em 6 meses).
+      const paidSince = (table: string, columns: string, label: string) =>
+        fetchAllRows<PaidRow>(
+          () => db.from(table).select(columns).eq("school_id", schoolId).eq("status", "paid").not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+          { label },
+        );
       const [
-        { data: classes },
-        { data: enrollments },
-        { data: tuitions },
+        { data: classes, error: classesError },
+        enrollments,
+        studentRows,
+        tuitions,
         { data: totalSalaryData },
-        { data: expenses },
-        { data: serviceCharges },
+        expenses,
+        serviceCharges,
       ] = await Promise.all([
-        supabase.from("classes").select("id, name, color, max_capacity").eq("school_id", schoolId).order("name"),
+        db.from("classes").select("id, name, color, max_capacity").eq("school_id", schoolId).order("name"),
         // enrollments has no school_id — scoped implicitly via class_id cross-reference
-        (supabase as any).from("enrollments").select("class_id"),
-        supabase.from("tuitions").select("final_amount, amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        fetchAllRows<{ class_id: string; student_id: string }>(() => db.from("enrollments").select("class_id, student_id"), {
+          label: "matrículas",
+        }),
+        // Fase 2b: o gráfico conta só alunos ATIVOS (como o KPI "Alunos ativos" e o card das turmas).
+        fetchAllRows<{ id: string; status: string | null }>(() => db.from("students").select("id, status").eq("school_id", schoolId), {
+          label: "alunos",
+        }),
+        paidSince("tuitions", "final_amount, amount, status, due_date, paid_date", "mensalidades pagas em 6 meses"),
         // teachers.salary é restrito a admin/financial no RLS — o Dashboard é
         // aberto a qualquer role, então usamos uma função que só retorna o
         // agregado, sem expor salário individual.
-        (supabase as any).rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
-        (supabase as any).from("expenses").select("amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        db.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
+        paidSince("expenses", "amount, status, due_date, paid_date", "despesas pagas em 6 meses"),
         // Serviços pagos (bloco F2): o cartão "Receita Recebida" soma serviços, então o gráfico também soma.
-        (supabase as any).from("service_charges").select("amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        paidSince("service_charges", "amount, status, due_date, paid_date", "serviços pagos em 6 meses"),
       ]);
+      if (classesError) throw classesError;
+      if (checkRowCap("turmas", classes)) {
+        setIncomplete(true);
+        return;
+      }
 
       // ── 1. Student distribution per class ──────────────────
+      const activeIds = new Set(studentRows.filter((st) => st.status === "active").map((st) => st.id));
       const countByClass: Record<string, number> = {};
-      for (const e of enrollments || []) {
+      for (const e of enrollments) {
+        if (!activeIds.has(e.student_id)) continue;
         countByClass[e.class_id] = (countByClass[e.class_id] || 0) + 1;
       }
       // Include all classes (even empty ones) so the admin sees gaps
       const dist = (classes || []).map((c: any, i: number) => ({
         name: c.name,
         alunos: countByClass[c.id] || 0,
-        capacidade: c.max_capacity || 0,
+        // Sem capacidade definida: 0 no gráfico e fora da ocupação total (fase 2b, sem 30 inventado).
+        capacidade: c.max_capacity && c.max_capacity > 0 ? c.max_capacity : 0,
         color: c.color || COLORS[i % COLORS.length],
       }));
       setStudentDist(dist);
@@ -81,21 +105,24 @@ export function DashboardCharts() {
       // Mesma conta do Saldo Realizado do cartão (calculateMonthlyBalance): mensalidades + serviços pagos, menos salários e despesas.
       // Salário não tem histórico mês a mês: o total atual se repete (como no cartão).
       const trend = buildCashTrend(months, {
-        tuitions: (tuitions || []) as any[],
-        serviceCharges: (serviceCharges || []) as any[],
-        expenses: (expenses || []) as any[],
+        tuitions,
+        serviceCharges,
+        expenses,
         monthlySalaries: Number(totalSalaryData || 0),
       });
       setMonthlyTrend(trend);
     } catch (err) {
       console.error("DashboardCharts error:", err);
+      if (isIncompleteDataError(err)) setIncomplete(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const totalStudents = studentDist.reduce((s, c) => s + c.alunos, 0);
-  const totalCapacity = studentDist.reduce((s, c) => s + c.capacidade, 0);
+  // Ocupação total só sobre turmas com capacidade definida (alunos e vagas das mesmas turmas).
+  const withCapacity = studentDist.filter((c) => c.capacidade > 0);
+  const studentsInCapacity = withCapacity.reduce((s, c) => s + c.alunos, 0);
+  const totalCapacity = withCapacity.reduce((s, c) => s + c.capacidade, 0);
 
   if (loading) {
     return (
@@ -109,6 +136,8 @@ export function DashboardCharts() {
       </div>
     );
   }
+
+  if (incomplete) return <IncompleteDataNotice area="Gráficos" />;
 
   // Chart height scales with number of classes so bars don't get squished
   const distChartHeight = Math.max(200, studentDist.length * 52);
@@ -124,8 +153,8 @@ export function DashboardCharts() {
             {totalCapacity > 0 && (
               <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Users className="h-4 w-4" />
-                {totalStudents}/{totalCapacity}
-                <span className="text-xs">({Math.round(totalStudents / totalCapacity * 100)}% ocupado)</span>
+                {studentsInCapacity}/{totalCapacity}
+                <span className="text-xs">({Math.round(studentsInCapacity / totalCapacity * 100)}% ocupado)</span>
               </span>
             )}
           </div>
@@ -182,6 +211,7 @@ export function DashboardCharts() {
       <Card className="lg:col-span-1">
         <CardHeader>
           <CardTitle>Receita vs Custo (Últimos 6 Meses)</CardTitle>
+          <p className="text-xs text-muted-foreground">O salário de hoje se repete nos meses anteriores (não há histórico de salário).</p>
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>
@@ -190,7 +220,7 @@ export function DashboardCharts() {
               <XAxis dataKey="name" tick={{ fontSize: 12 }} />
               <YAxis tickFormatter={v => formatCurrency(v)} width={90} tick={{ fontSize: 11 }} />
               <Tooltip formatter={(v: any, name: string) => [formatCurrency(Number(v)), name === "receita" ? "Receita" : "Custo"]} />
-              <Legend formatter={v => v === "receita" ? "Receita" : "Custo (salários + despesas)"} />
+              <Legend formatter={v => v === "receita" ? "Receita" : "Custo (salário atual + despesas)"} />
               <Bar dataKey="receita" fill="#10B981" radius={[4, 4, 0, 0]} />
               <Bar dataKey="custo"   fill="#EF4444" radius={[4, 4, 0, 0]} />
             </BarChart>
@@ -202,6 +232,7 @@ export function DashboardCharts() {
       <Card className="lg:col-span-2">
         <CardHeader>
           <CardTitle>Evolução do Resultado Líquido (Últimos 6 Meses)</CardTitle>
+          <p className="text-xs text-muted-foreground">Calculado com o salário atual em todos os meses.</p>
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>

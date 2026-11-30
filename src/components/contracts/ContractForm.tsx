@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from "@/contexts/SchoolContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,14 +161,14 @@ export function ContractForm({ contract, onSubmit, onCancel }: ContractFormProps
 
   const fetchStudents = async () => {
     try {
-      const { data, error } = await (supabase as any)
+      const buildStudents = () =>
+        (supabase as any)
         .from('students')
         .select('id, name, full_name')
         .eq('school_id', schoolId)
-        .eq('status', 'active')
-        .order('full_name');
-
-      if (error) throw error;
+        .eq('status', 'active');
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const data = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildStudents>>['data']>[number]>(buildStudents, { label: 'alunos ativos', order: [{ column: 'full_name', ascending: true }] });
       setStudents((data || []).map((s: any) => ({ id: s.id, name: s.full_name })));
     } catch (error) {
       console.error('Error fetching students:', error);

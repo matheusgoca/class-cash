@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   computeClassHealthMetrics,
-  computeClassDefaultRates,
   classHealthStatus,
   composeRevenueBar,
   classHealthAlerts,
@@ -34,7 +33,7 @@ function run(opts: {
   enrollments?: HealthEnrollment[];
   contracts?: HealthContract[];
   received?: Record<string, number>;
-  defaultRate?: number;
+  defaultRate?: number | null;
   year?: number;
   month?: number;
 }) {
@@ -47,7 +46,7 @@ function run(opts: {
     enrollments,
     contracts: opts.contracts ?? [],
     receivedByClass: opts.received ?? {},
-    defaultRateByClass: { A: opts.defaultRate ?? 0 },
+    defaultRateByClass: { A: opts.defaultRate === undefined ? 0 : opts.defaultRate },
     year: opts.year ?? YEAR,
     month: opts.month ?? NOV,
   });
@@ -125,19 +124,41 @@ describe("computeClassHealthMetrics", () => {
     expect(m.potentialPct).toBe(80);
   });
 
-  it("sem capacidade cadastrada usa 30; sem contrato e sem mensalidade base tudo vira 0, nunca NaN", () => {
-    const nullCap = run({ cls: { max_capacity: null, monthly_fee: null }, students: [active("s1")] });
-    expect(nullCap.capacity).toBe(30);
-    expect(nullCap.possibleRevenue).toBe(0);
-    expect(nullCap.potentialRevenue).toBe(0);
-    expect(nullCap.potentialPct).toBe(0);
-    expectFinite(nullCap);
+  it("sem capacidade definida (null ou 0): capacidade, ocupação, vagas e potencial ficam null; nada de 30 inventado", () => {
+    for (const max_capacity of [null, 0]) {
+      const m = run({ cls: { max_capacity, monthly_fee: 400 }, students: [active("s1")], contracts: [contract({ student_id: "s1", final_amount: 500 })] });
+      expect(m.capacity).toBeNull();
+      expect(m.occupancyPct).toBeNull();
+      expect(m.idleSeats).toBeNull();
+      expect(m.possibleRevenue).toBeNull();
+      expect(m.potentialRevenue).toBeNull();
+      expect(m.potentialPct).toBeNull();
+      expect(m.activeStudents).toBe(1);
+      expect(m.contractedRevenue).toBe(500);
+    }
+  });
 
-    const zeroCap = run({ cls: { max_capacity: 0, monthly_fee: 400 }, students: [active("s1")] });
-    expect(zeroCap.capacity).toBe(30);
-    expect(zeroCap.possibleRevenue).toBe(12000);
-    expect(zeroCap.potentialRevenue).toBe(11600);
-    expectFinite(zeroCap);
+  it("sem capacidade, o status vem só da inadimplência; sem os dois, 'nodata'", () => {
+    expect(run({ cls: { max_capacity: null }, defaultRate: 40 }).status).toBe("critical");
+    expect(run({ cls: { max_capacity: null }, defaultRate: 2 }).status).toBe("excellent");
+    expect(run({ cls: { max_capacity: null }, defaultRate: null }).status).toBe("nodata");
+  });
+
+  it("sem histórico de cobrança (taxa null): o status vem só da ocupação", () => {
+    const students = ["a", "b", "c", "d", "e"].map(active); // 5 de 10 = 50%
+    const m = run({ students, defaultRate: null });
+    expect(m.defaultRate).toBeNull();
+    expect(m.status).toBe("warning");
+    const full = run({ cls: { max_capacity: 5 }, students, defaultRate: null });
+    expect(full.status).toBe("excellent");
+  });
+
+  it("sem contrato e sem mensalidade base: potencial 0, nunca NaN", () => {
+    const m = run({ cls: { max_capacity: 10, monthly_fee: null }, students: [active("s1")] });
+    expect(m.possibleRevenue).toBe(0);
+    expect(m.potentialRevenue).toBe(0);
+    expect(m.potentialPct).toBe(0);
+    expectFinite(m);
   });
 
   it("bolsista (valor final 0) entra no ticket médio real e não é 'sem contrato'", () => {
@@ -275,28 +296,6 @@ describe("classHealthStatus (limiares mantidos)", () => {
   });
 });
 
-describe("computeClassDefaultRates (regra de 12 meses mantida)", () => {
-  it("vencidas ÷ (pagas + vencidas); pendente no prazo não entra", () => {
-    const rates = computeClassDefaultRates([
-      { class_id: "A", status: "paid", amount: 900, final_amount: 900, due_date: "2026-01-05" },
-      { class_id: "A", status: "overdue", amount: 100, final_amount: null, due_date: "2026-02-05" },
-      { class_id: "A", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
-      { class_id: "B", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
-      { class_id: null, status: "overdue", amount: 500, final_amount: null, due_date: "2026-02-05" },
-    ]);
-    expect(rates.A).toBeCloseTo(10);
-    expect(rates.B ?? 0).toBe(0);
-  });
-
-  it("pendente com vencimento passado conta como vencida", () => {
-    const rates = computeClassDefaultRates([
-      { class_id: "A", status: "pending", amount: 100, final_amount: null, due_date: "2020-01-05" },
-      { class_id: "A", status: "paid", amount: 100, final_amount: 100, due_date: "2020-01-05" },
-    ]);
-    expect(rates.A).toBe(50);
-  });
-});
-
 describe("composeRevenueBar (barra de composição sobre o potencial da turma)", () => {
   const sum = (b: ReturnType<typeof composeRevenueBar>) => b.received + b.toReceive + b.idle;
 
@@ -394,6 +393,17 @@ describe("classHealthAlerts (etiquetas do card; cortes = os do status)", () => {
     const a = alerts(30, 20);
     expect(a.lowOccupancy?.level).toBe("critical");
     expect(a.delinquency?.level).toBe("warning");
+  });
+
+  it("sem histórico de cobrança (taxa null): etiqueta neutra, sem etiqueta de inadimplência e sem 'Sem alertas'", () => {
+    const a = classHealthAlerts({ occupancyPct: 85, defaultRate: null, studentsWithoutContract: 0 });
+    expect(a.noBillingHistory).toBe(true);
+    expect(a.delinquency).toBeNull();
+    expect(a.none).toBe(false);
+  });
+
+  it("sem capacidade definida (ocupação null): nunca etiqueta de ocupação", () => {
+    expect(classHealthAlerts({ occupancyPct: null, defaultRate: 0, studentsWithoutContract: 0 }).lowOccupancy).toBeNull();
   });
 
   it("Sem alertas: só quando nenhuma etiqueta se aplica (inclusive a de alunos sem contrato)", () => {
