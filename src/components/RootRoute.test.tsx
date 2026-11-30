@@ -39,9 +39,9 @@ describe('RootRoute por domínio', () => {
     expect(screen.queryByText('TELA DE LOGIN')).toBeNull();
   });
 
-  it('usuário logado: dashboard em qualquer host (como hoje)', () => {
+  it('usuário logado nos hosts do app, previews e localhost: dashboard (navegação interna)', () => {
     auth.user = { id: 'u1' };
-    for (const h of ['app.classcash.com.br', 'classcash.com.br', 'localhost']) {
+    for (const h of ['app.classcash.com.br', 'class-cash-tan.vercel.app', 'localhost']) {
       cleanup();
       renderAt(h);
       expect(screen.getByText('DASHBOARD')).toBeTruthy();
@@ -71,5 +71,52 @@ describe('RootRoute por domínio', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('LANDING')).toBeTruthy();
+  });
+});
+
+describe('RootRoute com sessão em domínio de LP (item A)', () => {
+  const renderLanding = (hostname: string, replace: (url: string) => void) =>
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<RootRoute hostname={hostname} replace={replace} />} />
+          <Route path="/dashboard" element={<div>DASHBOARD</div>} />
+          <Route path="/master" element={<div>PAINEL MASTER</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it.each(['classcash.com.br', 'www.classcash.com.br', 'WWW.ClassCash.com.br.'])('em %s: redirect absoluto para o app, sem passar por /dashboard local', (h) => {
+    auth.user = { id: 'u1' };
+    const replace = vi.fn();
+    renderLanding(h, replace);
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith('https://app.classcash.com.br/');
+    expect(screen.queryByText('DASHBOARD')).toBeNull();
+    expect(screen.queryByText('LANDING')).toBeNull();
+  });
+
+  it('master logado em classcash.com.br também vai para o app (o app decide /master)', () => {
+    auth.user = { id: 'u1' };
+    master.isMasterAdmin = true;
+    const replace = vi.fn();
+    renderLanding('classcash.com.br', replace);
+    expect(replace).toHaveBeenCalledWith('https://app.classcash.com.br/');
+    expect(screen.queryByText('PAINEL MASTER')).toBeNull();
+  });
+
+  it('visitante em classcash.com.br continua na LP, sem redirect', () => {
+    const replace = vi.fn();
+    renderLanding('classcash.com.br', replace);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByText('LANDING')).toBeTruthy();
+  });
+
+  it('sessão carregando em classcash.com.br: nada acontece ainda', () => {
+    auth.loading = true;
+    auth.user = { id: 'u1' };
+    const replace = vi.fn();
+    renderLanding('classcash.com.br', replace);
+    expect(replace).not.toHaveBeenCalled();
   });
 });

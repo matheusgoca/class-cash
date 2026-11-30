@@ -6,7 +6,7 @@
 
 - ✅ PR #69 mergeado: valores monetários sem "R$ NaN", login só por convite (aba Cadastrar removida) e linha do próprio usuário na Equipe com selo "Você". Suíte 551, tsc 6, eslint 264.
 - ✅ **Card "Saúde das Turmas"** com a definição de produto (30/11, **PR #71 mergeado**, merge `e9f2d73`; sem migration nem deploy de função): alunos ativos sobre a capacidade, receita contratada (contratos em vigor no mês do seletor), possível (capacidade × ticket médio real; sem contrato, a mensalidade base), potencial das vagas ociosas em R$ e %, recebida no mês (`classRevenue.ts`, mesmo critério do Saldo Realizado e do Relatórios), inadimplência "(12 meses)" sem mudar a regra e "N alunos sem contrato ativo". O mês do seletor subiu para o `Index`. Na Colegio Teste nenhuma turma mudou de status (as 8 seguem Crítico). eslint baixou para 256.
-- Item A (redirecionamento do domínio raiz com sessão) ainda sem PR; teste real do convite pelo PM; SMTP próprio no Auth; template do convite com `{{ .Data.school_name }}`.
+- Item A (redirecionamento do domínio raiz com sessão): **corrigido em 30/11** (branch `fix/item-a-redirect-raiz-com-sessao`). Causa: o `HostGate` só via a URL da carga inicial e o `RootRoute` navegava para `/dashboard` do lado do cliente, deixando o app em `classcash.com.br/dashboard`. Agora o `RootRoute` com sessão em `classcash.com.br`/`www` faz redirect absoluto para `https://app.classcash.com.br/` (o app decide `/dashboard`, `/master` ou `/auth`; a sessão do domínio da LP não vale no do app, então pode pedir login) e o `HostRouteWatcher`, dentro do `BrowserRouter`, repete a regra do `HostGate` a cada mudança de rota. Pendentes: teste real do convite pelo PM; SMTP próprio no Auth; template do convite com `{{ .Data.school_name }}`.
 
 ## Onde estamos
 
