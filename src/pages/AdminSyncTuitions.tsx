@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { generateTuitions } from "@/lib/generateTuitions";
 import { useSchool } from "@/contexts/SchoolContext";
 import { Button } from "@/components/ui/button";
@@ -35,11 +36,11 @@ export default function AdminSyncTuitions() {
     setResults([]);
 
     // 1. Fetch all active contracts for this school
-    const { data: contracts, error } = await (supabase as any)
-      .from("contracts")
-      .select("id, student_id, students(full_name)")
-      .eq("school_id", schoolId)
-      .eq("status", "active");
+    // Paginado (fetchAllAsResult): sem o corte de 1.000 linhas da API, que deixaria contratos sem sincronizar.
+    const { data: contracts, error } = await fetchAllAsResult<{ id: string; student_id: string; students: { full_name: string } | null }>(
+      () => (supabase as any).from("contracts").select("id, student_id, students(full_name)").eq("school_id", schoolId).eq("status", "active"),
+      { label: "contratos ativos" },
+    ).catch((e: unknown) => ({ data: null, error: e }));
 
     if (error || !contracts) {
       setResults([{

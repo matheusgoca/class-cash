@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency } from "@/lib/calculations";
 import { buildCashTrend } from "@/lib/cashTrend";
+import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Cell, LineChart, Line, Legend, ReferenceLine,
@@ -17,6 +19,7 @@ export function DashboardCharts() {
   const [studentDist, setStudentDist]   = useState<any[]>([]);
   const [monthlyTrend, setMonthlyTrend] = useState<any[]>([]);
   const [loading, setLoading]           = useState(true);
+  const [incomplete, setIncomplete]     = useState(false);
 
   useEffect(() => {
     if (schoolId) fetchChartData();
@@ -36,36 +39,46 @@ export function DashboardCharts() {
       }
       const sixMonthsAgo = months[0].key + "-01";
 
+      // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = supabase as any;
+      type PaidRow = { amount: number | string; final_amount?: number | string | null; status: string; due_date: string; paid_date: string | null };
+      // Listas que crescem com a escola vêm paginadas (fetchAllRows): sem o corte de 1.000 linhas da API, que deixava o
+      // gráfico de 6 meses com parte das pagas (ex.: 1.300 pagas em 6 meses).
+      const paidSince = (table: string, columns: string, label: string) =>
+        fetchAllRows<PaidRow>(
+          () => db.from(table).select(columns).eq("school_id", schoolId).eq("status", "paid").not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+          { label },
+        );
       const [
-        { data: classes },
-        { data: enrollments },
-        { data: tuitions },
+        { data: classes, error: classesError },
+        enrollments,
+        tuitions,
         { data: totalSalaryData },
-        { data: expenses },
-        { data: serviceCharges },
+        expenses,
+        serviceCharges,
       ] = await Promise.all([
-        supabase.from("classes").select("id, name, color, max_capacity").eq("school_id", schoolId).order("name"),
+        db.from("classes").select("id, name, color, max_capacity").eq("school_id", schoolId).order("name"),
         // enrollments has no school_id — scoped implicitly via class_id cross-reference
-        (supabase as any).from("enrollments").select("class_id"),
-        supabase.from("tuitions").select("final_amount, amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        fetchAllRows<{ class_id: string }>(() => db.from("enrollments").select("class_id"), { label: "matrículas" }),
+        paidSince("tuitions", "final_amount, amount, status, due_date, paid_date", "mensalidades pagas em 6 meses"),
         // teachers.salary é restrito a admin/financial no RLS — o Dashboard é
         // aberto a qualquer role, então usamos uma função que só retorna o
         // agregado, sem expor salário individual.
-        (supabase as any).rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
-        (supabase as any).from("expenses").select("amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        db.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
+        paidSince("expenses", "amount, status, due_date, paid_date", "despesas pagas em 6 meses"),
         // Serviços pagos (bloco F2): o cartão "Receita Recebida" soma serviços, então o gráfico também soma.
-        (supabase as any).from("service_charges").select("amount, status, due_date, paid_date")
-          .eq("school_id", schoolId).eq("status", "paid")
-          .not("paid_date", "is", null).gte("paid_date", sixMonthsAgo),
+        paidSince("service_charges", "amount, status, due_date, paid_date", "serviços pagos em 6 meses"),
       ]);
+      if (classesError) throw classesError;
+      if (checkRowCap("turmas", classes)) {
+        setIncomplete(true);
+        return;
+      }
 
       // ── 1. Student distribution per class ──────────────────
       const countByClass: Record<string, number> = {};
-      for (const e of enrollments || []) {
+      for (const e of enrollments) {
         countByClass[e.class_id] = (countByClass[e.class_id] || 0) + 1;
       }
       // Include all classes (even empty ones) so the admin sees gaps
@@ -81,14 +94,15 @@ export function DashboardCharts() {
       // Mesma conta do Saldo Realizado do cartão (calculateMonthlyBalance): mensalidades + serviços pagos, menos salários e despesas.
       // Salário não tem histórico mês a mês: o total atual se repete (como no cartão).
       const trend = buildCashTrend(months, {
-        tuitions: (tuitions || []) as any[],
-        serviceCharges: (serviceCharges || []) as any[],
-        expenses: (expenses || []) as any[],
+        tuitions,
+        serviceCharges,
+        expenses,
         monthlySalaries: Number(totalSalaryData || 0),
       });
       setMonthlyTrend(trend);
     } catch (err) {
       console.error("DashboardCharts error:", err);
+      if (isIncompleteDataError(err)) setIncomplete(true);
     } finally {
       setLoading(false);
     }
@@ -109,6 +123,8 @@ export function DashboardCharts() {
       </div>
     );
   }
+
+  if (incomplete) return <IncompleteDataNotice area="Gráficos" />;
 
   // Chart height scales with number of classes so bars don't get squished
   const distChartHeight = Math.max(200, studentDist.length * 52);

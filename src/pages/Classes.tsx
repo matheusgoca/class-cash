@@ -4,6 +4,7 @@ import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from '@/contexts/SchoolContext';
 import { ClassForm } from '@/components/classes/ClassForm';
 import { ClassTable } from '@/components/classes/ClassTable';
@@ -52,11 +53,12 @@ const Classes = () => {
 
       // Get student counts for each class via enrollments
       // enrollments has no school_id — class_ids already scoped to this school above
-      const { data: enrollments, error: enrollmentError } = await (supabase as any)
+      const buildEnrollments = () =>
+        (supabase as any)
         .from('enrollments')
         .select('class_id');
-
-      if (enrollmentError) throw enrollmentError;
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const enrollments = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildEnrollments>>['data']>[number]>(buildEnrollments, { label: 'matrículas' });
 
       const counts = (enrollments || []).reduce((acc: any, enrollment: any) => {
         if (enrollment.class_id) {

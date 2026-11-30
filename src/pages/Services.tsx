@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from "@/contexts/SchoolContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -26,13 +27,13 @@ const Services = () => {
     if (!schoolId) return;
     setLoading(true);
     try {
-      const { data, error } = await (supabase as any)
+      const buildServiceCharges = () =>
+        (supabase as any)
         .from("service_charges")
         .select("id, description, amount, status, due_date, paid_date, payment_method, students(full_name), school_services(name)")
-        .eq("school_id", schoolId)
-        .order("due_date", { ascending: false });
-
-      if (error) throw error;
+        .eq("school_id", schoolId);
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const data = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildServiceCharges>>['data']>[number]>(buildServiceCharges, { label: 'serviços', order: [{ column: 'due_date', ascending: false }] });
 
       setCharges((data || []).map((c: any) => ({
         id: c.id,

@@ -6,6 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency } from "@/lib/calculations";
 import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
+import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { toDateStr } from "@/lib/dateUtils";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
   computeClassDefaultRates,
@@ -197,8 +200,10 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
   const { schoolId } = useSchool();
   const [classes, setClasses] = useState<ClassHealth[]>([]);
   const [loading, setLoading] = useState(true);
+  const [incomplete, setIncomplete] = useState(false);
 
   const fetchClassData = useCallback(async () => {
+    setIncomplete(false);
     try {
       const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
       const year = yearNum;
@@ -213,72 +218,98 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
+      // Listas que crescem com a escola vêm paginadas (fetchAllRows), sem o corte de 1.000 linhas da API.
+      // A inadimplência de 12 meses só baixa o que entra na conta: pagas, vencidas e pendentes já vencidas (pendente no
+      // prazo e cancelada não contam em computeClassDefaultRates). A regra de cálculo não muda.
+      const today = toDateStr(new Date());
       const [
         { data: classData, error: classError },
-        { data: studentsData, error: studentsError },
-        { data: enrollmentsData, error: enrollmentsError },
-        { data: contractsData, error: contractsError },
-        { data: delinquencyData, error: delinquencyError },
-        { data: paidData, error: paidError },
-        { data: servicesData, error: servicesError },
+        studentsData,
+        enrollmentsData,
+        contractsData,
+        delinquencyData,
+        paidData,
+        servicesData,
         { data: teachersData },
       ] = await Promise.all([
         db.from("classes")
           .select("id, name, color, max_capacity, monthly_fee, class_teachers ( teacher_id )")
           .eq("school_id", schoolId)
           .order("name"),
-        db.from("students").select("id, status").eq("school_id", schoolId),
+        fetchAllRows<HealthStudent>(() => db.from("students").select("id, status").eq("school_id", schoolId), {
+          label: "alunos",
+        }),
         // enrollments não tem school_id: o cálculo só considera alunos da lista acima (da escola).
-        db.from("enrollments").select("student_id, class_id"),
-        db.from("contracts")
-          .select("student_id, class_id, status, start_date, end_date, final_amount")
-          .eq("school_id", schoolId)
-          .eq("status", "active")
-          .lte("start_date", end)
-          .gte("end_date", start),
-        db.from("tuitions")
-          .select("final_amount, amount, status, due_date, contracts(class_id)")
-          .eq("school_id", schoolId)
-          .gte("due_date", cutoff),
-        db.from("tuitions")
-          .select("final_amount, amount, status, due_date, paid_date, contracts(class_id)")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", start)
-          .lte("paid_date", end),
-        db.from("service_charges")
-          .select("amount, student_id, status, paid_date")
-          .eq("school_id", schoolId)
-          .eq("status", "paid")
-          .gte("paid_date", start)
-          .lte("paid_date", end),
+        fetchAllRows<HealthEnrollment>(() => db.from("enrollments").select("student_id, class_id"), { label: "matrículas" }),
+        fetchAllRows<HealthContract>(
+          () =>
+            db.from("contracts")
+              .select("student_id, class_id, status, start_date, end_date, final_amount")
+              .eq("school_id", schoolId)
+              .eq("status", "active")
+              .lte("start_date", end)
+              .gte("end_date", start),
+          { label: "contratos em vigor" },
+        ),
+        fetchAllRows<TuitionWithClass>(
+          () =>
+            db.from("tuitions")
+              .select("final_amount, amount, status, due_date, contracts(class_id)")
+              .eq("school_id", schoolId)
+              .gte("due_date", cutoff)
+              .or(`status.eq.paid,status.eq.overdue,and(status.eq.pending,due_date.lt.${today})`),
+          { label: "mensalidades de 12 meses" },
+        ),
+        fetchAllRows<TuitionWithClass>(
+          () =>
+            db.from("tuitions")
+              .select("final_amount, amount, status, due_date, paid_date, contracts(class_id)")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", start)
+              .lte("paid_date", end),
+          { label: "mensalidades pagas no mês" },
+        ),
+        fetchAllRows<{ amount: number | string; student_id: string; status: string; paid_date: string | null }>(
+          () =>
+            db.from("service_charges")
+              .select("amount, student_id, status, paid_date")
+              .eq("school_id", schoolId)
+              .eq("status", "paid")
+              .gte("paid_date", start)
+              .lte("paid_date", end),
+          { label: "serviços pagos no mês" },
+        ),
         // teachers.salary é restrito a admin/financial no RLS: o nome vem da view sem salário.
         db.from("teachers_directory").select("id, full_name").eq("school_id", schoolId),
       ]);
 
-      const firstError =
-        classError || studentsError || enrollmentsError || contractsError || delinquencyError || paidError || servicesError;
-      if (firstError) throw firstError;
+      if (classError) throw classError;
+      // Turmas e professores vêm numa resposta só: se vier exatamente no limite, pode ter sido cortada.
+      if (checkRowCap("turmas", classData) || checkRowCap("professores", teachersData)) {
+        setIncomplete(true);
+        return;
+      }
 
       const classRows = (classData || []) as ClassRow[];
-      const enrollments = (enrollmentsData || []) as HealthEnrollment[];
-      const withClass = (rows: TuitionWithClass[] | null) =>
-        (rows || []).map((t) => ({ ...t, paid_date: t.paid_date ?? null, class_id: t.contracts?.class_id ?? null }));
+      const enrollments = enrollmentsData;
+      const withClass = (rows: TuitionWithClass[]) =>
+        rows.map((t) => ({ ...t, paid_date: t.paid_date ?? null, class_id: t.contracts?.class_id ?? null }));
 
       const receivedByClass = computeClassReceivedRevenue({
-        tuitions: withClass(paidData as TuitionWithClass[] | null),
-        serviceCharges: servicesData || [],
+        tuitions: withClass(paidData),
+        serviceCharges: servicesData,
         enrollments,
         year,
         month,
       });
-      const defaultRateByClass = computeClassDefaultRates(withClass(delinquencyData as TuitionWithClass[] | null));
+      const defaultRateByClass = computeClassDefaultRates(withClass(delinquencyData));
 
       const metrics = computeClassHealthMetrics({
         classes: classRows,
-        students: (studentsData || []) as HealthStudent[],
+        students: studentsData,
         enrollments,
-        contracts: (contractsData || []) as HealthContract[],
+        contracts: contractsData,
         receivedByClass,
         defaultRateByClass,
         year,
@@ -302,6 +333,7 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       );
     } catch (error) {
       console.error("Error fetching class data:", error);
+      if (isIncompleteDataError(error)) setIncomplete(true);
     } finally {
       setLoading(false);
     }
@@ -334,6 +366,8 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       </div>
     );
   }
+
+  if (incomplete) return <IncompleteDataNotice area="Saúde das turmas" />;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

@@ -117,3 +117,12 @@ export function calculateMonthlyDelinquency({
   const rate = dued > 0 ? Math.round((overdue / dued) * 1000) / 10 : 0;
   return { overdue, dued, rate };
 }
+
+/**
+ * Filtro PostgREST (`.or(...)`) das linhas que as contas do mês usam: vencimento OU pagamento entre `start` e `end`
+ * ('YYYY-MM-DD', inclusive). calculateMonthlyBalance, calculateMonthlyDelinquency e as despesas/serviços previstos só
+ * olham due_date ou paid_date no mês, então buscar só essa janela no servidor não muda nenhum resultado.
+ */
+export function dueOrPaidBetween(start: string, end: string): string {
+  return `and(due_date.gte.${start},due_date.lte.${end}),and(paid_date.gte.${start},paid_date.lte.${end})`;
+}

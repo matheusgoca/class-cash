@@ -7,24 +7,20 @@ type Call = { table: string; filters: [string, string, unknown][] };
 const mocks = vi.hoisted(() => ({ calls: [] as Call[], data: {} as Record<string, unknown[]> }));
 
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
-vi.mock("@/integrations/supabase/client", () => {
+// Servidor PostgREST falso (filtros, ordem, range e o corte de 1.000 linhas do Supabase), montado a cada consulta com os
+// dados atuais do teste. As mensalidades "pagas no mês" e "de 12 meses" ficam na mesma tabela, como no banco.
+vi.mock("@/integrations/supabase/client", async () => {
+  const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
+  const withSchool = (rows: unknown[] = []) => rows.map((r) => ({ school_id: "school-1", ...(r as object) }));
   const from = (table: string) => {
-    const call: Call = { table, filters: [] };
-    mocks.calls.push(call);
-    const builder: Record<string, unknown> = {};
-    const chain = (op: string) => (col: string, val: unknown) => {
-      call.filters.push([op, col, val]);
-      return builder;
-    };
-    for (const op of ["eq", "gte", "lte"]) builder[op] = chain(op);
-    builder.select = () => builder;
-    builder.order = () => builder;
-    builder.then = (resolve: (v: unknown) => void) => {
-      const paidQuery = call.filters.some(([op, col]) => col === "paid_date" && op === "gte");
-      const key = table === "tuitions" ? (paidQuery ? "tuitions_paid" : "tuitions_12m") : table;
-      resolve({ data: mocks.data[key] ?? [], error: null });
-    };
-    return builder;
+    const d = mocks.data;
+    const fake = createFakePostgrest({
+      ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, withSchool(v)])),
+      tuitions: withSchool([...(d.tuitions_paid ?? []), ...(d.tuitions_12m ?? [])]),
+    });
+    const q = fake.client.from(table);
+    mocks.calls.push(fake.calls[0]);
+    return q;
   };
   return { supabase: { from } };
 });
@@ -165,3 +161,43 @@ describe("ClassHealthCards", () => {
     });
   });
 });
+
+describe("ClassHealthCards com mais de 1.000 linhas", () => {
+  it("inadimplência de 12 meses conta todas as mensalidades (sem o corte de 1.000 linhas)", async () => {
+    seed();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const recent = new Date();
+    recent.setMonth(recent.getMonth() - 2);
+    const due = `${recent.getFullYear()}-${pad(recent.getMonth() + 1)}-05`;
+    const far = `${recent.getFullYear() + 1}-01-05`;
+    let i = 0;
+    const t = (o: Record<string, unknown>) => ({ id: `x${String(i++).padStart(6, "0")}`, contracts: { class_id: "A" }, ...o });
+    mocks.data.tuitions_paid = [];
+    mocks.data.tuitions_12m = [
+      // as vencidas primeiro: com o corte antigo, as pagas é que ficavam de fora
+      ...Array.from({ length: 500 }, () => t({ amount: 10, final_amount: null, status: "overdue", due_date: due, paid_date: null })),
+      ...Array.from({ length: 1500 }, () => t({ amount: 10, final_amount: 10, status: "paid", due_date: due, paid_date: due })),
+      // pendentes futuras não entram na conta (nem precisam vir do servidor)
+      ...Array.from({ length: 600 }, () => t({ amount: 10, final_amount: null, status: "pending", due_date: far, paid_date: null })),
+    ];
+    render(<ClassHealthCards selectedMonth="2026-11" />);
+    expect(await screen.findByText(/Inadimplência da turma \(12 meses\)/)).toBeTruthy();
+    // 500 ÷ (1.500 + 500) = 25%
+    expect(screen.getByText(/Inadimplência da turma \(12 meses\)/).textContent).toContain("25.0%");
+    const page = mocks.calls.find((c) => c.table === "tuitions" && c.filters.some(([op]) => op === "or"))!;
+    expect(String(page.filters.find(([op]) => op === "or")![2])).toMatch(/status\.eq\.paid,status\.eq\.overdue,and\(status\.eq\.pending,due_date\.lt\./);
+  });
+
+  it("resposta no limite (1.000 turmas): mostra 'Dados incompletos' em vez dos números", async () => {
+    seed();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.data.classes = Array.from({ length: 1000 }, (_, k) => ({ id: `c${k}`, name: `T${k}`, color: null, max_capacity: 10, monthly_fee: 1, class_teachers: [] }));
+    render(<ClassHealthCards selectedMonth="2026-11" />);
+    expect(await screen.findByTestId("incomplete-data")).toBeTruthy();
+    expect(screen.getByText("Dados incompletos")).toBeTruthy();
+    expect(screen.queryByText(/Recebid/)).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+

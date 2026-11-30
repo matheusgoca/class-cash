@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from "@/contexts/SchoolContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,7 +62,8 @@ const Contracts = () => {
   const fetchContracts = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      const buildContracts = () =>
+        supabase
         .from('contracts')
         .select(`
           id,
@@ -83,10 +85,9 @@ const Contracts = () => {
             name
           )
         `)
-        .eq('school_id', schoolId)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+        .eq('school_id', schoolId);
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      const data = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildContracts>>['data']>[number]>(buildContracts, { label: 'contratos', order: [{ column: 'created_at', ascending: false }] });
 
       const typedData: ContractData[] = (data || []).map(item => ({
         ...item,

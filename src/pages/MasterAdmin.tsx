@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,10 +109,11 @@ export default function MasterAdmin() {
       // expenses/service_charges via RLS só pra um card aqui.
       const [schoolsRes, profilesRes, studentsRes, classesRes, teachersRes] = await Promise.all([
         (supabase as any).from("schools").select("id, name, plan, status, created_at, owner_user_id, segments, email_enabled").order("created_at", { ascending: false }),
-        (supabase as any).from("profiles").select("user_id, email"),
-        (supabase as any).from("students").select("school_id").eq("status", "active"),
-        (supabase as any).from("classes").select("school_id"),
-        (supabase as any).from("teachers").select("school_id").eq("status", "active"),
+        // Todas as escolas: listas que crescem com o total do sistema, paginadas (sem o corte de 1.000 linhas da API).
+        fetchAllAsResult<{ user_id: string; email: string }>(() => (supabase as any).from("profiles").select("user_id, email"), { label: "perfis" }),
+        fetchAllAsResult<{ school_id: string }>(() => (supabase as any).from("students").select("school_id").eq("status", "active"), { label: "alunos ativos" }),
+        fetchAllAsResult<{ school_id: string }>(() => (supabase as any).from("classes").select("school_id"), { label: "turmas" }),
+        fetchAllAsResult<{ school_id: string }>(() => (supabase as any).from("teachers").select("school_id").eq("status", "active"), { label: "professores ativos" }),
       ]);
 
       const profileMap: Record<string, string> = (profilesRes.data || []).reduce((acc: any, p: any) => {
