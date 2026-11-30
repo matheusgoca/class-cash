@@ -3,10 +3,11 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/react';
 
 let trendProp: any[] | null = null;
+let distProp: Record<string, unknown>[] | null = null;
 vi.mock('recharts', () => {
   const Pass = ({ children }: any) => <div>{children}</div>;
   return {
-    ResponsiveContainer: Pass, BarChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
+    ResponsiveContainer: Pass, BarChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; if (data && data[0] && 'alunos' in data[0]) distProp = data; return <div>{children}</div>; },
     LineChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
     ComposedChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
     AreaChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
@@ -18,7 +19,7 @@ const now = new Date();
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const dia = `${ym(now)}-02`;
 const tables: Record<string, unknown[]> = {
-  classes: [], enrollments: [],
+  classes: [], enrollments: [], students: [],
   tuitions: [{ amount: 1000, final_amount: 985, status: 'paid', due_date: dia, paid_date: dia }],
   service_charges: [{ amount: 300, status: 'paid', due_date: dia, paid_date: dia }],
   expenses: [{ amount: 200, status: 'paid', due_date: dia, paid_date: dia }],
@@ -61,6 +62,21 @@ describe('DashboardCharts: gráfico de 6 meses inclui serviços pagos (bloco F2)
       expect(last.receita).toBe(2500 * 10 + 300);
     } finally {
       tables.tuitions = original;
+    }
+  });
+
+  it('Alunos por Turma conta só alunos ativos e não inventa capacidade', async () => {
+    const saved = { classes: tables.classes, enrollments: tables.enrollments, students: tables.students };
+    tables.classes = [{ id: 'A', name: '1º Ano', color: null, max_capacity: 10 }, { id: 'B', name: '2º Ano', color: null, max_capacity: null }];
+    tables.students = [{ id: 's1', status: 'active' }, { id: 's2', status: 'inactive' }, { id: 's3', status: 'active' }];
+    tables.enrollments = [{ student_id: 's1', class_id: 'A' }, { student_id: 's2', class_id: 'A' }, { student_id: 's3', class_id: 'B' }];
+    try {
+      distProp = null;
+      render(<DashboardCharts />);
+      await waitFor(() => expect(distProp).not.toBeNull());
+      expect(distProp!.map((d) => [d.name, d.alunos, d.capacidade])).toEqual([['1º Ano', 1, 10], ['2º Ano', 1, 0]]);
+    } finally {
+      Object.assign(tables, saved);
     }
   });
 });

@@ -1,29 +1,18 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency } from "@/lib/calculations";
-import { calculateMonthlyBalance, calculateMonthlyDelinquency, dueOrPaidBetween } from "@/lib/financialBalance";
+import { calculateMonthlyBalance, dueOrPaidBetween } from "@/lib/financialBalance";
+import { computeDelinquency, formatDelinquencyRate, monthWindow } from "@/lib/delinquency";
+import { todaySaoPaulo } from "@/lib/dateUtils";
+import { MonthSelect } from "@/components/common/MonthSelect";
 import { monthBounds } from "@/lib/classRevenue";
 import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { parseLocalDate } from "@/lib/dateUtils";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
 import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, Users, UserCheck, Calculator, Wallet, Sparkles, GraduationCap } from "lucide-react";
 
-// Mesmo padrão do extinto FinancialKanban (removido em 96258e5, 17/09): os
-// 12 meses do ano corrente, 'yyyy-MM' como valor.
-const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => {
-  const date = new Date(new Date().getFullYear(), i, 1);
-  return {
-    value: format(date, 'yyyy-MM'),
-    label: format(date, 'MMMM yyyy', { locale: ptBR }),
-  };
-});
-
-/** O mês ('yyyy-MM') vive no Dashboard (Index) porque também alimenta a Saúde das Turmas. */
 interface AmountRow {
   amount: number | string;
   status: string;
@@ -50,6 +39,7 @@ export function FinancialMetrics({
     monthlyForecastRevenue: 0,
     monthlyOverdueRevenue: 0,
     monthlyDuedRevenue: 0,
+    monthlyDelinquencyRate: null as number | null,
     monthlyServiceRevenue: 0,
     totalStudents: 0,
     scholarshipStudents: 0,
@@ -163,8 +153,9 @@ export function FinancialMetrics({
       // Inadimplência do mês: entre as mensalidades com vencimento no mês
       // atual, quanto já está vencido e não pago. Denominador exclui
       // pendentes ainda dentro do prazo — não são inadimplência.
-      // Bolsa 100% (bloco H) fica fora do numerador e do denominador; a conta é a função pura calculateMonthlyDelinquency.
-      const delinquency = calculateMonthlyDelinquency({ tuitions: activeTuitions, year: currentYear, month: currentMonth });
+      // Definição única (delinquency.ts): vencido e não pago ÷ vencido, no mês do seletor, data de hoje em São Paulo;
+      // sem canceladas e sem bolsa 100%. Sem nada vencido no mês: "Sem histórico de cobrança".
+      const delinquency = computeDelinquency(activeTuitions, monthWindow(currentYear, currentMonth), todaySaoPaulo());
       const monthlyOverdueRevenue = delinquency.overdue;
       const monthlyDuedRevenue = delinquency.dued;
 
@@ -184,6 +175,7 @@ export function FinancialMetrics({
         monthlyForecastRevenue: currentMonthBalance.forecastRevenue,
         monthlyOverdueRevenue,
         monthlyDuedRevenue,
+        monthlyDelinquencyRate: delinquency.rate,
         monthlyServiceRevenue,
         totalStudents: studentsCount ?? 0,
         scholarshipStudents: new Set(scholarshipContracts.map((c) => c.student_id)).size,
@@ -205,9 +197,7 @@ export function FinancialMetrics({
 
   // Denominator: only tuitions whose due date has passed (paid + overdue);
   // pending within due date are excluded — not yet delinquent
-  const defaultRate = metrics.monthlyDuedRevenue > 0
-    ? (metrics.monthlyOverdueRevenue / metrics.monthlyDuedRevenue * 100).toFixed(1)
-    : "0.0";
+  const defaultRate = formatDelinquencyRate(metrics.monthlyDelinquencyRate);
 
   // Trend vs previous month — only show when previous month had data
   const balanceTrend = metrics.previousRealizedBalance !== 0
@@ -259,18 +249,7 @@ export function FinancialMetrics({
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Mês" />
-          </SelectTrigger>
-          <SelectContent>
-            {MONTH_OPTIONS.map(m => (
-              <SelectItem key={m.value} value={m.value}>
-                {m.label.charAt(0).toUpperCase() + m.label.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MonthSelect value={selectedMonth} onChange={setSelectedMonth} />
       </div>
 
       {/* Saldo Financeiro em destaque — a pergunta nº 1 de quem abre o dashboard */}
@@ -298,7 +277,7 @@ export function FinancialMetrics({
               {balanceTrend !== null && (
                 <span className={`flex items-center gap-1 text-sm font-medium ${balanceTrend >= 0 ? 'text-success' : 'text-destructive'}`}>
                   {balanceTrend >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-                  {Math.abs(balanceTrend).toFixed(1)}% vs mês anterior
+                  {Math.abs(balanceTrend).toFixed(1)}% vs mês anterior (salário atual)
                 </span>
               )}
               <span className="text-sm text-muted-foreground">
@@ -334,8 +313,12 @@ export function FinancialMetrics({
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-xl font-bold">{defaultRate}%</div>
-              <p className="text-xs text-muted-foreground mt-1">{formatCurrency(metrics.monthlyOverdueRevenue)} em atraso</p>
+              <div className="text-xl font-bold" data-testid="monthly-delinquency">{defaultRate}</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {metrics.monthlyDelinquencyRate === null
+                  ? "Nenhuma mensalidade vencida no mês"
+                  : `${formatCurrency(metrics.monthlyOverdueRevenue)} em atraso`}
+              </p>
             </CardContent>
           </Card>
         </div>

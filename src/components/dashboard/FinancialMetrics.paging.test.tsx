@@ -63,7 +63,7 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
     // 1.800 × 10 (com o corte antigo seriam no máximo 1.000 linhas, misturadas com as de outros anos)
     expect(screen.getAllByText(/^R\$\s18\.000,00$/).length).toBeGreaterThan(0);
     // 450 × 10 ÷ (1.800 × 10 + 450 × 10) = 20%
-    expect(screen.getByText("20.0%")).toBeTruthy();
+    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("20,0%");
   });
 
   it("busca só a janela M−1..M no servidor (vencimento ou pagamento) e pagina", async () => {
@@ -79,5 +79,35 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
     // contagem de alunos sem baixar linhas
     const students = mocks.calls.find((c) => c.table === "students")!;
     expect(students.head).toBe(true);
+  });
+
+  it("mês sem nada vencido (futuro): Inadimplência do Mês mostra 'Sem histórico de cobrança', não 0%", async () => {
+    seed();
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const N = `${next.getFullYear()}-${pad(next.getMonth() + 1)}`;
+    mocks.tables.tuitions.push(tuition({ amount: 50, status: "pending", due_date: `${N}-10`, paid_date: null }));
+    render(<FinancialMetrics selectedMonth={N} onMonthChange={() => {}} />);
+    expect((await screen.findByTestId("monthly-delinquency")).textContent).toBe("Sem histórico de cobrança");
+    expect(screen.getByText("Nenhuma mensalidade vencida no mês")).toBeTruthy();
+  });
+
+  it("canceladas e bolsa 100% do mês não mudam a taxa", async () => {
+    seed();
+    mocks.tables.tuitions.push(
+      tuition({ amount: 9999, status: "cancelled", due_date: day(1), paid_date: null }),
+      // bolsa marcada pela forma de pagamento, mesmo que a linha viesse com valor: fora da conta
+      tuition({ amount: 9999, final_amount: null, status: "overdue", due_date: day(1), paid_date: null, payment_method: "bolsa" }),
+    );
+    render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
+    expect((await screen.findByTestId("monthly-delinquency")).textContent).toBe("20,0%");
+  });
+
+  it("comparação com o mês anterior leva o rótulo 'salário atual'", async () => {
+    seed();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const P = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
+    mocks.tables.tuitions.push(tuition({ amount: 100, final_amount: 100, status: "paid", due_date: `${P}-05`, paid_date: `${P}-05` }));
+    render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
+    expect(await screen.findByText(/vs mês anterior \(salário atual\)/)).toBeTruthy();
   });
 });
