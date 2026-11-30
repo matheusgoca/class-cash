@@ -9,6 +9,8 @@ import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
 import {
   computeClassHealthMetrics,
   computeClassDefaultRates,
+  composeRevenueBar,
+  isOccupancyStatusFactor,
   type ClassHealthMetrics,
   type HealthContract,
   type HealthEnrollment,
@@ -53,6 +55,12 @@ const pct = (v: number) => (Number.isFinite(v) ? v : 0).toFixed(1);
 function ClassHealthCard({ health }: { health: ClassHealth }) {
   const config = statusConfig[health.status];
   const occupancyBar = Math.min(health.occupancyPct, 100);
+  const bar = composeRevenueBar({
+    potential: health.possibleRevenue,
+    contracted: health.contractedRevenue,
+    received: health.receivedRevenue,
+  });
+  const lowOccupancy = isOccupancyStatusFactor(health.occupancyPct, health.defaultRate);
 
   return (
     <Card className="overflow-hidden">
@@ -73,7 +81,14 @@ function ClassHealthCard({ health }: { health: ClassHealth }) {
                   : `Prof. ${health.teacher_names[0]} +${health.teacher_names.length - 1}`}
             </p>
           </div>
-          <Badge variant={config.badgeVariant}>{config.label}</Badge>
+          <div className="flex flex-col items-end gap-1">
+            <Badge variant={config.badgeVariant}>{config.label}</Badge>
+            {lowOccupancy && (
+              <Badge variant="outline" className="font-normal" data-testid="low-occupancy">
+                Ocupação baixa · {Math.round(health.occupancyPct)}%
+              </Badge>
+            )}
+          </div>
         </div>
       </CardHeader>
 
@@ -107,14 +122,34 @@ function ClassHealthCard({ health }: { health: ClassHealth }) {
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span>Receita potencial (vagas ociosas)</span>
-            <span className="font-medium">
-              {formatCurrency(health.potentialRevenue)} · {pct(health.potentialPct)}%
-            </span>
+        {/* Barra de composição sobre o potencial da turma (100%). Cores fixas: a saúde fica só na faixa do topo e no selo. */}
+        <div className="space-y-1.5">
+          <div
+            className="flex h-3 w-full overflow-hidden rounded-full bg-muted-foreground/20"
+            role="img"
+            aria-label={`Recebido ${formatCurrency(bar.received)}, a receber ${formatCurrency(bar.toReceive)}, vagas ${formatCurrency(bar.idle)}, de ${formatCurrency(bar.potential)} de potencial`}
+            data-testid="revenue-bar"
+          >
+            <div className="h-full bg-primary" style={{ width: `${bar.receivedPct}%` }} data-testid="bar-received" />
+            <div className="h-full bg-success/40" style={{ width: `${bar.toReceivePct}%` }} data-testid="bar-to-receive" />
           </div>
-          <Progress value={Math.min(Math.max(health.potentialPct, 0), 100)} className="h-2" />
+          <p className="text-sm">
+            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
+          </p>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="bar-legend">
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
+              Recebido
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2 w-2 rounded-full bg-success/40" aria-hidden="true" />
+              A receber {formatCurrency(bar.toReceive)}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground/20" aria-hidden="true" />
+              Vagas {formatCurrency(bar.idle)}
+            </span>
+          </p>
         </div>
 
         <div className="flex items-center justify-between text-sm">

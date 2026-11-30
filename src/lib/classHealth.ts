@@ -78,11 +78,82 @@ export function isContractInForce(
   return c.status === "active" && c.start_date <= end && c.end_date >= start;
 }
 
+// Limiares do status (os mesmos desde o código antigo): ocupação >= 80/60/40 e inadimplência < 5/15/30.
+// O status é o PIOR dos dois níveis; ranks: 0 = Excelente ... 3 = Crítico.
+const STATUS_BY_RANK: ClassHealthStatus[] = ["excellent", "good", "warning", "critical"];
+
+function occupancyRank(occupancyPct: number): number {
+  if (occupancyPct >= 80) return 0;
+  if (occupancyPct >= 60) return 1;
+  if (occupancyPct >= 40) return 2;
+  return 3;
+}
+
+function defaultRateRank(defaultRate: number): number {
+  if (defaultRate < 5) return 0;
+  if (defaultRate < 15) return 1;
+  if (defaultRate < 30) return 2;
+  return 3;
+}
+
 export function classHealthStatus(occupancyPct: number, defaultRate: number): ClassHealthStatus {
-  if (occupancyPct >= 80 && defaultRate < 5) return "excellent";
-  if (occupancyPct >= 60 && defaultRate < 15) return "good";
-  if (occupancyPct >= 40 && defaultRate < 30) return "warning";
-  return "critical";
+  return STATUS_BY_RANK[Math.max(occupancyRank(occupancyPct), defaultRateRank(defaultRate))];
+}
+
+/**
+ * A ocupação é (um) fator do status? Sim quando o status não é Excelente e o nível da ocupação é o que define o status
+ * (pior ou igual ao da inadimplência). Alimenta a etiqueta "Ocupação baixa · N%" do card.
+ */
+export function isOccupancyStatusFactor(occupancyPct: number, defaultRate: number): boolean {
+  const occ = occupancyRank(occupancyPct);
+  return occ > 0 && occ >= defaultRateRank(defaultRate);
+}
+
+export interface RevenueBar {
+  /** 100% da barra: capacidade × ticket médio (ou mensalidade base sem contrato) = possibleRevenue. */
+  potential: number;
+  /** (a) recebido no mês, limitado ao contratado. */
+  received: number;
+  /** (b) a receber = contratado − recebido, nunca negativo. */
+  toReceive: number;
+  /** (c) vagas ociosas = potencial − contratado (fundo cinza da barra). */
+  idle: number;
+  /** (a) sobre o potencial: o segmento escuro e o "X% do potencial da turma" do card. */
+  receivedPct: number;
+  toReceivePct: number;
+  /** (a)+(b) sobre o potencial. */
+  contractedPct: number;
+}
+
+/**
+ * Barra de composição do card: os três segmentos SEMPRE somam o potencial. O contratado é limitado ao potencial
+ * (turma acima da capacidade) e o recebido ao contratado (recebido no mês pode incluir serviços e atrasados).
+ */
+export function composeRevenueBar({
+  potential,
+  contracted,
+  received,
+}: {
+  potential: number;
+  contracted: number;
+  received: number;
+}): RevenueBar {
+  const pos = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const p = pos(potential);
+  const c = Math.min(pos(contracted), p);
+  const a = Math.min(pos(received), c);
+  const b = c - a;
+  const idle = p - c;
+  const pct = (v: number) => (p > 0 ? (v / p) * 100 : 0);
+  return {
+    potential: p,
+    received: a,
+    toReceive: b,
+    idle,
+    receivedPct: pct(a),
+    toReceivePct: pct(b),
+    contractedPct: pct(c),
+  };
 }
 
 /**
