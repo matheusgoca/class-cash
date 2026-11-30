@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 type Call = { table: string; filters: [string, string, unknown][] };
 
@@ -37,6 +39,16 @@ afterEach(() => {
   mocks.data = {};
 });
 
+const renderCards = (month = "2026-11") =>
+  render(
+    <MemoryRouter>
+      <ClassHealthCards selectedMonth={month} />
+    </MemoryRouter>,
+  );
+
+const cardOf = async () => (await screen.findByTestId("class-health-card")) as HTMLElement;
+
+/** Cenário base: 4 vagas, 2 ativos (1 com contrato de 600), 1 inativo; recebido 600 + serviço 50. */
 function seed() {
   mocks.data = {
     classes: [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 4, monthly_fee: 800, class_teachers: [] }],
@@ -60,37 +72,259 @@ function seed() {
   };
 }
 
-describe("ClassHealthCards", () => {
-  it("mostra as métricas da definição de produto para o mês do seletor", async () => {
+/** Turma com `active` alunos ativos, todos com contrato, sobre `capacity` vagas; inadimplência pelo par pago/vencido. */
+function seedClass({ capacity, active, paid = 0, overdue = 0 }: { capacity: number; active: number; paid?: number; overdue?: number }) {
+  const ids = Array.from({ length: active }, (_, i) => `s${i}`);
+  const tuitions12m = [];
+  if (paid) tuitions12m.push({ amount: paid, final_amount: paid, status: "paid", due_date: "2026-03-05", contracts: { class_id: "A" } });
+  if (overdue) tuitions12m.push({ amount: overdue, final_amount: null, status: "overdue", due_date: "2026-04-05", contracts: { class_id: "A" } });
+  mocks.data = {
+    classes: [{ id: "A", name: "1º Ano", color: null, max_capacity: capacity, monthly_fee: 500, class_teachers: [] }],
+    students: ids.map((id) => ({ id, status: "active" })),
+    enrollments: ids.map((id) => ({ student_id: id, class_id: "A" })),
+    contracts: ids.map((id) => ({ student_id: id, class_id: "A", status: "active", start_date: "2026-01-01", end_date: "2026-12-31", final_amount: 500 })),
+    tuitions_paid: [],
+    service_charges: [],
+    tuitions_12m: tuitions12m,
+    teachers_directory: [],
+  };
+}
+
+describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
+  it("borda, cabeçalho, bloco principal, alunos ativos e etiquetas", async () => {
     seed();
-    render(<ClassHealthCards selectedMonth="2026-11" />);
-    const card = (await screen.findByText("1º Ano")).closest(".overflow-hidden") as HTMLElement;
+    renderCards();
+    const card = await cardOf();
     const c = within(card);
-    expect(c.getByText("2/4")).toBeTruthy(); // só ativos
-    expect(c.getByText("50.0%")).toBeTruthy(); // ocupação
-    expect(c.getByText("Receita contratada")).toBeTruthy();
-    expect(c.getByText(/R\$\s*600,00$/)).toBeTruthy(); // contratada
-    expect(c.getByText(/de R\$\s*2\.400,00 possível/)).toBeTruthy(); // 4 × ticket 600
-    // barra: potencial 2.400 = recebido 600 (650 limitado ao contratado) + a receber 0 + vagas 1.800
-    expect(c.getByText(/do potencial da turma \(R\$\s*2\.400,00\)/).textContent).toMatch(/^25%/);
+
+    expect(c.getByTestId("status-border").className).toMatch(/h-\[5px\] bg-warning/);
+    // cabeçalho: nome, selo e professores; nada mais
+    expect(card.querySelector(".pb-3")!.textContent).toBe("1º AnoAtençãoSem professor");
+
+    // bloco principal
+    expect(c.getByText("Recebido no mês")).toBeTruthy();
+    expect(c.getByTestId("received-value").textContent!.replace(/\s/g, " ")).toBe("R$ 650");
     expect(c.getByTestId("bar-received").style.width).toBe("25%");
     expect(c.getByTestId("bar-to-receive").style.width).toBe("0%");
+    expect(c.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ")).toBe("25% do potencial da turma (R$ 2.400,00)");
     const legend = c.getByTestId("bar-legend").textContent!;
     expect(legend).toMatch(/Recebido/);
     expect(legend).toMatch(/A receber R\$\s*0,00/);
     expect(legend).toMatch(/Vagas R\$\s*1\.800,00/);
-    expect(c.queryByText(/vagas ociosas/i)).toBeNull();
-    expect(c.getByTestId("low-occupancy").textContent).toBe("Ocupação baixa · 50%");
-    expect(c.getByText(/R\$\s*650,00/)).toBeTruthy(); // recebida: 600 + serviço 50
-    expect(c.getByText(/Inadimplência da turma \(12 meses\)/)).toBeTruthy();
-    expect(c.getByTestId("students-without-contract").textContent).toContain("1 aluno sem contrato ativo");
-    expect(c.getByText("Atenção")).toBeTruthy(); // 50% de ocupação
+
+    // linha de alunos ativos
+    expect(c.getByTestId("active-students-row").textContent).toBe("Alunos ativos2/4");
+
+    // etiquetas: ocupação 50% (Atenção) e 1 aluno sem contrato (neutra)
+    expect(c.getByTestId("chip-occupancy").textContent).toBe("Ocupação baixa · 50%");
+    expect(c.getByTestId("chip-without-contract").textContent).toBe("1 aluno sem contrato ativo");
+    expect(c.getByTestId("chip-without-contract").dataset.tone).toBe("neutral");
+    expect(c.queryByTestId("chip-delinquency")).toBeNull();
+    expect(c.queryByTestId("chip-ok")).toBeNull();
   });
 
-  it("consulta contratos e recebimentos no intervalo do mês escolhido", async () => {
+  it("os blocos antigos não aparecem no card", async () => {
     seed();
-    render(<ClassHealthCards selectedMonth="2026-02" />);
-    await screen.findByText("1º Ano");
+    renderCards();
+    const card = await cardOf();
+    const text = card.textContent!;
+    expect(text).not.toMatch(/Ocupação da turma/);
+    expect(text).not.toMatch(/Receita contratada/);
+    expect(text).not.toMatch(/possível/);
+    expect(text).not.toMatch(/Recebida no mês/);
+    expect(text).not.toMatch(/Inadimplência da turma/);
+    expect(text).not.toMatch(/vagas ociosas/i);
+    expect(card.querySelector('[role="progressbar"]')).toBeNull(); // a barra de ocupação saiu
+    expect(card.querySelector("svg")).toBeNull(); // nem ícones (o aviso de inadimplência virou etiqueta)
+  });
+
+  it("valor principal sem centavos", async () => {
+    seed();
+    mocks.data.tuitions_paid = [
+      { amount: 600, final_amount: 599.6, status: "paid", due_date: "2026-11-05", paid_date: "2026-11-05", contracts: { class_id: "A" } },
+    ];
+    mocks.data.service_charges = [];
+    renderCards();
+    expect((await screen.findByTestId("received-value")).textContent!.replace(/\s/g, " ")).toBe("R$ 600");
+  });
+});
+
+describe("etiqueta de ocupação baixa", () => {
+  it("ausente com 72% (Infantil B)", async () => {
+    seedClass({ capacity: 25, active: 18 });
+    renderCards();
+    const card = await cardOf();
+    expect(within(card).getByTestId("active-students-row").textContent).toBe("Alunos ativos18/25");
+    expect(within(card).queryByTestId("chip-occupancy")).toBeNull();
+  });
+
+  it("presente com 54%, cor de Atenção", async () => {
+    seedClass({ capacity: 50, active: 27 });
+    renderCards();
+    const chip = within(await cardOf()).getByTestId("chip-occupancy");
+    expect(chip.textContent).toBe("Ocupação baixa · 54%");
+    expect(chip.dataset.tone).toBe("warning");
+    expect(chip.className).toMatch(/bg-warning-light/);
+  });
+
+  it("abaixo de 40%: cor de Crítico", async () => {
+    seedClass({ capacity: 10, active: 3 });
+    renderCards();
+    const chip = within(await cardOf()).getByTestId("chip-occupancy");
+    expect(chip.textContent).toBe("Ocupação baixa · 30%");
+    expect(chip.dataset.tone).toBe("critical");
+    expect(chip.className).toMatch(/bg-destructive\/10/);
+  });
+});
+
+describe("etiqueta de inadimplência (12 meses)", () => {
+  it.each([
+    [95, 5],
+    [88, 12],
+  ])("ausente com pagas %s e vencidas %s", async (paid, overdue) => {
+    seedClass({ capacity: 10, active: 9, paid, overdue });
+    renderCards();
+    expect(within(await cardOf()).queryByTestId("chip-delinquency")).toBeNull();
+  });
+
+  it("presente com 24,7%, cor de Atenção", async () => {
+    seedClass({ capacity: 10, active: 9, paid: 75.3, overdue: 24.7 });
+    renderCards();
+    const chip = within(await cardOf()).getByTestId("chip-delinquency");
+    expect(chip.textContent).toBe("Inadimplência 24,7% · 12 meses");
+    expect(chip.dataset.tone).toBe("warning");
+  });
+
+  it("30% ou mais: cor de Crítico", async () => {
+    seedClass({ capacity: 10, active: 9, paid: 60, overdue: 40 });
+    renderCards();
+    const chip = within(await cardOf()).getByTestId("chip-delinquency");
+    expect(chip.textContent).toBe("Inadimplência 40% · 12 meses");
+    expect(chip.dataset.tone).toBe("critical");
+    expect(chip.className).toMatch(/bg-destructive\/10/);
+  });
+});
+
+describe("Sem alertas", () => {
+  it("aparece em verde-claro quando nenhuma etiqueta se aplica", async () => {
+    seedClass({ capacity: 10, active: 9, paid: 98, overdue: 2 });
+    renderCards();
+    const c = within(await cardOf());
+    const chip = c.getByTestId("chip-ok");
+    expect(chip.textContent).toBe("Sem alertas");
+    expect(chip.dataset.tone).toBe("ok");
+    expect(chip.className).toMatch(/bg-success-light/);
+    expect(c.getAllByTestId(/^chip-/)).toHaveLength(1);
+  });
+
+  it("não aparece quando há aluno sem contrato", async () => {
+    seedClass({ capacity: 10, active: 9 });
+    mocks.data.contracts = (mocks.data.contracts as unknown[]).slice(1);
+    renderCards();
+    const c = within(await cardOf());
+    expect(c.queryByTestId("chip-ok")).toBeNull();
+    expect(c.getByTestId("chip-without-contract").textContent).toBe("1 aluno sem contrato ativo");
+  });
+});
+
+describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potencial, Y = potencial", () => {
+  const potentialText = () => screen.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ");
+
+  it("recebido < contratado: X é o recebido, não o contratado", async () => {
+    seed();
+    mocks.data.tuitions_paid = [
+      { amount: 430, final_amount: 430, status: "paid", due_date: "2026-11-05", paid_date: "2026-11-05", contracts: { class_id: "A" } },
+    ];
+    renderCards();
+    await cardOf();
+    expect(potentialText()).toBe("20% do potencial da turma (R$ 2.400,00)");
+    expect(screen.getByTestId("bar-received").style.width).toBe("20%");
+  });
+
+  it("sem contrato: X = 0% e Y pela mensalidade base", async () => {
+    seed();
+    mocks.data.contracts = [];
+    renderCards();
+    await cardOf();
+    expect(potentialText()).toBe("0% do potencial da turma (R$ 3.200,00)");
+  });
+
+  it("potencial 0: 0% de R$ 0,00, sem NaN", async () => {
+    seed();
+    mocks.data.contracts = [];
+    mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 4, monthly_fee: 0, class_teachers: [] }];
+    renderCards();
+    await cardOf();
+    expect(potentialText()).toBe("0% do potencial da turma (R$ 0,00)");
+    expect(document.body.textContent).not.toMatch(/NaN/);
+  });
+});
+
+describe("modal de detalhes (teclado)", () => {
+  it("Enter abre; mostra os detalhes; Esc fecha e devolve o foco ao card", async () => {
+    seed();
+    const user = userEvent.setup();
+    renderCards();
+    const card = await cardOf();
+    expect(card.getAttribute("tabindex")).toBe("0");
+    expect(card.getAttribute("role")).toBe("button");
+
+    card.focus();
+    expect(document.activeElement).toBe(card);
+    await user.keyboard("{Enter}");
+
+    const dialog = await screen.findByRole("dialog");
+    const d = within(dialog);
+    expect(d.getByRole("heading", { name: "1º Ano" })).toBeTruthy();
+    const details = d.getByTestId("class-details").textContent!.replace(/\s+/g, " ");
+    expect(details).toContain("Alunos ativos e ocupação2/4 · 50%");
+    expect(details).toContain("Receita contratadaR$ 600,00");
+    expect(details).toContain("Recebida no mêsR$ 650,00");
+    expect(details).toContain("Potencial da turma (turma cheia)R$ 2.400,00");
+    expect(details).toContain("Potencial das vagas ociosasR$ 1.200,0050% do potencial");
+    expect(details).toContain("Inadimplência (12 meses)0%");
+    expect(d.getByRole("link", { name: "Ver relatório da turma" }).getAttribute("href")).toBe("/relatorios?turma=A");
+
+    const close = d.getByRole("button", { name: "Fechar" });
+    expect(close.className).toMatch(/h-11 w-11/); // 44 px
+    expect(d.queryByText("Close")).toBeNull(); // sem o fechar padrão
+    expect(dialog.contains(document.activeElement)).toBe(true); // foco dentro do modal
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(card);
+  });
+
+  it("Espaço também abre; o foco fica preso no modal (Tab não sai)", async () => {
+    seed();
+    const user = userEvent.setup();
+    renderCards();
+    const card = await cardOf();
+    card.focus();
+    await user.keyboard(" ");
+    const dialog = await screen.findByRole("dialog");
+    for (let i = 0; i < 5; i++) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    await user.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("clique no card abre o modal", async () => {
+    seed();
+    const user = userEvent.setup();
+    renderCards();
+    await user.click(await cardOf());
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("consultas", () => {
+  it("contratos e recebimentos no intervalo do mês escolhido", async () => {
+    seed();
+    renderCards("2026-02");
+    await cardOf();
     const contracts = mocks.calls.find((c) => c.table === "contracts")!;
     expect(contracts.filters).toEqual(
       expect.arrayContaining([
@@ -104,64 +338,5 @@ describe("ClassHealthCards", () => {
     expect(paid.filters).toEqual(expect.arrayContaining([["gte", "paid_date", "2026-02-01"], ["lte", "paid_date", "2026-02-28"]]));
     const services = mocks.calls.find((c) => c.table === "service_charges")!;
     expect(services.filters).toEqual(expect.arrayContaining([["gte", "paid_date", "2026-02-01"], ["lte", "paid_date", "2026-02-28"]]));
-  });
-
-  it("não mostra o indicador de alunos sem contrato quando todos têm contrato", async () => {
-    seed();
-    mocks.data.students = [{ id: "s1", status: "active" }];
-    render(<ClassHealthCards selectedMonth="2026-11" />);
-    await screen.findByText("1º Ano");
-    expect(screen.queryByTestId("students-without-contract")).toBeNull();
-  });
-
-  it("sem etiqueta de ocupação baixa quando a ocupação não é o fator do status", async () => {
-    seed();
-    mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 2, monthly_fee: 800, class_teachers: [] }];
-    render(<ClassHealthCards selectedMonth="2026-11" />);
-    await screen.findByText("1º Ano");
-    expect(screen.getByText("Excelente")).toBeTruthy();
-    expect(screen.queryByTestId("low-occupancy")).toBeNull();
-  });
-
-  describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potencial, Y = potencial", () => {
-    const potentialText = () => screen.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ");
-
-    it("recebido < contratado: X é o recebido, não o contratado", async () => {
-      seed();
-      mocks.data.tuitions_paid = [
-        { amount: 430, final_amount: 430, status: "paid", due_date: "2026-11-05", paid_date: "2026-11-05", contracts: { class_id: "A" } },
-      ];
-      render(<ClassHealthCards selectedMonth="2026-11" />);
-      await screen.findByText("1º Ano");
-      // recebido 430 + serviço 50 = 480 de 2.400 = 20% (o contratado seria 25%)
-      expect(potentialText()).toMatch(/^20% do potencial da turma \(R\$ 2\.400,00\)$/);
-      expect(screen.getByTestId("bar-received").style.width).toBe("20%");
-    });
-
-    it("recebido > contratado: X limitado ao contratado", async () => {
-      seed(); // recebido 650, contratado 600
-      render(<ClassHealthCards selectedMonth="2026-11" />);
-      await screen.findByText("1º Ano");
-      expect(potentialText()).toMatch(/^25% do potencial da turma \(R\$ 2\.400,00\)$/);
-    });
-
-    it("sem contrato: X = 0% e Y pela mensalidade base", async () => {
-      seed();
-      mocks.data.contracts = [];
-      render(<ClassHealthCards selectedMonth="2026-11" />);
-      await screen.findByText("1º Ano");
-      // 4 vagas × mensalidade base 800 = 3.200; recebido no mês (650) não entra na barra
-      expect(potentialText()).toMatch(/^0% do potencial da turma \(R\$ 3\.200,00\)$/);
-    });
-
-    it("potencial 0: 0% de R$ 0,00, sem NaN", async () => {
-      seed();
-      mocks.data.contracts = [];
-      mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 4, monthly_fee: 0, class_teachers: [] }];
-      render(<ClassHealthCards selectedMonth="2026-11" />);
-      await screen.findByText("1º Ano");
-      expect(potentialText()).toMatch(/^0% do potencial da turma \(R\$ 0,00\)$/);
-      expect(document.body.textContent).not.toMatch(/NaN/);
-    });
   });
 });

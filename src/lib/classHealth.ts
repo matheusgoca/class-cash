@@ -78,35 +78,56 @@ export function isContractInForce(
   return c.status === "active" && c.start_date <= end && c.end_date >= start;
 }
 
-// Limiares do status (os mesmos desde o código antigo): ocupação >= 80/60/40 e inadimplência < 5/15/30.
-// O status é o PIOR dos dois níveis; ranks: 0 = Excelente ... 3 = Crítico.
-const STATUS_BY_RANK: ClassHealthStatus[] = ["excellent", "good", "warning", "critical"];
+// Cortes do status: ÚNICA fonte para o selo e para as etiquetas do card. Ocupação: nível pelo primeiro corte que ela
+// alcança (>=); inadimplência: pelo primeiro corte que ela fica abaixo (<). O status é o PIOR dos dois níveis.
+export const OCCUPANCY_CUTS = { excellent: 80, good: 60, warning: 40 } as const;
+export const DEFAULT_RATE_CUTS = { excellent: 5, good: 15, warning: 30 } as const;
 
-function occupancyRank(occupancyPct: number): number {
-  if (occupancyPct >= 80) return 0;
-  if (occupancyPct >= 60) return 1;
-  if (occupancyPct >= 40) return 2;
-  return 3;
+const STATUS_RANK: Record<ClassHealthStatus, number> = { excellent: 0, good: 1, warning: 2, critical: 3 };
+
+export function occupancyLevel(occupancyPct: number): ClassHealthStatus {
+  if (occupancyPct >= OCCUPANCY_CUTS.excellent) return "excellent";
+  if (occupancyPct >= OCCUPANCY_CUTS.good) return "good";
+  if (occupancyPct >= OCCUPANCY_CUTS.warning) return "warning";
+  return "critical";
 }
 
-function defaultRateRank(defaultRate: number): number {
-  if (defaultRate < 5) return 0;
-  if (defaultRate < 15) return 1;
-  if (defaultRate < 30) return 2;
-  return 3;
+export function defaultRateLevel(defaultRate: number): ClassHealthStatus {
+  if (defaultRate < DEFAULT_RATE_CUTS.excellent) return "excellent";
+  if (defaultRate < DEFAULT_RATE_CUTS.good) return "good";
+  if (defaultRate < DEFAULT_RATE_CUTS.warning) return "warning";
+  return "critical";
 }
 
 export function classHealthStatus(occupancyPct: number, defaultRate: number): ClassHealthStatus {
-  return STATUS_BY_RANK[Math.max(occupancyRank(occupancyPct), defaultRateRank(defaultRate))];
+  const occ = occupancyLevel(occupancyPct);
+  const dr = defaultRateLevel(defaultRate);
+  return STATUS_RANK[occ] >= STATUS_RANK[dr] ? occ : dr;
 }
 
-/**
- * A ocupação é (um) fator do status? Sim quando o status não é Excelente e o nível da ocupação é o que define o status
- * (pior ou igual ao da inadimplência). Alimenta a etiqueta "Ocupação baixa · N%" do card.
- */
-export function isOccupancyStatusFactor(occupancyPct: number, defaultRate: number): boolean {
-  const occ = occupancyRank(occupancyPct);
-  return occ > 0 && occ >= defaultRateRank(defaultRate);
+export type AlertLevel = "warning" | "critical";
+const asAlert = (level: ClassHealthStatus): AlertLevel | null =>
+  level === "warning" || level === "critical" ? level : null;
+
+export interface ClassHealthAlerts {
+  /** Inadimplência no patamar Atenção ou Crítico (>= DEFAULT_RATE_CUTS.good); level = o patamar que ela causa. */
+  delinquency: { level: AlertLevel; rate: number } | null;
+  /** Ocupação no patamar Atenção ou Crítico (< OCCUPANCY_CUTS.good); level = o patamar que ela causa. */
+  lowOccupancy: { level: AlertLevel; pct: number } | null;
+  studentsWithoutContract: number;
+  /** Nenhuma etiqueta se aplica (nem a neutra de alunos sem contrato): o card mostra "Sem alertas". */
+  none: boolean;
+}
+
+export function classHealthAlerts(
+  m: Pick<ClassHealthMetrics, "occupancyPct" | "defaultRate" | "studentsWithoutContract">,
+): ClassHealthAlerts {
+  const drLevel = asAlert(defaultRateLevel(m.defaultRate));
+  const occLevel = asAlert(occupancyLevel(m.occupancyPct));
+  const delinquency = drLevel ? { level: drLevel, rate: m.defaultRate } : null;
+  const lowOccupancy = occLevel ? { level: occLevel, pct: m.occupancyPct } : null;
+  const studentsWithoutContract = Math.max(0, m.studentsWithoutContract || 0);
+  return { delinquency, lowOccupancy, studentsWithoutContract, none: !delinquency && !lowOccupancy && studentsWithoutContract === 0 };
 }
 
 export interface RevenueBar {

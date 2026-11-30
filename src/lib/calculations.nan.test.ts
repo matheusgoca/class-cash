@@ -11,3 +11,13 @@ describe('formatCurrency nunca mostra NaN', () => {
     expect(formatCurrency(-10)).toMatch(/R\$\s10,00/);
   });
 });
+
+import { formatCurrencyWhole } from "./calculations";
+describe("formatCurrencyWhole", () => {
+  it("sem centavos, arredondando; NaN vira R$ 0", () => {
+    const norm = (s: string) => s.replace(/\s/g, " ");
+    expect(norm(formatCurrencyWhole(19305.5))).toBe("R$ 19.306");
+    expect(norm(formatCurrencyWhole(780))).toBe("R$ 780");
+    expect(norm(formatCurrencyWhole(Number.NaN))).toBe("R$ 0");
+  });
+});

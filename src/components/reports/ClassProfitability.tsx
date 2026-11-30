@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,10 @@ export function ClassProfitability() {
   const [rows, setRows] = useState<ClassRow[]>([]);
   const [unallocatedCost, setUnallocatedCost] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Link "Ver relatório da turma" do card Saúde das Turmas: /relatorios?turma=<id> destaca e rola até a linha.
+  const [searchParams] = useSearchParams();
+  const focusClassId = searchParams.get("turma");
+  const focusRowRef = useRef<HTMLTableRowElement | null>(null);
 
   useEffect(() => {
     if (schoolId) fetchData();
@@ -172,6 +177,10 @@ export function ClassProfitability() {
     }
   };
 
+  useEffect(() => {
+    if (!loading && focusClassId) focusRowRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [loading, focusClassId, rows]);
+
   const totRevenue  = rows.reduce((s, r) => s + r.revenue, 0);
   const totClassCost = rows.reduce((s, r) => s + r.cost, 0);
   // Custo total real da escola: custo por turma + despesas allocation_method
@@ -247,7 +256,13 @@ export function ClassProfitability() {
                 const Icon = row.profit > 0 ? TrendingUp : row.profit < 0 ? TrendingDown : Minus;
                 const progressVal = Math.min((Math.abs(row.profit) / maxProfit) * 100, 100);
                 return (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    ref={row.id === focusClassId ? focusRowRef : undefined}
+                    aria-current={row.id === focusClassId ? "true" : undefined}
+                    className={row.id === focusClassId ? "bg-primary/10 hover:bg-primary/10" : undefined}
+                    data-testid={`profitability-row-${row.id}`}
+                  >
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">{row.level}</Badge>

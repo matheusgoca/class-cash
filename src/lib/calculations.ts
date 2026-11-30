@@ -57,6 +57,17 @@ export function getTuitionValue(tuition: {
  * @param value - The numeric value to format
  * @returns Formatted currency string
  */
+/** Reais sem centavos (arredonda), para valores de destaque. NaN, Infinity e nulos viram R$ 0. */
+export function formatCurrencyWhole(value: number): string {
+  const safe = Number.isFinite(Number(value)) && value !== null ? Number(value) : 0;
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(safe);
+}
+
 export function formatCurrency(value: number): string {
   // NaN, Infinity, null ou undefined viram R$ 0,00 (nunca "R$ NaN").
   const safe = Number.isFinite(Number(value)) && value !== null ? value : 0;
