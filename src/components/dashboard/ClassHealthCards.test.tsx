@@ -71,7 +71,16 @@ describe("ClassHealthCards", () => {
     expect(c.getByText("Receita contratada")).toBeTruthy();
     expect(c.getByText(/R\$\s*600,00$/)).toBeTruthy(); // contratada
     expect(c.getByText(/de R\$\s*2\.400,00 possível/)).toBeTruthy(); // 4 × ticket 600
-    expect(c.getByText(/R\$\s*1\.200,00 · 50\.0%/)).toBeTruthy(); // 2 vagas × 600
+    // barra: potencial 2.400 = recebido 600 (650 limitado ao contratado) + a receber 0 + vagas 1.800
+    expect(c.getByText(/do potencial da turma \(R\$\s*2\.400,00\)/).textContent).toMatch(/^25%/);
+    expect(c.getByTestId("bar-received").style.width).toBe("25%");
+    expect(c.getByTestId("bar-to-receive").style.width).toBe("0%");
+    const legend = c.getByTestId("bar-legend").textContent!;
+    expect(legend).toMatch(/Recebido/);
+    expect(legend).toMatch(/A receber R\$\s*0,00/);
+    expect(legend).toMatch(/Vagas R\$\s*1\.800,00/);
+    expect(c.queryByText(/vagas ociosas/i)).toBeNull();
+    expect(c.getByTestId("low-occupancy").textContent).toBe("Ocupação baixa · 50%");
     expect(c.getByText(/R\$\s*650,00/)).toBeTruthy(); // recebida: 600 + serviço 50
     expect(c.getByText(/Inadimplência da turma \(12 meses\)/)).toBeTruthy();
     expect(c.getByTestId("students-without-contract").textContent).toContain("1 aluno sem contrato ativo");
@@ -103,5 +112,14 @@ describe("ClassHealthCards", () => {
     render(<ClassHealthCards selectedMonth="2026-11" />);
     await screen.findByText("1º Ano");
     expect(screen.queryByTestId("students-without-contract")).toBeNull();
+  });
+
+  it("sem etiqueta de ocupação baixa quando a ocupação não é o fator do status", async () => {
+    seed();
+    mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 2, monthly_fee: 800, class_teachers: [] }];
+    render(<ClassHealthCards selectedMonth="2026-11" />);
+    await screen.findByText("1º Ano");
+    expect(screen.getByText("Excelente")).toBeTruthy();
+    expect(screen.queryByTestId("low-occupancy")).toBeNull();
   });
 });
