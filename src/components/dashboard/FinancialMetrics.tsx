@@ -20,9 +20,15 @@ const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => {
   };
 });
 
-export function FinancialMetrics() {
+/** O mês ('yyyy-MM') vive no Dashboard (Index) porque também alimenta a Saúde das Turmas. */
+export function FinancialMetrics({
+  selectedMonth,
+  onMonthChange: setSelectedMonth,
+}: {
+  selectedMonth: string;
+  onMonthChange: (month: string) => void;
+}) {
   const { schoolId } = useSchool();
-  const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
   const [metrics, setMetrics] = useState({
     totalRevenue: 0,
     monthlyPaidRevenue: 0,

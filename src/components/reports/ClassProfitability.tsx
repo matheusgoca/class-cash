@@ -6,16 +6,16 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { formatCurrency, getTuitionValue } from "@/lib/calculations";
+import { formatCurrency } from "@/lib/calculations";
 import { computeClassCosts } from "@/lib/classCost";
-import { toDateStr } from "@/lib/dateUtils";
+import { computeClassReceivedRevenue, monthBounds, type ReceivedTuition } from "@/lib/classRevenue";
 
 interface ClassRow {
   id: string;
   name: string;
   level: string;
   studentCount: number;
-  revenue: number;       // mensalidades pagas no período
+  revenue: number;       // recebida no mês (classRevenue.ts: mesmo critério do Saldo Realizado e da Saúde das Turmas)
   salaryCost: number;    // salário de professor, dividido entre as turmas dele
   expenseCost: number;   // despesas diretas + rateadas da turma
   cost: number;          // salaryCost + expenseCost
@@ -41,8 +41,9 @@ export function ClassProfitability() {
       // fazendo toda turma parecer cada vez mais lucrativa quanto mais tempo
       // a escola usa o sistema.
       const now = new Date();
-      const monthStart = toDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
-      const monthEnd = toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const { start: monthStart, end: monthEnd } = monthBounds(year, month);
 
       const [
         { data: classes, error: classErr },
@@ -60,7 +61,7 @@ export function ClassProfitability() {
         // pra bater com o salário (mensal) usado no custo
         (supabase as any)
           .from("tuitions")
-          .select("final_amount, amount, contracts(class_id)")
+          .select("final_amount, amount, status, paid_date, contracts(class_id)")
           .eq("school_id", schoolId)
           .eq("status", "paid")
           .gte("paid_date", monthStart)
@@ -82,7 +83,7 @@ export function ClassProfitability() {
         // student's enrollment — só o mês corrente
         (supabase as any)
           .from("service_charges")
-          .select("amount, student_id")
+          .select("amount, student_id, status, paid_date")
           .eq("school_id", schoolId)
           .eq("status", "paid")
           .gte("paid_date", monthStart)
@@ -95,25 +96,21 @@ export function ClassProfitability() {
       if (expErr) throw expErr;
       if (scErr) throw scErr;
 
-      const revenueByClass: Record<string, number> = {};
-      for (const t of tuitions || []) {
-        const classId = t.contracts?.class_id;
-        if (!classId) continue;
-        const val = getTuitionValue(t);
-        revenueByClass[classId] = (revenueByClass[classId] || 0) + val;
-      }
+      // Recebida no mês por turma: mesmo cálculo do card "Saúde das Turmas" do Dashboard (classRevenue.ts).
+      const revenueByClass = computeClassReceivedRevenue({
+        tuitions: ((tuitions || []) as (Omit<ReceivedTuition, "class_id"> & { contracts: { class_id: string | null } | null })[]).map((t) => ({
+          ...t,
+          class_id: t.contracts?.class_id ?? null,
+        })),
+        serviceCharges: serviceCharges || [],
+        enrollments: enrollments || [],
+        year,
+        month,
+      });
 
       const studentsByClass: Record<string, number> = {};
-      const classByStudent: Record<string, string> = {};
       for (const e of enrollments || []) {
         studentsByClass[e.class_id] = (studentsByClass[e.class_id] || 0) + 1;
-        classByStudent[e.student_id] = e.class_id;
-      }
-
-      for (const sc of serviceCharges || []) {
-        const classId = classByStudent[sc.student_id];
-        if (!classId) continue;
-        revenueByClass[classId] = (revenueByClass[classId] || 0) + Number(sc.amount || 0);
       }
 
       // One row per class-teacher link, for salary apportionment
