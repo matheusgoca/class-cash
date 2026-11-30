@@ -33,7 +33,19 @@ jobs:
       - name: Instalar dependências
         run: npm ci
       - name: Testes (vitest)
-        run: npm test
+        run: npx vitest run --reporter=default --reporter=json --outputFile.json=vitest-report.json
+      - name: Testes (contagem, sem cair abaixo da linha de base)
+        run: node scripts/ci-ratchet.mjs tests vitest-report.json
+      - name: Linha de base de testes (baixar exige justificativa no PR)
+        if: github.event_name == 'pull_request'
+        env:
+          # Corpo do PR só por variável de ambiente (nunca interpolado no script).
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          git show "origin/$BASE_REF:ci-baseline.json" > "$RUNNER_TEMP/ci-baseline-base.json" || echo '{}' > "$RUNNER_TEMP/ci-baseline-base.json"
+          node scripts/ci-ratchet.mjs baseline-guard "$RUNNER_TEMP/ci-baseline-base.json"
       - name: Tipos (tsc, sem piorar a linha de base)
         run: node scripts/ci-ratchet.mjs tsc
       - name: Lint (eslint, sem piorar a linha de base)

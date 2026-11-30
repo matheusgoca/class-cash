@@ -1,4 +1,5 @@
 {
   "tsc": 6,
-  "eslint": 230
+  "eslint": 230,
+  "tests": 677
 }
