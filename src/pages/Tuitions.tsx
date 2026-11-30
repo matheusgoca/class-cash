@@ -13,6 +13,7 @@ import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
 import { useToast } from "@/hooks/use-toast";
 import { isTuitionOverdue, getTuitionValue } from "@/lib/calculations";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { summarizeTuitions } from "@/lib/tuitionSummary";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 
@@ -71,7 +72,8 @@ const Tuitions = () => {
       // foi removida (enrollments é a fonte real de turma do aluno); um embed
       // direto de classes sob students não acha mais relação nenhuma e
       // quebra a query inteira.
-      const { data, error } = await supabase
+      const buildQuery = () =>
+        supabase
         .from('tuitions')
         .select(`
           id,
@@ -106,10 +108,13 @@ const Tuitions = () => {
             )
           )
         `)
-        .eq('school_id', schoolId)
-        .order('due_date', { ascending: false });
-
-      if (error) throw error;
+        .eq('school_id', schoolId);
+      type TuitionRow = NonNullable<Awaited<ReturnType<typeof buildQuery>>['data']>[number];
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API, que escondia mensalidades na lista.
+      const data = await fetchAllRows<TuitionRow>(buildQuery, {
+        label: 'mensalidades',
+        order: [{ column: 'due_date', ascending: false }],
+      });
 
       const typedData: TuitionData[] = (data || []).map(item => {
         const isOverdue = isTuitionOverdue(item.due_date, item.status);

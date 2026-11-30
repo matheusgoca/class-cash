@@ -1,6 +1,7 @@
 // src/lib/renewalData.ts
 // Leituras da tela de rematrícula. Toda consulta filtra school_id (CLAUDE.md), mesmo com RLS.
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { toDateStr } from '@/lib/dateUtils';
 import type { DecisionRow, RenewalClass, RenewalContract } from '@/lib/renewal';
 
@@ -26,18 +27,31 @@ export async function fetchRenewalData(schoolId: string, windowDays: number, tod
   const cutoff = toDateStr(new Date(today.getFullYear(), today.getMonth(), today.getDate() + windowDays));
 
   const [contractsRes, successorsRes, decisionsRes, classesRes, servicesRes, activeRes] = await Promise.all([
-    supabase
-      .from('contracts')
-      .select('id, student_id, class_id, start_date, end_date, monthly_amount, discount, due_day, period, students(name, full_name), classes(name)')
-      .eq('school_id', schoolId)
-      .eq('status', 'active')
-      .lte('end_date', cutoff)
-      .order('end_date', { ascending: true }),
-    supabase.from('contracts').select('renewed_from_id').eq('school_id', schoolId).not('renewed_from_id', 'is', null).neq('status', 'cancelled'),
-    supabase.from('renewal_decisions').select('contract_id, status, reason, note').eq('school_id', schoolId),
+    // Listas que crescem com a escola: paginadas (fetchAllAsResult), sem o corte de 1.000 linhas da API.
+    fetchAllAsResult(
+      () =>
+        supabase
+          .from('contracts')
+          .select('id, student_id, class_id, start_date, end_date, monthly_amount, discount, due_day, period, students(name, full_name), classes(name)')
+          .eq('school_id', schoolId)
+          .eq('status', 'active')
+          .lte('end_date', cutoff),
+      { label: 'contratos a renovar', order: [{ column: 'end_date', ascending: true }] },
+    ),
+    fetchAllAsResult<{ renewed_from_id: string }>(
+      () => supabase.from('contracts').select('renewed_from_id').eq('school_id', schoolId).not('renewed_from_id', 'is', null).neq('status', 'cancelled'),
+      { label: 'renovações' },
+    ),
+    fetchAllAsResult<{ contract_id: string; status: string; reason: string | null; note: string | null }>(
+      () => supabase.from('renewal_decisions').select('contract_id, status, reason, note').eq('school_id', schoolId),
+      { label: 'decisões de rematrícula' },
+    ),
     supabase.from('classes').select('id, name, max_capacity').eq('school_id', schoolId).order('name'),
     supabase.from('school_services').select('id, name, price').eq('school_id', schoolId).eq('active', true).eq('type', 'avulso').order('name'),
-    supabase.from('contracts').select('class_id').eq('school_id', schoolId).eq('status', 'active'),
+    fetchAllAsResult<{ class_id: string | null }>(
+      () => supabase.from('contracts').select('class_id').eq('school_id', schoolId).eq('status', 'active'),
+      { label: 'contratos ativos por turma' },
+    ),
   ]);
   for (const r of [contractsRes, successorsRes, decisionsRes, classesRes, servicesRes, activeRes]) {
     if (r.error) throw r.error;

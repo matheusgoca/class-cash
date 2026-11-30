@@ -21,6 +21,8 @@ import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
 import { isTuitionOverdue } from "@/lib/calculations";
 import { isScholarshipTuition, SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -87,6 +89,7 @@ const Reports = () => {
   const [filteredData, setFilteredData] = useState<TuitionReport[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [incomplete, setIncomplete] = useState(false);
   const [sortField, setSortField] = useState<keyof TuitionReport>("due_date");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
@@ -162,18 +165,25 @@ const Reports = () => {
     try {
       setLoading(true);
 
-      const [tuitionsRes, studentsRes, contractsRes] = await Promise.all([
-        supabase
-          .from('tuitions')
-          .select('id, amount, status, due_date, paid_date, description, student_id, contract_id, payment_method')
-          .eq('school_id', schoolId!)
-          .order('due_date', { ascending: false }),
-        supabase.from('students').select('id, full_name').eq('school_id', schoolId!),
-        supabase.from('contracts').select('id, class_id, classes(name)').eq('school_id', schoolId!),
+      setIncomplete(false);
+      // Histórico inteiro (a aba de inadimplência usa todo ele), paginado com fetchAllRows: sem o corte de 1.000 linhas.
+      const [tuitionRows, studentRows, contractRows] = await Promise.all([
+        fetchAllRows(
+          () =>
+            supabase
+              .from('tuitions')
+              .select('id, amount, status, due_date, paid_date, description, student_id, contract_id, payment_method')
+              .eq('school_id', schoolId!),
+          { label: 'mensalidades', order: [{ column: 'due_date', ascending: false }] },
+        ),
+        fetchAllRows(() => supabase.from('students').select('id, full_name').eq('school_id', schoolId!), { label: 'alunos' }),
+        fetchAllRows(() => supabase.from('contracts').select('id, class_id, classes(name)').eq('school_id', schoolId!), {
+          label: 'contratos',
+        }),
       ]);
-
-      if (tuitionsRes.error) throw tuitionsRes.error;
-      if (studentsRes.error) throw studentsRes.error;
+      const tuitionsRes = { data: tuitionRows };
+      const studentsRes = { data: studentRows };
+      const contractsRes = { data: contractRows };
 
       const studentMap = (studentsRes.data || []).reduce((acc: any, s: any) => {
         acc[s.id] = s.full_name;
@@ -208,6 +218,10 @@ const Reports = () => {
       setData(formattedData);
     } catch (error) {
       console.error('Error fetching tuitions:', error);
+      if (isIncompleteDataError(error)) {
+        setIncomplete(true);
+        setData([]);
+      }
       toast({
         title: "Erro",
         description: getFriendlyErrorMessage(error, "Erro ao carregar mensalidades"),
@@ -369,18 +383,19 @@ const Reports = () => {
   // mensalidade (quando definidos), pra todas as abas do export saírem com o
   // mesmo escopo em vez de cada uma respeitando um subconjunto dos filtros.
   const fetchExpensesForExport = async (): Promise<ExpenseExportRow[]> => {
-    let query = (supabase as any)
-      .from("expenses")
-      .select("description, amount, status, due_date, paid_date, expense_categories(name), classes(name)")
-      .eq("school_id", schoolId!);
-
-    if (filters.startDate) query = query.gte("due_date", filters.startDate);
-    if (filters.endDate) query = query.lte("due_date", filters.endDate);
-    if (filters.classId) query = query.eq("class_id", filters.classId);
-    if (filters.status) query = query.eq("status", filters.status);
-
-    const { data, error } = await query.order("due_date", { ascending: false });
-    if (error) throw error;
+    // Consulta nova a cada página (um builder do supabase-js não pode ser reaproveitado), paginada sem o corte de 1.000.
+    const build = () => {
+      let query = (supabase as any)
+        .from("expenses")
+        .select("description, amount, status, due_date, paid_date, expense_categories(name), classes(name)")
+        .eq("school_id", schoolId!);
+      if (filters.startDate) query = query.gte("due_date", filters.startDate);
+      if (filters.endDate) query = query.lte("due_date", filters.endDate);
+      if (filters.classId) query = query.eq("class_id", filters.classId);
+      if (filters.status) query = query.eq("status", filters.status);
+      return query;
+    };
+    const data = await fetchAllRows(build, { label: "despesas", order: [{ column: "due_date", ascending: false }] });
 
     return (data || []).map((item: any) => ({
       description: item.description,
@@ -403,19 +418,19 @@ const Reports = () => {
   }
 
   const fetchServiceChargesForExport = async (): Promise<ServiceExportRow[]> => {
-    let query = (supabase as any)
-      .from("service_charges")
-      .select("amount, status, due_date, paid_date, students(full_name), school_services(name)")
-      .eq("school_id", schoolId!);
-
-    if (filters.startDate) query = query.gte("due_date", filters.startDate);
-    if (filters.endDate) query = query.lte("due_date", filters.endDate);
-    if (filters.status) query = query.eq("status", filters.status);
-    // Sem filtro de turma aqui — service_charges não tem class_id direto (só
-    // via student → enrollment), diferente de tuitions/expenses.
-
-    const { data, error } = await query.order("due_date", { ascending: false });
-    if (error) throw error;
+    const build = () => {
+      let query = (supabase as any)
+        .from("service_charges")
+        .select("amount, status, due_date, paid_date, students(full_name), school_services(name)")
+        .eq("school_id", schoolId!);
+      if (filters.startDate) query = query.gte("due_date", filters.startDate);
+      if (filters.endDate) query = query.lte("due_date", filters.endDate);
+      if (filters.status) query = query.eq("status", filters.status);
+      // Sem filtro de turma aqui — service_charges não tem class_id direto (só
+      // via student → enrollment), diferente de tuitions/expenses.
+      return query;
+    };
+    const data = await fetchAllRows(build, { label: "serviços", order: [{ column: "due_date", ascending: false }] });
 
     return (data || []).map((item: any) => ({
       studentName: item.students?.full_name ?? "N/A",
@@ -671,6 +686,11 @@ const Reports = () => {
 
       {/* Rentabilidade por turma */}
       <ClassProfitability />
+
+      {incomplete ? (
+        <IncompleteDataNotice area="Mensalidades e inadimplência" />
+      ) : (
+      <>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -1045,6 +1065,8 @@ const Reports = () => {
           onSuccess={() => { setRenegotiationTarget(null); fetchData(); }}
           onClose={() => setRenegotiationTarget(null)}
         />
+      )}
+      </>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { useSchool } from '@/contexts/SchoolContext';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { Download, Upload, CheckCircle2, XCircle, Loader2, FileSpreadsheet } from 'lucide-react';
 
 import { IgnoredRowsAlert, ImportResultSummary } from '@/components/settings/ImportSummary';
@@ -38,8 +39,15 @@ async function fetchImportContext(schoolId: string): Promise<ImportContext> {
     // Só ativos — um professor/aluno desligado não deveria casar com o import
     // de Turmas/Contratos, que criaria vínculo/cobrança pra quem já saiu.
     supabase.from('teachers').select('id, email').eq('school_id', schoolId).eq('status', 'active'),
-    (supabase as any).from('students').select('id, full_name, email, birth_date').eq('school_id', schoolId).eq('status', 'active'),
-    (supabase as any).from('contracts').select('id, student_id, start_date, end_date, status').eq('school_id', schoolId).eq('status', 'active'),
+    // Alunos e contratos ativos decidem os duplicados e as sobreposições: lista cortada deixaria passar duplicado.
+    fetchAllAsResult<ImportContext['existingStudents'][number]>(
+      () => (supabase as any).from('students').select('id, full_name, email, birth_date').eq('school_id', schoolId).eq('status', 'active'),
+      { label: 'alunos ativos' },
+    ),
+    fetchAllAsResult<ImportContext['existingActiveContracts'][number]>(
+      () => (supabase as any).from('contracts').select('id, student_id, start_date, end_date, status').eq('school_id', schoolId).eq('status', 'active'),
+      { label: 'contratos ativos' },
+    ),
   ]);
 
   return {

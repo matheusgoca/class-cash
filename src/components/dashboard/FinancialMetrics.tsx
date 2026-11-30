@@ -3,8 +3,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
-import { formatCurrency, getTuitionValue } from "@/lib/calculations";
-import { calculateMonthlyBalance, calculateMonthlyDelinquency } from "@/lib/financialBalance";
+import { formatCurrency } from "@/lib/calculations";
+import { calculateMonthlyBalance, calculateMonthlyDelinquency, dueOrPaidBetween } from "@/lib/financialBalance";
+import { monthBounds } from "@/lib/classRevenue";
+import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -21,6 +24,17 @@ const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => {
 });
 
 /** O mês ('yyyy-MM') vive no Dashboard (Index) porque também alimenta a Saúde das Turmas. */
+interface AmountRow {
+  amount: number | string;
+  status: string;
+  due_date: string;
+  paid_date: string | null;
+}
+interface TuitionRow extends AmountRow {
+  final_amount: number | string | null;
+  payment_method: string | null;
+}
+
 export function FinancialMetrics({
   selectedMonth,
   onMonthChange: setSelectedMonth,
@@ -29,6 +43,7 @@ export function FinancialMetrics({
   onMonthChange: (month: string) => void;
 }) {
   const { schoolId } = useSchool();
+  const [incomplete, setIncomplete] = useState(false);
   const [metrics, setMetrics] = useState({
     totalRevenue: 0,
     monthlyPaidRevenue: 0,
@@ -54,52 +69,72 @@ export function FinancialMetrics({
   }, [schoolId, selectedMonth]);
 
   const fetchMetrics = async () => {
+    setIncomplete(false);
     try {
       const [selectedYearNum, selectedMonthNum] = selectedMonth.split('-').map(Number);
       const currentYear  = selectedYearNum;
       const currentMonth = selectedMonthNum - 1; // 0-indexed, como Date#getMonth()
       const prevRef = new Date(currentYear, currentMonth - 1, 1);
 
+      // Janela das contas: M−1 (tendência) e M. Só entram linhas com vencimento OU pagamento nela (dueOrPaidBetween),
+      // filtradas no servidor e paginadas (fetchAllRows): sem o corte de 1.000 linhas da API e sem baixar o histórico.
+      const windowStart = monthBounds(prevRef.getFullYear(), prevRef.getMonth()).start;
+      const windowEnd = monthBounds(currentYear, currentMonth).end;
+      const inWindow = dueOrPaidBetween(windowStart, windowEnd);
+      // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = supabase as any;
+
       const [
-        { data: students, error: studentsError },
+        { count: studentsCount, error: studentsError },
         // teachers.salary é restrito a admin/financial no RLS — o Dashboard é
         // aberto a qualquer role, então a contagem vem da view sem salário, e
         // o total de salário vem de uma função que só retorna o agregado.
-        { data: teachers, error: teachersError },
+        { count: teachersCount, error: teachersError },
         { data: totalSalariesData, error: salaryError },
-        { data: tuitions, error: tuitionsError },
-        { data: expenses, error: expensesError },
-        { data: serviceCharges, error: serviceChargesError },
-        { data: scholarshipContracts, error: scholarshipError },
+        // Só para o "sem dados ainda": existe alguma mensalidade não cancelada com valor? (contagem no servidor)
+        { count: tuitionsWithValue, error: anyTuitionError },
+        tuitions,
+        expenses,
+        serviceCharges,
+        scholarshipContracts,
       ] = await Promise.all([
-        (supabase as any).from('students').select('id').eq('school_id', schoolId).eq('status', 'active'),
-        (supabase as any).from('teachers_directory').select('id').eq('school_id', schoolId).eq('status', 'active'),
-        (supabase as any).rpc('get_active_teachers_salary_sum', { p_school_id: schoolId }),
-        (supabase as any).from('tuitions').select('amount, final_amount, status, due_date, paid_date, payment_method').eq('school_id', schoolId),
-        // Sem filtro de data: Realizado (paid_date) e Previsto (due_date) podem
-        // cair em meses diferentes de quando a busca é feita (pagamento em
-        // atraso), então não há uma janela de data única que cubra os dois.
-        (supabase as any).from('expenses').select('amount, status, due_date, paid_date').eq('school_id', schoolId),
-        (supabase as any).from('service_charges').select('amount, status, due_date, paid_date').eq('school_id', schoolId),
+        db.from('students').select('id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
+        db.from('teachers_directory').select('id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
+        db.rpc('get_active_teachers_salary_sum', { p_school_id: schoolId }),
+        db.from('tuitions').select('id', { count: 'exact', head: true }).eq('school_id', schoolId).neq('status', 'cancelled')
+          .or('final_amount.gt.0,and(final_amount.is.null,amount.gt.0)'),
+        fetchAllRows<TuitionRow>(
+          () => db.from('tuitions').select('id, amount, final_amount, status, due_date, paid_date, payment_method').eq('school_id', schoolId).or(inWindow),
+          { label: 'mensalidades do mês' },
+        ),
+        fetchAllRows<AmountRow>(
+          () => db.from('expenses').select('id, amount, status, due_date, paid_date').eq('school_id', schoolId).or(inWindow),
+          { label: 'despesas do mês' },
+        ),
+        fetchAllRows<AmountRow>(
+          () => db.from('service_charges').select('id, amount, status, due_date, paid_date').eq('school_id', schoolId).or(inWindow),
+          { label: 'serviços do mês' },
+        ),
         // Bolsistas (bloco H): alunos com contrato ativo de desconto 100% (final_amount = 0)
-        (supabase as any).from('contracts').select('student_id').eq('school_id', schoolId).eq('status', 'active').eq('final_amount', 0),
+        fetchAllRows<{ student_id: string }>(
+          () => db.from('contracts').select('student_id').eq('school_id', schoolId).eq('status', 'active').eq('final_amount', 0),
+          { label: 'contratos de bolsa' },
+        ),
       ]);
 
       if (studentsError) throw studentsError;
       if (teachersError) throw teachersError;
       if (salaryError) throw salaryError;
-      if (tuitionsError) throw tuitionsError;
-      if (expensesError) throw expensesError;
-      if (serviceChargesError) throw serviceChargesError;
-      if (scholarshipError) throw scholarshipError;
+      if (anyTuitionError) throw anyTuitionError;
 
       // Cancelled tuitions (e.g. replaced by a renegotiation) are not revenue —
       // exclude them everywhere, same as the expenses bucket below already does.
-      const activeTuitions = tuitions?.filter((t: any) => t.status !== "cancelled") || [];
+      const activeTuitions = tuitions.filter((t) => t.status !== "cancelled");
 
-      // hasData check only — not a metric shown on screen (lifetime count is
-      // meaningless once Receita Recebida/Inadimplência became monthly below)
-      const totalRevenue = activeTuitions.reduce((sum: number, t: any) => sum + getTuitionValue(t), 0);
+      // hasData check only — not a metric shown on screen: há mensalidade não cancelada com valor > 0 (mesma condição de
+      // antes, quando somava o histórico inteiro), agora contada no servidor.
+      const totalRevenue = tuitionsWithValue ?? 0;
 
       const totalSalaries = Number(totalSalariesData || 0);
 
@@ -108,8 +143,8 @@ export function FinancialMetrics({
       // decisão tomada em docs/PLANO_SPRINTS_NOV2026.md (seção 1, item C).
       const currentMonthBalance = calculateMonthlyBalance({
         tuitions: activeTuitions,
-        serviceCharges: serviceCharges || [],
-        expenses: expenses || [],
+        serviceCharges,
+        expenses,
         monthlySalaries: totalSalaries,
         year: currentYear,
         month: currentMonth,
@@ -118,8 +153,8 @@ export function FinancialMetrics({
       // as an approximation for the previous month is sufficient for a trend.
       const previousMonthBalance = calculateMonthlyBalance({
         tuitions: activeTuitions,
-        serviceCharges: serviceCharges || [],
-        expenses: expenses || [],
+        serviceCharges,
+        expenses,
         monthlySalaries: totalSalaries,
         year: prevRef.getFullYear(),
         month: prevRef.getMonth(),
@@ -134,7 +169,7 @@ export function FinancialMetrics({
       const monthlyDuedRevenue = delinquency.dued;
 
       // "Receita de serviços" card: informativo, sempre competência (due_date)
-      const activeServiceCharges = serviceCharges?.filter((s: any) => s.status !== "cancelled") || [];
+      const activeServiceCharges = serviceCharges.filter((s) => s.status !== "cancelled");
       let monthlyServiceRevenue = 0;
       for (const s of activeServiceCharges) {
         const due = parseLocalDate(s.due_date);
@@ -150,9 +185,9 @@ export function FinancialMetrics({
         monthlyOverdueRevenue,
         monthlyDuedRevenue,
         monthlyServiceRevenue,
-        totalStudents: students?.length || 0,
-        scholarshipStudents: new Set((scholarshipContracts || []).map((c: any) => c.student_id)).size,
-        totalTeachers: teachers?.length || 0,
+        totalStudents: studentsCount ?? 0,
+        scholarshipStudents: new Set(scholarshipContracts.map((c) => c.student_id)).size,
+        totalTeachers: teachersCount ?? 0,
         totalSalaries,
         realizedBalance: currentMonthBalance.realized,
         forecastBalance: currentMonthBalance.forecast,
@@ -163,6 +198,7 @@ export function FinancialMetrics({
 
     } catch (error) {
       console.error('Error fetching metrics:', error);
+      if (isIncompleteDataError(error)) setIncomplete(true);
       setMetrics(prev => ({ ...prev, loading: false }));
     }
   };
@@ -204,6 +240,10 @@ export function FinancialMetrics({
         </div>
       </div>
     );
+  }
+
+  if (incomplete) {
+    return <IncompleteDataNotice area="Indicadores do mês" />;
   }
 
   if (!hasData) {

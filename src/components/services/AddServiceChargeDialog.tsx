@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { subscribeStudentToService } from '@/lib/studentServices';
 
@@ -69,15 +70,14 @@ export function AddServiceChargeDialog({
       .then(({ data }: any) => setServices(data || []));
 
     if (!fixedStudentId) {
-      (supabase as any)
-        .from('students')
-        .select('id, full_name')
-        .eq('school_id', schoolId)
-        .eq('status', 'active')
-        .order('full_name')
-        .then(({ data }: any) =>
-          setStudents((data || []).map((s: any) => ({ id: s.id, name: s.full_name }))),
-        );
+      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
+      fetchAllRows<{ id: string; full_name: string }>(
+        () => (supabase as any).from('students').select('id, full_name').eq('school_id', schoolId).eq('status', 'active'),
+        { label: 'alunos ativos', order: [{ column: 'full_name', ascending: true }] },
+      )
+        .then((rows) => setStudents(rows.map((s) => ({ id: s.id, name: s.full_name }))))
+        // Antes o erro era ignorado em silêncio; agora fica registrado (a lista segue vazia, como antes).
+        .catch((e: unknown) => console.error('Erro ao carregar alunos:', e));
     }
   }, [open, schoolId, fixedStudentId]);
 
