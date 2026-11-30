@@ -1,0 +1,294 @@
+import { describe, it, expect } from "vitest";
+import {
+  computeClassHealthMetrics,
+  computeClassDefaultRates,
+  classHealthStatus,
+  isContractInForce,
+  type HealthClass,
+  type HealthContract,
+  type HealthEnrollment,
+  type HealthStudent,
+} from "./classHealth";
+
+// Mês de referência: novembro/2026 (month 0-indexed)
+const YEAR = 2026;
+const NOV = 10;
+const DEC = 11;
+
+const contract = (over: Partial<HealthContract> & { student_id: string }): HealthContract => ({
+  class_id: "A",
+  status: "active",
+  start_date: "2026-02-01",
+  end_date: "2026-12-31",
+  final_amount: 500,
+  ...over,
+});
+
+function run(opts: {
+  cls?: Partial<HealthClass>;
+  students?: HealthStudent[];
+  enrollments?: HealthEnrollment[];
+  contracts?: HealthContract[];
+  received?: Record<string, number>;
+  defaultRate?: number;
+  year?: number;
+  month?: number;
+}) {
+  const cls: HealthClass = { id: "A", max_capacity: 10, monthly_fee: 600, ...opts.cls };
+  const students = opts.students ?? [];
+  const enrollments = opts.enrollments ?? students.map((s) => ({ student_id: s.id, class_id: "A" }));
+  const res = computeClassHealthMetrics({
+    classes: [cls],
+    students,
+    enrollments,
+    contracts: opts.contracts ?? [],
+    receivedByClass: opts.received ?? {},
+    defaultRateByClass: { A: opts.defaultRate ?? 0 },
+    year: opts.year ?? YEAR,
+    month: opts.month ?? NOV,
+  });
+  return res.A;
+}
+
+const active = (id: string): HealthStudent => ({ id, status: "active" });
+const inactive = (id: string): HealthStudent => ({ id, status: "inactive" });
+
+function expectFinite(m: ReturnType<typeof run>) {
+  for (const [k, v] of Object.entries(m)) {
+    if (typeof v === "number") expect(Number.isFinite(v), `${k} = ${v}`).toBe(true);
+  }
+}
+
+describe("isContractInForce (regra 2)", () => {
+  it("vale quando ativo e o período cruza o mês", () => {
+    expect(isContractInForce(contract({ student_id: "s" }), YEAR, NOV)).toBe(true);
+  });
+  it("início no último dia do mês entra; no dia seguinte, não", () => {
+    expect(isContractInForce(contract({ student_id: "s", start_date: "2026-11-30" }), YEAR, NOV)).toBe(true);
+    expect(isContractInForce(contract({ student_id: "s", start_date: "2026-12-01" }), YEAR, NOV)).toBe(false);
+  });
+  it("fim no primeiro dia do mês entra; no dia anterior, não", () => {
+    expect(isContractInForce(contract({ student_id: "s", end_date: "2026-11-01" }), YEAR, NOV)).toBe(true);
+    expect(isContractInForce(contract({ student_id: "s", end_date: "2026-10-31" }), YEAR, NOV)).toBe(false);
+  });
+  it("contrato não ativo não vale, mesmo com datas no mês", () => {
+    expect(isContractInForce(contract({ student_id: "s", status: "cancelled" }), YEAR, NOV)).toBe(false);
+  });
+});
+
+describe("computeClassHealthMetrics", () => {
+  it("turma cheia: ocupação 100%, sem vagas ociosas, potencial 0", () => {
+    const m = run({
+      cls: { max_capacity: 2 },
+      students: [active("s1"), active("s2")],
+      contracts: [contract({ student_id: "s1", final_amount: 500 }), contract({ student_id: "s2", final_amount: 300 })],
+    });
+    expect(m.activeStudents).toBe(2);
+    expect(m.capacity).toBe(2);
+    expect(m.occupancyPct).toBe(100);
+    expect(m.contractedRevenue).toBe(800);
+    expect(m.averageTicket).toBe(400);
+    expect(m.possibleRevenue).toBe(800);
+    expect(m.idleSeats).toBe(0);
+    expect(m.potentialRevenue).toBe(0);
+    expect(m.potentialPct).toBe(0);
+    expect(m.studentsWithoutContract).toBe(0);
+  });
+
+  it("turma vazia: ticket cai para a mensalidade base e todo o possível é potencial", () => {
+    const m = run({ cls: { max_capacity: 10, monthly_fee: 600 } });
+    expect(m.activeStudents).toBe(0);
+    expect(m.occupancyPct).toBe(0);
+    expect(m.contractedRevenue).toBe(0);
+    expect(m.averageTicket).toBe(600);
+    expect(m.possibleRevenue).toBe(6000);
+    expect(m.potentialRevenue).toBe(6000);
+    expect(m.potentialPct).toBe(100);
+  });
+
+  it("alunos sem contrato: contam na ocupação, não na receita, e aparecem no indicador", () => {
+    const m = run({
+      cls: { max_capacity: 10, monthly_fee: 500 },
+      students: [active("s1"), active("s2")],
+    });
+    expect(m.activeStudents).toBe(2);
+    expect(m.contractedRevenue).toBe(0);
+    expect(m.studentsWithoutContract).toBe(2);
+    expect(m.averageTicket).toBe(500);
+    expect(m.possibleRevenue).toBe(5000);
+    expect(m.idleSeats).toBe(8);
+    expect(m.potentialRevenue).toBe(4000);
+    expect(m.potentialPct).toBe(80);
+  });
+
+  it("sem capacidade cadastrada usa 30; sem contrato e sem mensalidade base tudo vira 0, nunca NaN", () => {
+    const nullCap = run({ cls: { max_capacity: null, monthly_fee: null }, students: [active("s1")] });
+    expect(nullCap.capacity).toBe(30);
+    expect(nullCap.possibleRevenue).toBe(0);
+    expect(nullCap.potentialRevenue).toBe(0);
+    expect(nullCap.potentialPct).toBe(0);
+    expectFinite(nullCap);
+
+    const zeroCap = run({ cls: { max_capacity: 0, monthly_fee: 400 }, students: [active("s1")] });
+    expect(zeroCap.capacity).toBe(30);
+    expect(zeroCap.possibleRevenue).toBe(12000);
+    expect(zeroCap.potentialRevenue).toBe(11600);
+    expectFinite(zeroCap);
+  });
+
+  it("bolsista (valor final 0) entra no ticket médio real e não é 'sem contrato'", () => {
+    const m = run({
+      cls: { max_capacity: 4, monthly_fee: 900 },
+      students: [active("s1"), active("s2")],
+      contracts: [contract({ student_id: "s1", final_amount: 600 }), contract({ student_id: "s2", final_amount: 0 })],
+    });
+    expect(m.contractedRevenue).toBe(600);
+    expect(m.contractsInForce).toBe(2);
+    expect(m.averageTicket).toBe(300);
+    expect(m.possibleRevenue).toBe(1200);
+    expect(m.idleSeats).toBe(2);
+    expect(m.potentialRevenue).toBe(600);
+    expect(m.potentialPct).toBe(50);
+    expect(m.studentsWithoutContract).toBe(0);
+  });
+
+  it("turma só de bolsistas: ticket real 0, possível 0, percentual 0 sem dividir por zero", () => {
+    const m = run({
+      cls: { max_capacity: 4, monthly_fee: 900 },
+      students: [active("s1")],
+      contracts: [contract({ student_id: "s1", final_amount: 0 })],
+    });
+    expect(m.averageTicket).toBe(0);
+    expect(m.possibleRevenue).toBe(0);
+    expect(m.potentialPct).toBe(0);
+    expectFinite(m);
+  });
+
+  it("contrato futuro não entra na receita contratada e o aluno fica sem contrato ativo", () => {
+    const m = run({
+      students: [active("s1"), active("s2")],
+      contracts: [
+        contract({ student_id: "s1", final_amount: 500 }),
+        contract({ student_id: "s2", start_date: "2027-02-01", end_date: "2027-12-31", final_amount: 700 }),
+      ],
+    });
+    expect(m.contractedRevenue).toBe(500);
+    expect(m.contractsInForce).toBe(1);
+    expect(m.studentsWithoutContract).toBe(1);
+  });
+
+  it("contrato encerrado ou cancelado não entra", () => {
+    const m = run({
+      students: [active("s1"), active("s2"), active("s3")],
+      contracts: [
+        contract({ student_id: "s1", final_amount: 500 }),
+        contract({ student_id: "s2", start_date: "2025-02-01", end_date: "2026-10-31", final_amount: 700 }),
+        contract({ student_id: "s3", status: "cancelled", final_amount: 800 }),
+      ],
+    });
+    expect(m.contractedRevenue).toBe(500);
+    expect(m.averageTicket).toBe(500);
+    expect(m.studentsWithoutContract).toBe(2);
+  });
+
+  it("aluno inativo não conta na ocupação nem na receita, mesmo com contrato ativo", () => {
+    const m = run({
+      cls: { max_capacity: 4 },
+      students: [active("s1"), inactive("s2")],
+      contracts: [contract({ student_id: "s1", final_amount: 500 }), contract({ student_id: "s2", final_amount: 900 })],
+    });
+    expect(m.activeStudents).toBe(1);
+    expect(m.occupancyPct).toBe(25);
+    expect(m.contractedRevenue).toBe(500);
+    expect(m.studentsWithoutContract).toBe(0);
+  });
+
+  it("contrato de outra turma não entra na receita desta", () => {
+    const m = run({
+      students: [active("s1")],
+      contracts: [contract({ student_id: "s1", class_id: "B", final_amount: 500 })],
+    });
+    expect(m.contractedRevenue).toBe(0);
+    expect(m.studentsWithoutContract).toBe(1);
+  });
+
+  it("matrícula de aluno de fora da lista de alunos da escola é ignorada", () => {
+    const m = run({ students: [], enrollments: [{ student_id: "estranho", class_id: "A" }] });
+    expect(m.activeStudents).toBe(0);
+  });
+
+  it("mudança de mês: o mesmo contrato vale em novembro e não em dezembro", () => {
+    const data = {
+      students: [active("s1")],
+      contracts: [contract({ student_id: "s1", end_date: "2026-11-30", final_amount: 500 })],
+      received: {},
+    };
+    const nov = run({ ...data, month: NOV });
+    const dec = run({ ...data, month: DEC });
+    expect(nov.contractedRevenue).toBe(500);
+    expect(nov.studentsWithoutContract).toBe(0);
+    expect(dec.contractedRevenue).toBe(0);
+    expect(dec.studentsWithoutContract).toBe(1);
+    expect(dec.averageTicket).toBe(600);
+  });
+
+  it("acima da capacidade: vagas ociosas nunca negativas", () => {
+    const m = run({
+      cls: { max_capacity: 2 },
+      students: [active("s1"), active("s2"), active("s3")],
+      contracts: ["s1", "s2", "s3"].map((id) => contract({ student_id: id, final_amount: 300 })),
+    });
+    expect(m.idleSeats).toBe(0);
+    expect(m.potentialRevenue).toBe(0);
+    expect(m.potentialPct).toBe(0);
+    expect(m.occupancyPct).toBe(150);
+  });
+
+  it("repassa a recebida no mês e a inadimplência calculadas fora", () => {
+    const m = run({ received: { A: 1234.5 }, defaultRate: 12.5 });
+    expect(m.receivedRevenue).toBe(1234.5);
+    expect(m.defaultRate).toBe(12.5);
+  });
+
+  it("status usa a ocupação corrigida (só alunos ativos)", () => {
+    // 8 matriculados, 3 inativos: antes 80% (Excelente); agora 50% (Atenção)
+    const students = [...["a", "b", "c", "d", "e"].map(active), ...["x", "y", "z"].map(inactive)];
+    const m = run({ students });
+    expect(m.occupancyPct).toBe(50);
+    expect(m.status).toBe("warning");
+  });
+});
+
+describe("classHealthStatus (limiares mantidos)", () => {
+  it("aplica os limiares de ocupação e inadimplência", () => {
+    expect(classHealthStatus(80, 4.9)).toBe("excellent");
+    expect(classHealthStatus(80, 5)).toBe("good");
+    expect(classHealthStatus(60, 14.9)).toBe("good");
+    expect(classHealthStatus(59.9, 0)).toBe("warning");
+    expect(classHealthStatus(40, 29.9)).toBe("warning");
+    expect(classHealthStatus(40, 30)).toBe("critical");
+    expect(classHealthStatus(39.9, 0)).toBe("critical");
+  });
+});
+
+describe("computeClassDefaultRates (regra de 12 meses mantida)", () => {
+  it("vencidas ÷ (pagas + vencidas); pendente no prazo não entra", () => {
+    const rates = computeClassDefaultRates([
+      { class_id: "A", status: "paid", amount: 900, final_amount: 900, due_date: "2026-01-05" },
+      { class_id: "A", status: "overdue", amount: 100, final_amount: null, due_date: "2026-02-05" },
+      { class_id: "A", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
+      { class_id: "B", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
+      { class_id: null, status: "overdue", amount: 500, final_amount: null, due_date: "2026-02-05" },
+    ]);
+    expect(rates.A).toBeCloseTo(10);
+    expect(rates.B ?? 0).toBe(0);
+  });
+
+  it("pendente com vencimento passado conta como vencida", () => {
+    const rates = computeClassDefaultRates([
+      { class_id: "A", status: "pending", amount: 100, final_amount: null, due_date: "2020-01-05" },
+      { class_id: "A", status: "paid", amount: 100, final_amount: 100, due_date: "2020-01-05" },
+    ]);
+    expect(rates.A).toBe(50);
+  });
+});

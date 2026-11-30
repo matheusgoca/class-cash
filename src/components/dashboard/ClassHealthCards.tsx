@@ -1,58 +1,58 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
-import { formatCurrency, isTuitionOverdue, getTuitionValue } from "@/lib/calculations";
-import { parseLocalDate } from "@/lib/dateUtils";
-import { Users, DollarSign, AlertTriangle } from "lucide-react";
+import { formatCurrency } from "@/lib/calculations";
+import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
+import {
+  computeClassHealthMetrics,
+  computeClassDefaultRates,
+  type ClassHealthMetrics,
+  type HealthContract,
+  type HealthEnrollment,
+  type HealthStudent,
+} from "@/lib/classHealth";
+import { Users, DollarSign, AlertTriangle, Wallet, FileWarning } from "lucide-react";
 
-interface ClassHealth {
+interface ClassHealth extends ClassHealthMetrics {
   id: string;
   name: string;
   color: string;
   teacher_names: string[];
-  student_count: number;
-  max_capacity: number;
-  tuition_per_student: number;
-  total_revenue: number;
-  potential_revenue: number;
-  capacity_percentage: number;
-  revenue_percentage: number;
-  default_rate: number;
-  status: 'excellent' | 'good' | 'warning' | 'critical';
+}
+
+interface ClassRow {
+  id: string;
+  name: string;
+  color: string | null;
+  max_capacity: number | null;
+  monthly_fee: number | string | null;
+  class_teachers: { teacher_id: string | null }[] | null;
+}
+
+interface TuitionWithClass {
+  amount: number | string;
+  final_amount: number | string | null;
+  status: string;
+  due_date: string;
+  paid_date?: string | null;
+  contracts: { class_id: string | null } | null;
 }
 
 const statusConfig = {
-  excellent: {
-    label: "Excelente",
-    color: "bg-success",
-    badgeVariant: "default" as const,
-  },
-  good: {
-    label: "Bom",
-    color: "bg-success",
-    badgeVariant: "secondary" as const,
-  },
-  warning: {
-    label: "Atenção",
-    color: "bg-warning",
-    badgeVariant: "secondary" as const,
-  },
-  critical: {
-    label: "Crítico",
-    color: "bg-destructive",
-    badgeVariant: "destructive" as const,
-  },
+  excellent: { label: "Excelente", color: "bg-success", badgeVariant: "default" as const },
+  good: { label: "Bom", color: "bg-success", badgeVariant: "secondary" as const },
+  warning: { label: "Atenção", color: "bg-warning", badgeVariant: "secondary" as const },
+  critical: { label: "Crítico", color: "bg-destructive", badgeVariant: "destructive" as const },
 };
 
-interface ClassHealthCardProps {
-  health: ClassHealth;
-}
+const pct = (v: number) => (Number.isFinite(v) ? v : 0).toFixed(1);
 
-function ClassHealthCard({ health }: ClassHealthCardProps) {
+function ClassHealthCard({ health }: { health: ClassHealth }) {
   const config = statusConfig[health.status];
+  const occupancyBar = Math.min(health.occupancyPct, 100);
 
   return (
     <Card className="overflow-hidden">
@@ -62,23 +62,18 @@ function ClassHealthCard({ health }: ClassHealthCardProps) {
         <div className="flex items-start justify-between">
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: health.color }}
-              />
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: health.color }} />
               {health.name}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
               {health.teacher_names.length === 0
-                ? 'Sem professor'
+                ? "Sem professor"
                 : health.teacher_names.length <= 2
-                  ? `Prof. ${health.teacher_names.join(', ')}`
+                  ? `Prof. ${health.teacher_names.join(", ")}`
                   : `Prof. ${health.teacher_names[0]} +${health.teacher_names.length - 1}`}
             </p>
           </div>
-          <Badge variant={config.badgeVariant}>
-            {config.label}
-          </Badge>
+          <Badge variant={config.badgeVariant}>{config.label}</Badge>
         </div>
       </CardHeader>
 
@@ -86,208 +81,200 @@ function ClassHealthCard({ health }: ClassHealthCardProps) {
         <div className="space-y-2">
           <div className="flex justify-between text-sm">
             <span>Ocupação da turma</span>
-            <span className="font-medium">{health.capacity_percentage.toFixed(1)}%</span>
+            <span className="font-medium">{pct(occupancyBar)}%</span>
           </div>
-          <Progress value={health.capacity_percentage} className="h-2" />
+          <Progress value={occupancyBar} className="h-2" />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-1 text-sm text-muted-foreground">
               <Users className="h-3 w-3" />
-              <span>Alunos</span>
+              <span>Alunos ativos</span>
             </div>
             <p className="text-lg font-semibold">
-              {health.student_count}/{health.max_capacity}
+              {health.activeStudents}/{health.capacity}
             </p>
           </div>
 
           <div className="space-y-1">
             <div className="flex items-center gap-1 text-sm text-muted-foreground">
               <DollarSign className="h-3 w-3" />
-              <span>Receita</span>
+              <span>Receita contratada</span>
             </div>
-            <p className="text-lg font-semibold">
-              {formatCurrency(health.total_revenue)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              de {formatCurrency(health.potential_revenue)} possível
-            </p>
+            <p className="text-lg font-semibold">{formatCurrency(health.contractedRevenue)}</p>
+            <p className="text-xs text-muted-foreground">de {formatCurrency(health.possibleRevenue)} possível</p>
           </div>
         </div>
 
-        {health.potential_revenue > 0 && (
-          <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span>Receita potencial</span>
-              <span className="font-medium">{health.revenue_percentage.toFixed(1)}%</span>
-            </div>
-            <Progress value={health.revenue_percentage} className="h-2" />
+        <div className="space-y-2">
+          <div className="flex justify-between text-sm">
+            <span>Receita potencial (vagas ociosas)</span>
+            <span className="font-medium">
+              {formatCurrency(health.potentialRevenue)} · {pct(health.potentialPct)}%
+            </span>
           </div>
-        )}
+          <Progress value={Math.min(Math.max(health.potentialPct, 0), 100)} className="h-2" />
+        </div>
 
-        <div className="pt-2 border-t">
+        <div className="flex items-center justify-between text-sm">
+          <span className="flex items-center gap-1 text-muted-foreground">
+            <Wallet className="h-3 w-3" />
+            Recebida no mês
+          </span>
+          <span className="font-medium">{formatCurrency(health.receivedRevenue)}</span>
+        </div>
+
+        <div className="pt-2 border-t space-y-2">
           <div className="flex items-center gap-2 text-sm">
             <AlertTriangle
               className={`h-4 w-4 ${
-                health.default_rate >= 15
-                  ? 'text-destructive'
-                  : health.default_rate > 0
-                    ? 'text-warning'
-                    : 'text-muted-foreground'
+                health.defaultRate >= 15
+                  ? "text-destructive"
+                  : health.defaultRate > 0
+                    ? "text-warning"
+                    : "text-muted-foreground"
               }`}
             />
             <span className="text-muted-foreground">
-              Inadimplência da turma: <span className="font-medium">{health.default_rate.toFixed(1)}%</span>
+              Inadimplência da turma (12 meses): <span className="font-medium">{pct(health.defaultRate)}%</span>
             </span>
           </div>
+          {health.studentsWithoutContract > 0 && (
+            <div className="flex items-center gap-2 text-sm" data-testid="students-without-contract">
+              <FileWarning className="h-4 w-4 text-warning" />
+              <span className="text-muted-foreground">
+                {health.studentsWithoutContract}{" "}
+                {health.studentsWithoutContract === 1 ? "aluno sem contrato ativo" : "alunos sem contrato ativo"}
+              </span>
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>
   );
 }
 
-export function ClassHealthCards() {
+const COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#F97316", "#06B6D4", "#84CC16"];
+
+/** `selectedMonth` no formato 'yyyy-MM' (o mesmo seletor do topo do Dashboard). */
+export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
   const { schoolId } = useSchool();
   const [classes, setClasses] = useState<ClassHealth[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (schoolId) fetchClassData();
-  }, [schoolId]);
-
-  const fetchClassData = async () => {
+  const fetchClassData = useCallback(async () => {
     try {
-      // Limit tuition history to the last 12 months — older data doesn't affect
-      // current health metrics but can be a large payload for mature schools.
+      const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
+      const year = yearNum;
+      const month = monthNum - 1; // 0-indexed
+      const { start, end } = monthBounds(year, month);
+
+      // Inadimplência: janela de 12 meses a partir de hoje (regra mantida; ver dívida no STATUS).
       const twelveMonthsAgo = new Date();
       twelveMonthsAgo.setFullYear(twelveMonthsAgo.getFullYear() - 1);
       const cutoff = twelveMonthsAgo.toISOString().slice(0, 10);
 
+      // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = supabase as any;
       const [
         { data: classData, error: classError },
+        { data: studentsData, error: studentsError },
         { data: enrollmentsData, error: enrollmentsError },
-        { data: tuitionsData },
+        { data: contractsData, error: contractsError },
+        { data: delinquencyData, error: delinquencyError },
+        { data: paidData, error: paidError },
+        { data: servicesData, error: servicesError },
         { data: teachersData },
       ] = await Promise.all([
-        (supabase as any)
-          .from('classes')
-          .select(`id, name, level, color, max_capacity, monthly_fee,
-            class_teachers ( teacher_id )`)
-          .eq('school_id', schoolId)
-          .order('name'),
-        // enrollments has no school_id — scoped via class_id cross-reference
-        (supabase as any)
-          .from('enrollments')
-          .select('class_id, student_id'),
-        (supabase as any)
-          .from('tuitions')
-          .select('final_amount, amount, status, due_date, contracts(class_id)')
-          .eq('school_id', schoolId)
-          .gte('due_date', cutoff),
-        // teachers.salary é restrito a admin/financial no RLS — o Dashboard é
-        // aberto a qualquer role, então o nome vem da view sem salário.
-        (supabase as any)
-          .from('teachers_directory')
-          .select('id, full_name')
-          .eq('school_id', schoolId),
+        db.from("classes")
+          .select("id, name, color, max_capacity, monthly_fee, class_teachers ( teacher_id )")
+          .eq("school_id", schoolId)
+          .order("name"),
+        db.from("students").select("id, status").eq("school_id", schoolId),
+        // enrollments não tem school_id: o cálculo só considera alunos da lista acima (da escola).
+        db.from("enrollments").select("student_id, class_id"),
+        db.from("contracts")
+          .select("student_id, class_id, status, start_date, end_date, final_amount")
+          .eq("school_id", schoolId)
+          .eq("status", "active")
+          .lte("start_date", end)
+          .gte("end_date", start),
+        db.from("tuitions")
+          .select("final_amount, amount, status, due_date, contracts(class_id)")
+          .eq("school_id", schoolId)
+          .gte("due_date", cutoff),
+        db.from("tuitions")
+          .select("final_amount, amount, status, due_date, paid_date, contracts(class_id)")
+          .eq("school_id", schoolId)
+          .eq("status", "paid")
+          .gte("paid_date", start)
+          .lte("paid_date", end),
+        db.from("service_charges")
+          .select("amount, student_id, status, paid_date")
+          .eq("school_id", schoolId)
+          .eq("status", "paid")
+          .gte("paid_date", start)
+          .lte("paid_date", end),
+        // teachers.salary é restrito a admin/financial no RLS: o nome vem da view sem salário.
+        db.from("teachers_directory").select("id, full_name").eq("school_id", schoolId),
       ]);
 
-      if (classError) throw classError;
-      if (enrollmentsError) throw enrollmentsError;
+      const firstError =
+        classError || studentsError || enrollmentsError || contractsError || delinquencyError || paidError || servicesError;
+      if (firstError) throw firstError;
 
-      const teacherNameById: Record<string, string> = (teachersData || []).reduce(
-        (acc: Record<string, string>, t: any) => {
-          acc[t.id] = t.full_name;
-          return acc;
-        },
-        {}
+      const classRows = (classData || []) as ClassRow[];
+      const enrollments = (enrollmentsData || []) as HealthEnrollment[];
+      const withClass = (rows: TuitionWithClass[] | null) =>
+        (rows || []).map((t) => ({ ...t, paid_date: t.paid_date ?? null, class_id: t.contracts?.class_id ?? null }));
+
+      const receivedByClass = computeClassReceivedRevenue({
+        tuitions: withClass(paidData as TuitionWithClass[] | null),
+        serviceCharges: servicesData || [],
+        enrollments,
+        year,
+        month,
+      });
+      const defaultRateByClass = computeClassDefaultRates(withClass(delinquencyData as TuitionWithClass[] | null));
+
+      const metrics = computeClassHealthMetrics({
+        classes: classRows,
+        students: (studentsData || []) as HealthStudent[],
+        enrollments,
+        contracts: (contractsData || []) as HealthContract[],
+        receivedByClass,
+        defaultRateByClass,
+        year,
+        month,
+      });
+
+      const teacherNameById = new Map<string, string>(
+        ((teachersData || []) as { id: string; full_name: string }[]).map((t) => [t.id, t.full_name]),
       );
 
-      const classStudentCounts = (enrollmentsData || []).reduce((acc: Record<string, number>, e: any) => {
-        if (e.class_id) acc[e.class_id] = (acc[e.class_id] || 0) + 1;
-        return acc;
-      }, {});
-
-      const now = new Date();
-      const currentYear = now.getFullYear();
-      const currentMonth = now.getMonth();
-
-      const revenueByClass: Record<string, number> = {};
-      const overdueByClass: Record<string, number> = {};
-      // Receita do MÊS atual, separada da janela de 12 meses acima — usada só
-      // pra comparar com potentialRevenue (que é mensal). Reusar a soma de 12
-      // meses ali fazia turma cheia e em dia parecer com 1200% de receita.
-      const monthlyRevenueByClass: Record<string, number> = {};
-      for (const t of tuitionsData || []) {
-        const cid = t.contracts?.class_id;
-        if (!cid) continue;
-        const value = getTuitionValue(t);
-        if (t.status === 'paid') {
-          revenueByClass[cid] = (revenueByClass[cid] || 0) + value;
-          const due = parseLocalDate(t.due_date);
-          if (due.getFullYear() === currentYear && due.getMonth() === currentMonth) {
-            monthlyRevenueByClass[cid] = (monthlyRevenueByClass[cid] || 0) + value;
-          }
-        } else if (isTuitionOverdue(t.due_date, t.status)) {
-          overdueByClass[cid] = (overdueByClass[cid] || 0) + value;
-        }
-      }
-
-      const COLORS = ['#3B82F6','#10B981','#F59E0B','#EF4444','#8B5CF6','#F97316','#06B6D4','#84CC16'];
-
-      const classesWithHealth: ClassHealth[] = (classData || []).map((cls: any, i: number) => {
-        const studentCount       = classStudentCounts[cls.id] || 0;
-        const maxCapacity        = cls.max_capacity || 30;
-        const capacityPercentage = (studentCount / maxCapacity) * 100;
-        const totalRevenue       = revenueByClass[cls.id] || 0;
-        const overdueRevenue     = overdueByClass[cls.id] || 0;
-        const potentialRevenue   = maxCapacity * (cls.monthly_fee || 0);
-        const monthlyRevenue     = monthlyRevenueByClass[cls.id] || 0;
-        const revenuePercentage  = potentialRevenue > 0
-          ? (monthlyRevenue / potentialRevenue) * 100
-          : 0;
-        // Denominator: only tuitions already due (paid + overdue);
-        // pending within due date don't count against the class.
-        const duedBase = totalRevenue + overdueRevenue;
-        const defaultRate = duedBase > 0 ? (overdueRevenue / duedBase) * 100 : 0;
-
-        // Status factors in both occupancy AND default rate — a full class with
-        // many overdue tuitions should not appear as "Excelente".
-        let status: ClassHealth['status'];
-        if (capacityPercentage >= 80 && defaultRate < 5) status = 'excellent';
-        else if (capacityPercentage >= 60 && defaultRate < 15) status = 'good';
-        else if (capacityPercentage >= 40 && defaultRate < 30) status = 'warning';
-        else status = 'critical';
-
-        const teacherNames: string[] = (cls.class_teachers || [])
-          .map((ct: any) => teacherNameById[ct.teacher_id])
-          .filter(Boolean);
-
-        return {
+      setClasses(
+        classRows.map((cls, i) => ({
+          ...metrics[cls.id],
           id: cls.id,
           name: cls.name,
           color: cls.color || COLORS[i % COLORS.length],
-          teacher_names: teacherNames,
-          student_count: studentCount,
-          max_capacity: maxCapacity,
-          tuition_per_student: cls.monthly_fee || 0,
-          total_revenue: totalRevenue,
-          potential_revenue: potentialRevenue,
-          capacity_percentage: Math.min(capacityPercentage, 100),
-          revenue_percentage: revenuePercentage,
-          default_rate: defaultRate,
-          status,
-        };
-      });
-
-      setClasses(classesWithHealth);
-      setLoading(false);
+          teacher_names: (cls.class_teachers || [])
+            .map((ct) => (ct.teacher_id ? teacherNameById.get(ct.teacher_id) : undefined))
+            .filter((n): n is string => !!n),
+        })),
+      );
     } catch (error) {
-      console.error('Error fetching class data:', error);
+      console.error("Error fetching class data:", error);
+    } finally {
       setLoading(false);
     }
-  };
+  }, [schoolId, selectedMonth]);
+
+  useEffect(() => {
+    if (schoolId) fetchClassData();
+  }, [schoolId, fetchClassData]);
 
   if (loading) {
     return (
@@ -315,7 +302,7 @@ export function ClassHealthCards() {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {classes.map(health => (
+      {classes.map((health) => (
         <ClassHealthCard key={health.id} health={health} />
       ))}
     </div>
