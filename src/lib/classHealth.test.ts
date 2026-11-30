@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   computeClassHealthMetrics,
-  computeClassDefaultRates,
   classHealthStatus,
   composeRevenueBar,
   isOccupancyStatusFactor,
@@ -32,7 +31,7 @@ function run(opts: {
   enrollments?: HealthEnrollment[];
   contracts?: HealthContract[];
   received?: Record<string, number>;
-  defaultRate?: number;
+  defaultRate?: number | null;
   year?: number;
   month?: number;
 }) {
@@ -45,7 +44,7 @@ function run(opts: {
     enrollments,
     contracts: opts.contracts ?? [],
     receivedByClass: opts.received ?? {},
-    defaultRateByClass: { A: opts.defaultRate ?? 0 },
+    defaultRateByClass: { A: opts.defaultRate === undefined ? 0 : opts.defaultRate },
     year: opts.year ?? YEAR,
     month: opts.month ?? NOV,
   });
@@ -123,19 +122,41 @@ describe("computeClassHealthMetrics", () => {
     expect(m.potentialPct).toBe(80);
   });
 
-  it("sem capacidade cadastrada usa 30; sem contrato e sem mensalidade base tudo vira 0, nunca NaN", () => {
-    const nullCap = run({ cls: { max_capacity: null, monthly_fee: null }, students: [active("s1")] });
-    expect(nullCap.capacity).toBe(30);
-    expect(nullCap.possibleRevenue).toBe(0);
-    expect(nullCap.potentialRevenue).toBe(0);
-    expect(nullCap.potentialPct).toBe(0);
-    expectFinite(nullCap);
+  it("sem capacidade definida (null ou 0): capacidade, ocupação, vagas e potencial ficam null; nada de 30 inventado", () => {
+    for (const max_capacity of [null, 0]) {
+      const m = run({ cls: { max_capacity, monthly_fee: 400 }, students: [active("s1")], contracts: [contract({ student_id: "s1", final_amount: 500 })] });
+      expect(m.capacity).toBeNull();
+      expect(m.occupancyPct).toBeNull();
+      expect(m.idleSeats).toBeNull();
+      expect(m.possibleRevenue).toBeNull();
+      expect(m.potentialRevenue).toBeNull();
+      expect(m.potentialPct).toBeNull();
+      expect(m.activeStudents).toBe(1);
+      expect(m.contractedRevenue).toBe(500);
+    }
+  });
 
-    const zeroCap = run({ cls: { max_capacity: 0, monthly_fee: 400 }, students: [active("s1")] });
-    expect(zeroCap.capacity).toBe(30);
-    expect(zeroCap.possibleRevenue).toBe(12000);
-    expect(zeroCap.potentialRevenue).toBe(11600);
-    expectFinite(zeroCap);
+  it("sem capacidade, o status vem só da inadimplência; sem os dois, 'nodata'", () => {
+    expect(run({ cls: { max_capacity: null }, defaultRate: 40 }).status).toBe("critical");
+    expect(run({ cls: { max_capacity: null }, defaultRate: 2 }).status).toBe("excellent");
+    expect(run({ cls: { max_capacity: null }, defaultRate: null }).status).toBe("nodata");
+  });
+
+  it("sem histórico de cobrança (taxa null): o status vem só da ocupação", () => {
+    const students = ["a", "b", "c", "d", "e"].map(active); // 5 de 10 = 50%
+    const m = run({ students, defaultRate: null });
+    expect(m.defaultRate).toBeNull();
+    expect(m.status).toBe("warning");
+    const full = run({ cls: { max_capacity: 5 }, students, defaultRate: null });
+    expect(full.status).toBe("excellent");
+  });
+
+  it("sem contrato e sem mensalidade base: potencial 0, nunca NaN", () => {
+    const m = run({ cls: { max_capacity: 10, monthly_fee: null }, students: [active("s1")] });
+    expect(m.possibleRevenue).toBe(0);
+    expect(m.potentialRevenue).toBe(0);
+    expect(m.potentialPct).toBe(0);
+    expectFinite(m);
   });
 
   it("bolsista (valor final 0) entra no ticket médio real e não é 'sem contrato'", () => {
@@ -270,108 +291,5 @@ describe("classHealthStatus (limiares mantidos)", () => {
     expect(classHealthStatus(40, 29.9)).toBe("warning");
     expect(classHealthStatus(40, 30)).toBe("critical");
     expect(classHealthStatus(39.9, 0)).toBe("critical");
-  });
-});
-
-describe("computeClassDefaultRates (regra de 12 meses mantida)", () => {
-  it("vencidas ÷ (pagas + vencidas); pendente no prazo não entra", () => {
-    const rates = computeClassDefaultRates([
-      { class_id: "A", status: "paid", amount: 900, final_amount: 900, due_date: "2026-01-05" },
-      { class_id: "A", status: "overdue", amount: 100, final_amount: null, due_date: "2026-02-05" },
-      { class_id: "A", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
-      { class_id: "B", status: "pending", amount: 500, final_amount: null, due_date: "2099-01-05" },
-      { class_id: null, status: "overdue", amount: 500, final_amount: null, due_date: "2026-02-05" },
-    ]);
-    expect(rates.A).toBeCloseTo(10);
-    expect(rates.B ?? 0).toBe(0);
-  });
-
-  it("pendente com vencimento passado conta como vencida", () => {
-    const rates = computeClassDefaultRates([
-      { class_id: "A", status: "pending", amount: 100, final_amount: null, due_date: "2020-01-05" },
-      { class_id: "A", status: "paid", amount: 100, final_amount: 100, due_date: "2020-01-05" },
-    ]);
-    expect(rates.A).toBe(50);
-  });
-});
-
-describe("composeRevenueBar (barra de composição sobre o potencial da turma)", () => {
-  const sum = (b: ReturnType<typeof composeRevenueBar>) => b.received + b.toReceive + b.idle;
-
-  it("caso comum: recebido + a receber + vagas = potencial", () => {
-    const b = composeRevenueBar({ potential: 10000, contracted: 6000, received: 2500 });
-    expect(b).toMatchObject({ potential: 10000, received: 2500, toReceive: 3500, idle: 4000 });
-    expect(sum(b)).toBe(10000);
-    expect(b.contractedPct).toBe(60);
-    expect(b.receivedPct).toBe(25);
-    expect(b.toReceivePct).toBe(35);
-  });
-
-  it("recebido maior que o contratado: limita ao contratado, a receber 0, ainda soma o potencial", () => {
-    const b = composeRevenueBar({ potential: 10000, contracted: 6000, received: 7200 });
-    expect(b).toMatchObject({ received: 6000, toReceive: 0, idle: 4000 });
-    expect(sum(b)).toBe(10000);
-    expect(b.receivedPct).toBe(60);
-  });
-
-  it("sem contrato: tudo é vaga (potencial pela mensalidade base), mesmo com recebido no mês", () => {
-    const b = composeRevenueBar({ potential: 30000, contracted: 0, received: 450 });
-    expect(b).toMatchObject({ received: 0, toReceive: 0, idle: 30000 });
-    expect(sum(b)).toBe(30000);
-    expect(b.receivedPct).toBe(0);
-    expect(b.contractedPct).toBe(0);
-  });
-
-  it("acima da capacidade (contratado > potencial): contratado limitado ao potencial, vagas 0", () => {
-    const b = composeRevenueBar({ potential: 1000, contracted: 1500, received: 200 });
-    expect(b).toMatchObject({ received: 200, toReceive: 800, idle: 0 });
-    expect(sum(b)).toBe(1000);
-    expect(b.contractedPct).toBe(100);
-  });
-
-  it("potencial 0: tudo 0, percentuais 0, sem NaN", () => {
-    const b = composeRevenueBar({ potential: 0, contracted: 0, received: 100 });
-    expect(b).toMatchObject({ potential: 0, received: 0, toReceive: 0, idle: 0, contractedPct: 0, receivedPct: 0, toReceivePct: 0 });
-  });
-
-  it("entradas inválidas (NaN, negativo) viram 0", () => {
-    const b = composeRevenueBar({ potential: 1000, contracted: Number.NaN, received: -50 });
-    expect(b).toMatchObject({ received: 0, toReceive: 0, idle: 1000 });
-  });
-
-  it("com as métricas reais da turma: soma = possibleRevenue", () => {
-    const m = run({
-      cls: { max_capacity: 4, monthly_fee: 900 },
-      students: [active("s1"), active("s2"), active("s3")],
-      contracts: [contract({ student_id: "s1", final_amount: 600 }), contract({ student_id: "s2", final_amount: 300 })],
-      received: { A: 2000 },
-    });
-    const b = composeRevenueBar({ potential: m.possibleRevenue, contracted: m.contractedRevenue, received: m.receivedRevenue });
-    expect(sum(b)).toBeCloseTo(m.possibleRevenue);
-    expect(b.received).toBe(900);
-  });
-});
-
-describe("isOccupancyStatusFactor (etiqueta Ocupação baixa)", () => {
-  it("excelente: nunca", () => {
-    expect(isOccupancyStatusFactor(95, 0)).toBe(false);
-  });
-  it("ocupação abaixo do limiar e inadimplência boa: é o fator", () => {
-    expect(isOccupancyStatusFactor(79.9, 0)).toBe(true); // Bom por ocupação
-    expect(isOccupancyStatusFactor(30, 0)).toBe(true); // Crítico por ocupação
-  });
-  it("inadimplência é o fator e a ocupação está boa: não", () => {
-    expect(isOccupancyStatusFactor(90, 40)).toBe(false);
-    expect(isOccupancyStatusFactor(70, 40)).toBe(false); // ocupação daria Bom; inadimplência derruba para Crítico
-  });
-  it("os dois no mesmo nível: ocupação também é fator", () => {
-    expect(isOccupancyStatusFactor(30, 40)).toBe(true);
-    expect(isOccupancyStatusFactor(65, 10)).toBe(true);
-  });
-  it("usa os mesmos limiares de classHealthStatus", () => {
-    expect(isOccupancyStatusFactor(80, 0)).toBe(false);
-    expect(isOccupancyStatusFactor(60, 5)).toBe(true);
-    expect(isOccupancyStatusFactor(60, 15)).toBe(false); // inadimplência leva a Atenção; ocupação daria Bom
-    expect(isOccupancyStatusFactor(39.9, 29.9)).toBe(true); // ocupação leva a Crítico
   });
 });

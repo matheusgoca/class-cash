@@ -3,11 +3,11 @@ import { AttentionCard } from "@/components/dashboard/AttentionCard";
 import { ClassHealthCards } from "@/components/dashboard/ClassHealthCards";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { useState } from "react";
-import { format } from "date-fns";
+import { currentMonthSaoPaulo } from "@/lib/dateUtils";
 
 const Index = () => {
   // Mês do seletor do topo ('yyyy-MM'): vale para as métricas e para a Saúde das Turmas.
-  const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), "yyyy-MM"));
+  const [selectedMonth, setSelectedMonth] = useState(() => currentMonthSaoPaulo());
 
   return (
     <div className="space-y-8">

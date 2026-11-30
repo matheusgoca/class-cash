@@ -1,21 +1,19 @@
 // Métricas do card "Saúde das Turmas" (Dashboard), para o mês M escolhido no seletor do topo.
-// Definição de produto (30/11/2026):
-//   1. Alunos = alunos ATIVOS matriculados na turma, sobre a capacidade (max_capacity || 30).
+// Definição de produto (30/11/2026; fase 2b unificou inadimplência, capacidade e "sem histórico"):
+//   1. Alunos = alunos ATIVOS matriculados na turma, sobre a capacidade (max_capacity). Sem capacidade definida:
+//      null ("capacidade não definida"), sem ocupação, sem vagas ociosas e sem alerta de ocupação.
 //   2. Receita contratada = soma do valor final mensal dos contratos EM VIGOR em M (ativos, início <= fim de M e
 //      fim >= início de M) de alunos ativos, na turma do contrato.
 //   3. Receita possível = capacidade × ticket médio real (contratada ÷ nº de contratos em vigor); sem contrato em vigor,
-//      a mensalidade base da turma (classes.monthly_fee); sem nenhum dos dois, 0.
+//      a mensalidade base da turma (classes.monthly_fee); sem nenhum dos dois, 0. Sem capacidade: null.
 //   4. Receita potencial = max(0, capacidade − alunos ativos) × ticket médio, também como % da possível.
 //   5. Recebida no mês vem de classRevenue.ts (mesmo critério do Saldo Realizado e do Relatórios).
-//   6. Inadimplência = vencidas ÷ (pagas + vencidas) nos últimos 12 meses (regra antiga, sem mudança).
+//   6. Inadimplência = delinquency.ts (definição única), 3 meses móveis terminando em M; sem base = null.
 //   7. Alunos sem contrato = alunos ativos da turma sem contrato em vigor em M nesta turma.
-//   8. Status com os limiares de sempre, sobre ocupação e inadimplência acima.
-import { getTuitionValue, isTuitionOverdue } from "./calculations";
+//   8. Status com os limiares de sempre; o que for null (ocupação ou inadimplência) não pesa; os dois null = "nodata".
 import { monthBounds } from "./classRevenue";
 
-export const DEFAULT_CLASS_CAPACITY = 30;
-
-export type ClassHealthStatus = "excellent" | "good" | "warning" | "critical";
+export type ClassHealthStatus = "excellent" | "good" | "warning" | "critical" | "nodata";
 
 export interface HealthClass {
   id: string;
@@ -38,29 +36,23 @@ export interface HealthContract {
   end_date: string;
   final_amount: number | string | null;
 }
-export interface DelinquencyTuition {
-  class_id: string | null;
-  status: string;
-  due_date: string;
-  amount: number | string;
-  final_amount?: number | string | null;
-}
-
 export interface ClassHealthMetrics {
   activeStudents: number;
-  capacity: number;
-  /** Sem teto: pode passar de 100 quando a turma está acima da capacidade (o status usa este valor). */
-  occupancyPct: number;
+  /** null = capacidade não definida na turma. */
+  capacity: number | null;
+  /** Sem teto: pode passar de 100 quando a turma está acima da capacidade (o status usa este valor). null sem capacidade. */
+  occupancyPct: number | null;
   contractsInForce: number;
   contractedRevenue: number;
   averageTicket: number;
-  possibleRevenue: number;
-  idleSeats: number;
-  potentialRevenue: number;
-  potentialPct: number;
+  possibleRevenue: number | null;
+  idleSeats: number | null;
+  potentialRevenue: number | null;
+  potentialPct: number | null;
   receivedRevenue: number;
   studentsWithoutContract: number;
-  defaultRate: number;
+  /** % de inadimplência (delinquency.ts); null = sem histórico de cobrança na janela. */
+  defaultRate: number | null;
   status: ClassHealthStatus;
 }
 
@@ -96,17 +88,21 @@ function defaultRateRank(defaultRate: number): number {
   return 3;
 }
 
-export function classHealthStatus(occupancyPct: number, defaultRate: number): ClassHealthStatus {
-  return STATUS_BY_RANK[Math.max(occupancyRank(occupancyPct), defaultRateRank(defaultRate))];
+export function classHealthStatus(occupancyPct: number | null, defaultRate: number | null): ClassHealthStatus {
+  if (occupancyPct === null && defaultRate === null) return "nodata";
+  const occ = occupancyPct === null ? 0 : occupancyRank(occupancyPct);
+  const dr = defaultRate === null ? 0 : defaultRateRank(defaultRate);
+  return STATUS_BY_RANK[Math.max(occ, dr)];
 }
 
 /**
  * A ocupação é (um) fator do status? Sim quando o status não é Excelente e o nível da ocupação é o que define o status
- * (pior ou igual ao da inadimplência). Alimenta a etiqueta "Ocupação baixa · N%" do card.
+ * (pior ou igual ao da inadimplência). Sem capacidade definida, nunca. Alimenta a etiqueta "Ocupação baixa · N%".
  */
-export function isOccupancyStatusFactor(occupancyPct: number, defaultRate: number): boolean {
+export function isOccupancyStatusFactor(occupancyPct: number | null, defaultRate: number | null): boolean {
+  if (occupancyPct === null) return false;
   const occ = occupancyRank(occupancyPct);
-  return occ > 0 && occ >= defaultRateRank(defaultRate);
+  return occ > 0 && occ >= (defaultRate === null ? 0 : defaultRateRank(defaultRate));
 }
 
 export interface RevenueBar {
@@ -156,28 +152,6 @@ export function composeRevenueBar({
   };
 }
 
-/**
- * Inadimplência por turma (regra mantida): vencidas ÷ (pagas + vencidas), sobre as mensalidades recebidas (o chamador
- * limita a janela a 12 meses pelo due_date). Pendente ainda no prazo não entra.
- */
-export function computeClassDefaultRates(tuitions: DelinquencyTuition[]): Record<string, number> {
-  const paid: Record<string, number> = {};
-  const overdue: Record<string, number> = {};
-  for (const t of tuitions) {
-    const cid = t.class_id;
-    if (!cid) continue;
-    const value = getTuitionValue(t);
-    if (t.status === "paid") paid[cid] = (paid[cid] || 0) + value;
-    else if (isTuitionOverdue(t.due_date, t.status)) overdue[cid] = (overdue[cid] || 0) + value;
-  }
-  const out: Record<string, number> = {};
-  for (const cid of new Set([...Object.keys(paid), ...Object.keys(overdue)])) {
-    const base = (paid[cid] || 0) + (overdue[cid] || 0);
-    out[cid] = base > 0 ? ((overdue[cid] || 0) / base) * 100 : 0;
-  }
-  return out;
-}
-
 export function computeClassHealthMetrics({
   classes,
   students,
@@ -193,7 +167,7 @@ export function computeClassHealthMetrics({
   enrollments: HealthEnrollment[];
   contracts: HealthContract[];
   receivedByClass: Record<string, number>;
-  defaultRateByClass: Record<string, number>;
+  defaultRateByClass: Record<string, number | null>;
   year: number;
   month: number;
 }): Record<string, ClassHealthMetrics> {
@@ -218,23 +192,24 @@ export function computeClassHealthMetrics({
 
   const out: Record<string, ClassHealthMetrics> = {};
   for (const cls of classes) {
-    const capacity = cls.max_capacity || DEFAULT_CLASS_CAPACITY;
+    const capacity = cls.max_capacity && cls.max_capacity > 0 ? cls.max_capacity : null;
     const enrolled = activeByClass[cls.id] || [];
     const activeStudents = enrolled.length;
-    const occupancyPct = (activeStudents / capacity) * 100;
+    const occupancyPct = capacity === null ? null : (activeStudents / capacity) * 100;
 
     const contractsInForce = contractCount[cls.id] || 0;
     const contractedRevenue = contracted[cls.id] || 0;
     const averageTicket = contractsInForce > 0 ? contractedRevenue / contractsInForce : num(cls.monthly_fee);
-    const possibleRevenue = capacity * averageTicket;
-    const idleSeats = Math.max(0, capacity - activeStudents);
-    const potentialRevenue = idleSeats * averageTicket;
-    const potentialPct = possibleRevenue > 0 ? (potentialRevenue / possibleRevenue) * 100 : 0;
+    const possibleRevenue = capacity === null ? null : capacity * averageTicket;
+    const idleSeats = capacity === null ? null : Math.max(0, capacity - activeStudents);
+    const potentialRevenue = idleSeats === null ? null : idleSeats * averageTicket;
+    const potentialPct =
+      possibleRevenue === null || potentialRevenue === null ? null : possibleRevenue > 0 ? (potentialRevenue / possibleRevenue) * 100 : 0;
 
     const withContract = studentsWithContract[cls.id];
     const studentsWithoutContract = enrolled.filter((id) => !withContract?.has(id)).length;
 
-    const defaultRate = defaultRateByClass[cls.id] || 0;
+    const defaultRate = defaultRateByClass[cls.id] ?? null;
 
     out[cls.id] = {
       activeStudents,

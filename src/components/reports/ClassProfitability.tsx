@@ -25,7 +25,8 @@ interface ClassRow {
   margin: number;        // %
 }
 
-export function ClassProfitability() {
+/** `selectedMonth` 'yyyy-MM': o seletor de mês da página de Relatórios (fase 2b; antes era sempre o mês corrente). */
+export function ClassProfitability({ selectedMonth }: { selectedMonth: string }) {
   const { schoolId } = useSchool();
   const [rows, setRows] = useState<ClassRow[]>([]);
   const [unallocatedCost, setUnallocatedCost] = useState(0);
@@ -34,7 +35,8 @@ export function ClassProfitability() {
 
   useEffect(() => {
     if (schoolId) fetchData();
-  }, [schoolId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolId, selectedMonth]);
 
   const fetchData = async () => {
     try {
@@ -43,15 +45,16 @@ export function ClassProfitability() {
       // unidades (ex: 24 meses de mensalidade paga contra 1 mês de salário),
       // fazendo toda turma parecer cada vez mais lucrativa quanto mais tempo
       // a escola usa o sistema.
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = now.getMonth();
+      const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
+      const year = yearNum;
+      const month = monthNum - 1; // 0-indexed
       const { start: monthStart, end: monthEnd } = monthBounds(year, month);
 
       const [
         { data: classes, error: classErr },
         tuitions,
         enrollments,
+        studentRows,
         expensesData,
         serviceCharges,
       ] = await Promise.all([
@@ -78,6 +81,11 @@ export function ClassProfitability() {
         fetchAllRows<{ student_id: string; class_id: string }>(
           () => (supabase as any).from("enrollments").select("student_id, class_id"),
           { label: "matrículas" },
+        ),
+        // Fase 2b: a contagem de alunos e o rateio per_student usam só alunos ATIVOS.
+        fetchAllRows<{ id: string; status: string | null }>(
+          () => supabase.from("students").select("id, status").eq("school_id", schoolId),
+          { label: "alunos" },
         ),
         // Paid expenses with allocation method for cost apportionment — só o mês corrente
         fetchAllRows<{ amount: number | string; class_id: string | null; expense_categories: { allocation_method: "school" | "per_class" | "per_student" } | null }>(
@@ -124,8 +132,10 @@ export function ClassProfitability() {
         month,
       });
 
+      const activeIds = new Set(studentRows.filter((st) => st.status === "active").map((st) => st.id));
       const studentsByClass: Record<string, number> = {};
       for (const e of enrollments) {
+        if (!activeIds.has(e.student_id)) continue;
         studentsByClass[e.class_id] = (studentsByClass[e.class_id] || 0) + 1;
       }
 
@@ -266,7 +276,7 @@ export function ClassProfitability() {
                 const Icon = row.profit > 0 ? TrendingUp : row.profit < 0 ? TrendingDown : Minus;
                 const progressVal = Math.min((Math.abs(row.profit) / maxProfit) * 100, 100);
                 return (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} data-testid={`profitability-row-${row.id}`}>
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">{row.level}</Badge>

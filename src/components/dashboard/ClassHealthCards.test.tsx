@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ calls: [] as Call[], data: {} as Record<string
 
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
 // Servidor PostgREST falso (filtros, ordem, range e o corte de 1.000 linhas do Supabase), montado a cada consulta com os
-// dados atuais do teste. As mensalidades "pagas no mês" e "de 12 meses" ficam na mesma tabela, como no banco.
+// dados atuais do teste. As mensalidades "pagas no mês" e "da janela de inadimplência" ficam na mesma tabela, como no banco.
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
   const withSchool = (rows: unknown[] = []) => rows.map((r) => ({ school_id: "school-1", ...(r as object) }));
@@ -78,7 +78,8 @@ describe("ClassHealthCards", () => {
     expect(c.queryByText(/vagas ociosas/i)).toBeNull();
     expect(c.getByTestId("low-occupancy").textContent).toBe("Ocupação baixa · 50%");
     expect(c.getByText(/R\$\s*650,00/)).toBeTruthy(); // recebida: 600 + serviço 50
-    expect(c.getByText(/Inadimplência da turma \(12 meses\)/)).toBeTruthy();
+    // uma paga vencida em outubro, dentro da janela set–nov: 0,0%
+    expect(c.getByTestId("delinquency-line").textContent).toBe("Inadimplência da turma (3 meses): 0,0%");
     expect(c.getByTestId("students-without-contract").textContent).toContain("1 aluno sem contrato ativo");
     expect(c.getByText("Atenção")).toBeTruthy(); // 50% de ocupação
   });
@@ -163,29 +164,56 @@ describe("ClassHealthCards", () => {
 });
 
 describe("ClassHealthCards com mais de 1.000 linhas", () => {
-  it("inadimplência de 12 meses conta todas as mensalidades (sem o corte de 1.000 linhas)", async () => {
+  it("inadimplência (3 meses até o mês do seletor) conta todas as mensalidades, sem o corte de 1.000 linhas", async () => {
     seed();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const recent = new Date();
-    recent.setMonth(recent.getMonth() - 2);
-    const due = `${recent.getFullYear()}-${pad(recent.getMonth() + 1)}-05`;
-    const far = `${recent.getFullYear() + 1}-01-05`;
     let i = 0;
     const t = (o: Record<string, unknown>) => ({ id: `x${String(i++).padStart(6, "0")}`, contracts: { class_id: "A" }, ...o });
     mocks.data.tuitions_paid = [];
     mocks.data.tuitions_12m = [
       // as vencidas primeiro: com o corte antigo, as pagas é que ficavam de fora
-      ...Array.from({ length: 500 }, () => t({ amount: 10, final_amount: null, status: "overdue", due_date: due, paid_date: null })),
-      ...Array.from({ length: 1500 }, () => t({ amount: 10, final_amount: 10, status: "paid", due_date: due, paid_date: due })),
-      // pendentes futuras não entram na conta (nem precisam vir do servidor)
-      ...Array.from({ length: 600 }, () => t({ amount: 10, final_amount: null, status: "pending", due_date: far, paid_date: null })),
+      ...Array.from({ length: 500 }, () => t({ amount: 10, final_amount: null, status: "overdue", due_date: "2026-10-05", paid_date: null })),
+      ...Array.from({ length: 1500 }, () => t({ amount: 10, final_amount: 10, status: "paid", due_date: "2026-10-05", paid_date: "2026-10-05" })),
+      // fora da janela (set–nov/2026): antes dela e depois dela
+      ...Array.from({ length: 300 }, () => t({ amount: 10, final_amount: null, status: "overdue", due_date: "2026-08-31", paid_date: null })),
+      ...Array.from({ length: 600 }, () => t({ amount: 10, final_amount: null, status: "pending", due_date: "2027-01-05", paid_date: null })),
+      // cancelada e bolsa não contam
+      t({ amount: 999, final_amount: null, status: "cancelled", due_date: "2026-10-05", paid_date: null }),
+      t({ amount: 999, final_amount: 0, status: "overdue", due_date: "2026-10-05", paid_date: null, payment_method: "bolsa" }),
     ];
     render(<ClassHealthCards selectedMonth="2026-11" />);
-    expect(await screen.findByText(/Inadimplência da turma \(12 meses\)/)).toBeTruthy();
+    const line = await screen.findByTestId("delinquency-line");
     // 500 ÷ (1.500 + 500) = 25%
-    expect(screen.getByText(/Inadimplência da turma \(12 meses\)/).textContent).toContain("25.0%");
-    const page = mocks.calls.find((c) => c.table === "tuitions" && c.filters.some(([op]) => op === "or"))!;
-    expect(String(page.filters.find(([op]) => op === "or")![2])).toMatch(/status\.eq\.paid,status\.eq\.overdue,and\(status\.eq\.pending,due_date\.lt\./);
+    expect(line.textContent).toBe("Inadimplência da turma (3 meses): 25,0%");
+    const page = mocks.calls.find((c) => c.table === "tuitions" && c.filters.some(([op]) => op === "neq"))!;
+    expect(page.filters).toEqual(expect.arrayContaining([["neq", "status", "cancelled"], ["gte", "due_date", "2026-09-01"]]));
+  });
+
+  it("troca de seletor: setembro olha jul–set e não vê as vencidas de outubro", async () => {
+    seed();
+    mocks.data.tuitions_paid = [];
+    mocks.data.tuitions_12m = [
+      { id: "a1", contracts: { class_id: "A" }, amount: 10, final_amount: null, status: "overdue", due_date: "2026-10-05", paid_date: null },
+      { id: "a2", contracts: { class_id: "A" }, amount: 10, final_amount: 10, status: "paid", due_date: "2026-08-05", paid_date: "2026-08-05" },
+    ];
+    render(<ClassHealthCards selectedMonth="2026-09" />);
+    expect((await screen.findByTestId("delinquency-line")).textContent).toBe("Inadimplência da turma (3 meses): 0,0%");
+    cleanup();
+    render(<ClassHealthCards selectedMonth="2026-11" />);
+    expect((await screen.findByTestId("delinquency-line")).textContent).toBe("Inadimplência da turma (3 meses): 100,0%");
+  });
+
+  it("turma sem capacidade definida: sem 30 inventado e sem etiqueta de ocupação", async () => {
+    seed();
+    mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: null, monthly_fee: 800, class_teachers: [] }];
+    mocks.data.tuitions_paid = []; // nada vencido na janela: sem histórico de cobrança
+    render(<ClassHealthCards selectedMonth="2026-11" />);
+    expect((await screen.findByTestId("occupancy-value")).textContent).toBe("capacidade não definida");
+    expect(screen.getByTestId("delinquency-line").textContent).toBe("Inadimplência da turma (3 meses): Sem histórico de cobrança");
+    expect(screen.getByTestId("potential-line").textContent).toMatch(/capacidade não definida/);
+    expect(screen.queryByTestId("low-occupancy")).toBeNull();
+    expect(screen.queryByText(/\/30/)).toBeNull();
+    // sem capacidade e sem histórico de cobrança: status neutro
+    expect(screen.getByText("Sem dados")).toBeTruthy();
   });
 
   it("resposta no limite (1.000 turmas): mostra 'Dados incompletos' em vez dos números", async () => {
