@@ -3,25 +3,57 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Class Cash — Gestão Financeira Escolar</title>
-    <meta name="description" content="Gestão financeira escolar simplificada. Controle mensalidades, contratos e inadimplência em um só lugar." />
+    <title>Class Cash | Gestão financeira para escolas</title>
+    <meta name="description" content="Mensalidades, inadimplência, salários e despesas num só lugar. Feito para escolas do infantil ao ensino médio." />
     <meta name="author" content="Class Cash" />
-    <meta name="keywords" content="gestão financeira escolar, controle de mensalidades, sistema escolar, inadimplência, contratos" />
+    <!-- Canonical por rota fica em src/lib/seo.ts (SPA: um valor fixo aqui diria "/" também em /termos).
+         No app (app.classcash.com.br) o noindex vem do cabeçalho X-Robots-Tag (vercel.json) e da meta robots (main.tsx). -->
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
-    <meta property="og:title" content="Class Cash" />
-    <meta property="og:description" content="Gestão financeira escolar simplificada. Controle mensalidades, contratos e inadimplência em um só lugar." />
-    <meta property="og:image" content="https://classcash.com.br/og-image.png" />
+    <meta property="og:site_name" content="Class Cash" />
+    <meta property="og:title" content="Class Cash | Gestão financeira para escolas" />
+    <meta property="og:description" content="Mensalidades, inadimplência, salários e despesas num só lugar. Feito para escolas do infantil ao ensino médio." />
     <meta property="og:url" content="https://classcash.com.br/" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:image" content="https://classcash.com.br/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Class Cash, gestão financeira para escolas" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Class Cash" />
-    <meta name="twitter:description" content="Gestão financeira escolar simplificada. Controle mensalidades, contratos e inadimplência em um só lugar." />
+    <meta name="twitter:title" content="Class Cash | Gestão financeira para escolas" />
+    <meta name="twitter:description" content="Mensalidades, inadimplência, salários e despesas num só lugar. Feito para escolas do infantil ao ensino médio." />
     <meta name="twitter:image" content="https://classcash.com.br/og-image.png" />
+    <meta name="twitter:image:alt" content="Class Cash, gestão financeira para escolas" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://classcash.com.br/#organization",
+            "name": "Class Cash",
+            "url": "https://classcash.com.br/",
+            "logo": "https://classcash.com.br/apple-touch-icon.png",
+            "email": "contato@classcash.com.br"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Class Cash",
+            "url": "https://classcash.com.br/",
+            "applicationCategory": "BusinessApplication",
+            "inLanguage": "pt-BR",
+            "publisher": { "@id": "https://classcash.com.br/#organization" }
+          }
+        ]
+      }
+    </script>
   </head>
 
   <body>
