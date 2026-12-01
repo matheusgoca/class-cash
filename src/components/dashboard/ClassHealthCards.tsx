@@ -27,6 +27,15 @@ import {
 import { classHealthChips, pctBR, studentsWithoutContractLabel, type ChipTone, type HealthChip } from "@/lib/classHealthChips";
 import { BAR_COLORS, STATUS_COLORS } from "@/lib/classHealthColors";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  emptyFilterMessage,
+  filterByStatus,
+  sortWorstFirst,
+  statusFilterChips,
+  VISIBLE_CLASS_CARDS,
+  type StatusFilter,
+} from "@/lib/classHealthOrder";
 
 interface ClassHealth extends ClassHealthMetrics {
   id: string;
@@ -511,11 +520,64 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
 
   if (incomplete) return <IncompleteDataNotice area="Saúde das turmas" />;
 
+  return <ClassHealthGrid classes={classes} selectedMonth={selectedMonth} />;
+}
+
+/** Turmas da mais crítica para a melhor, com filtro por status (só no cliente) e os primeiros cartões visíveis. */
+function ClassHealthGrid({ classes, selectedMonth }: { classes: ClassHealth[]; selectedMonth: string }) {
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [expanded, setExpanded] = useState(false);
+  const sorted = sortWorstFirst(classes);
+  const filtered = filterByStatus(sorted, filter);
+  const shown = expanded ? filtered : filtered.slice(0, VISIBLE_CLASS_CARDS);
+  const hidden = filtered.length - VISIBLE_CLASS_CARDS;
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {classes.map((health) => (
-        <ClassHealthCard key={health.id} health={health} selectedMonth={selectedMonth} />
-      ))}
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground" data-testid="class-health-summary">
+        Da mais crítica para a melhor · {classes.length} {classes.length === 1 ? "turma" : "turmas"} · inadimplência em{" "}
+        {ROLLING_DELINQUENCY_MONTHS} meses
+      </p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar turmas por status">
+        {statusFilterChips(classes).map((chip) => (
+          <Button
+            key={chip.value}
+            type="button"
+            variant={filter === chip.value ? "default" : "outline"}
+            className="h-11 rounded-full px-4"
+            aria-pressed={filter === chip.value}
+            onClick={() => {
+              setFilter(chip.value);
+              setExpanded(false);
+            }}
+          >
+            {chip.label} <span className="ml-1 tabular-nums">{chip.count}</span>
+          </Button>
+        ))}
+      </div>
+      {filtered.length === 0 && filter !== "all" ? (
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground" role="status">
+          {emptyFilterMessage(filter)}
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="class-health-grid">
+          {shown.map((health) => (
+            <ClassHealthCard key={health.id} health={health} selectedMonth={selectedMonth} />
+          ))}
+        </div>
+      )}
+      {hidden > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          aria-expanded={expanded}
+          aria-controls="class-health-grid"
+          onClick={() => setExpanded((e) => !e)}
+        >
+          {expanded ? "Mostrar menos" : `Ver as ${filtered.length} turmas`}
+        </Button>
+      )}
     </div>
   );
 }
