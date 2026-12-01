@@ -3,10 +3,11 @@ import { AttentionCard } from "@/components/dashboard/AttentionCard";
 import { ClassHealthCards } from "@/components/dashboard/ClassHealthCards";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { BillingStrip } from "@/components/dashboard/BillingStrip";
 import { useState } from "react";
 import { currentMonthSaoPaulo } from "@/lib/dateUtils";
 
-// Ordem do Dashboard: valores do mês → turmas → análise → avisos do dia.
+// Ordem do Dashboard: valores do mês → turmas → análise → cobrança → avisos do dia.
 const Index = () => {
   // Mês do seletor do cabeçalho ('yyyy-MM'): vale para os valores do mês e para a Saúde das Turmas. Abre no mês corrente.
   const [selectedMonth, setSelectedMonth] = useState(() => currentMonthSaoPaulo());
@@ -26,8 +27,13 @@ const Index = () => {
       </section>
 
       <section aria-labelledby="analise-de-dados">
-        <h2 id="analise-de-dados" className="text-xl font-semibold mb-4">Análise de Dados</h2>
-        <DashboardCharts />
+        <h2 id="analise-de-dados" className="text-xl font-semibold mb-4">Análise</h2>
+        <DashboardCharts selectedMonth={selectedMonth} />
+      </section>
+
+      <section aria-labelledby="cobranca">
+        <h2 id="cobranca" className="text-xl font-semibold mb-4">Cobrança</h2>
+        <BillingStrip selectedMonth={selectedMonth} />
       </section>
 
       <AttentionCard />

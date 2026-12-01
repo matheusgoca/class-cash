@@ -11,13 +11,15 @@ vi.mock('recharts', () => {
     LineChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
     ComposedChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
     AreaChart: ({ data, children }: any) => { if (data && data[0] && 'receita' in data[0]) trendProp = data; return <div>{children}</div>; },
-    Bar: Pass, Line: Pass, Area: Pass, XAxis: Pass, YAxis: Pass, CartesianGrid: Pass, Tooltip: Pass, Legend: Pass, Cell: Pass, PieChart: Pass, Pie: Pass, ReferenceLine: Pass,
+    Bar: Pass, Line: Pass, Area: Pass, XAxis: Pass, YAxis: Pass, CartesianGrid: Pass, Tooltip: Pass, Legend: Pass, Cell: Pass, PieChart: Pass, Pie: Pass, ReferenceLine: Pass, LabelList: Pass,
   };
 });
 
 const now = new Date();
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-const dia = `${ym(now)}-02`;
+// A Análise usa meses fechados: com o mês anterior no seletor, ele é o último ponto do gráfico.
+const P = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+const dia = `${P}-02`;
 const tables: Record<string, unknown[]> = {
   classes: [], enrollments: [], students: [],
   tuitions: [{ amount: 1000, final_amount: 985, status: 'paid', due_date: dia, paid_date: dia }],
@@ -43,8 +45,8 @@ beforeEach(() => { trendProp = null; });
 afterEach(() => cleanup());
 
 describe('DashboardCharts: gráfico de 6 meses inclui serviços pagos (bloco F2)', () => {
-  it('a receita do mês atual = mensalidade paga (985) + serviço pago (300); custo = salário (1000) + despesa (200)', async () => {
-    render(<DashboardCharts />);
+  it('a receita do último mês = mensalidade paga (985) + serviço pago (300); custo = salário (1000) + despesa (200)', async () => {
+    render(<DashboardCharts selectedMonth={P} />);
     await waitFor(() => expect(trendProp).not.toBeNull());
     const last = trendProp![trendProp!.length - 1];
     expect(last.receita).toBe(1285);
@@ -52,11 +54,24 @@ describe('DashboardCharts: gráfico de 6 meses inclui serviços pagos (bloco F2)
     expect(last.resultado).toBe(85);
   });
 
+  it('mês em andamento no seletor: 6 meses fechados, o último é o mês anterior (o corrente, parcial, fica de fora)', async () => {
+    const extra = { amount: 7777, status: 'paid', due_date: `${ym(now)}-01`, paid_date: `${ym(now)}-01` };
+    tables.service_charges.push(extra);
+    try {
+      render(<DashboardCharts selectedMonth={ym(now)} />);
+      await waitFor(() => expect(trendProp).not.toBeNull());
+      expect(trendProp!).toHaveLength(6);
+      expect(trendProp![5].receita).toBe(1285);
+    } finally {
+      tables.service_charges.pop();
+    }
+  });
+
   it('mais de 1.000 mensalidades pagas no mês: o gráfico soma todas (sem o corte de 1.000 linhas)', async () => {
     const original = tables.tuitions;
     tables.tuitions = Array.from({ length: 2500 }, () => ({ amount: 10, final_amount: 10, status: 'paid', due_date: dia, paid_date: dia }));
     try {
-      render(<DashboardCharts />);
+      render(<DashboardCharts selectedMonth={P} />);
       await waitFor(() => expect(trendProp).not.toBeNull());
       const last = trendProp![trendProp!.length - 1];
       expect(last.receita).toBe(2500 * 10 + 300);
@@ -65,14 +80,14 @@ describe('DashboardCharts: gráfico de 6 meses inclui serviços pagos (bloco F2)
     }
   });
 
-  it('Alunos por Turma conta só alunos ativos e não inventa capacidade', async () => {
+  it('Ocupação por turma conta só alunos ativos e não inventa capacidade', async () => {
     const saved = { classes: tables.classes, enrollments: tables.enrollments, students: tables.students };
     tables.classes = [{ id: 'A', name: '1º Ano', color: null, max_capacity: 10 }, { id: 'B', name: '2º Ano', color: null, max_capacity: null }];
     tables.students = [{ id: 's1', status: 'active' }, { id: 's2', status: 'inactive' }, { id: 's3', status: 'active' }];
     tables.enrollments = [{ student_id: 's1', class_id: 'A' }, { student_id: 's2', class_id: 'A' }, { student_id: 's3', class_id: 'B' }];
     try {
       distProp = null;
-      render(<DashboardCharts />);
+      render(<DashboardCharts selectedMonth={P} />);
       await waitFor(() => expect(distProp).not.toBeNull());
       expect(distProp!.map((d) => [d.name, d.alunos, d.capacidade])).toEqual([['1º Ano', 1, 10], ['2º Ano', 1, 0]]);
     } finally {
