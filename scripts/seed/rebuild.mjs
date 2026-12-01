@@ -2,7 +2,7 @@
 // Tudo é determinístico: mesma semente + mesmo perfil + mesma data = mesmo conjunto, com os mesmos ids.
 import {
   rng, seedOf, seedUuid, ymd, addDays, addMonths, addMonthsToDate, monthKey, monthLabel, dueDates, round2,
-  contractFinal, latePenalty, rollingWindow, monthWindow, delinquencyRate, classStatus, asStored,
+  contractFinal, latePenalty, rollingWindow, monthWindow, delinquencyRate, classStatus, asStored, rotatingFor,
 } from "./core.mjs";
 
 const FIRST = ["Ana", "Bruno", "Carla", "Davi", "Eduarda", "Felipe", "Gabriela", "Heitor", "Isabela", "João", "Laura",
@@ -142,8 +142,8 @@ export function buildRebuild(p, { today }) {
     let k = 0;
     const chronic = pool.slice(k, (k += cls.scenario?.chronic ?? 0));
     for (const e of chronic) { avoid.add(e.st.id); for (const m of windowMonths) unpaid.set(`${e.st.id}|${m}`, true); }
-    for (const m of windowMonths) {
-      const rot = pool.slice(k, (k += cls.scenario?.rotatingPerMonth ?? 0));
+    for (const [i, m] of windowMonths.entries()) {
+      const rot = pool.slice(k, (k += rotatingFor(cls.scenario?.rotatingPerMonth, i)));
       for (const e of rot) { avoid.add(e.st.id); unpaid.set(`${e.st.id}|${m}`, true); }
     }
     if (k > pool.length) throw new Error(`turma ${cls.key}: alunos insuficientes para o cenário de atraso`);

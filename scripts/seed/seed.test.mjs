@@ -253,4 +253,18 @@ describe("modo update (escola mantida, só pagamentos)", () => {
     // nada antes de resolveFrom nem no futuro é tocado
     expect(a.updates.tuitions.every((u) => u.id.slice(-10) >= "2026-03-01" && u.id.slice(-10) < TODAY)).toBe(true);
   });
+  it("aceita devedores por mês da janela (lista, do mais antigo ao mais recente)", () => {
+    const p = { ...profile, classes: { ...profile.classes, c1: { key: "T1", rotatingPerMonth: [1, 0, 3], expectedStatus: null } } };
+    const u = buildUpdate(p, current, { today: TODAY });
+    const paidIds = new Set(u.updates.tuitions.map((t) => t.id));
+    const openIn = (m) => tuitions.filter((t) => t.contract_id < "k8" && t.contract_id.length === 2 && t.due_date.startsWith(m) && !paidIds.has(t.id)).length;
+    expect(u.meta.windowMonths).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect([openIn("2026-09"), openIn("2026-10"), openIn("2026-11")]).toEqual([1, 0, 3]);
+  });
+  it("mudar o cenário de uma turma não altera os pagamentos das outras", () => {
+    const late = { ...profile, latePayment: { share: 0.5, minDays: 3, maxDays: 9 } };
+    const other = { ...late, classes: { ...late.classes, c1: { key: "T1", rotatingPerMonth: [2, 2, 2], expectedStatus: null } } };
+    const onlyC2 = (r) => r.updates.tuitions.filter((t) => Number(t.id.slice(1, t.id.indexOf("-"))) >= 8);
+    expect(hash(onlyC2(buildUpdate(other, current, { today: TODAY })))).toBe(hash(onlyC2(buildUpdate(late, current, { today: TODAY }))));
+  });
 });

@@ -124,6 +124,9 @@ export function rollingWindow(endKey, months = 3) {
 }
 export const monthWindow = (key) => rollingWindow(key, 1);
 
+/** Devedores rotativos no i-ésimo mês da janela: número fixo, ou lista por mês (do mais antigo ao mais recente). */
+export const rotatingFor = (n, i) => (Array.isArray(n) ? (n[i] ?? 0) : (n ?? 0));
+
 /** Mesma conta de delinquency.ts: vencido antes de hoje, sem canceladas e sem bolsa; valor = final_amount ?? amount. */
 export function delinquencyRate(tuitions, window, today) {
   let overdue = 0;

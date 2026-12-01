@@ -6,6 +6,9 @@ nome no início da transação. A escola real nunca é tocada.
 
 **O perfil de volumes de cada escola não fica no repositório.** Ele é um JSON local, fora do Git
 (sugestão: `~/class-cash-local/seed/<escola>.json`). Os formatos estão nos testes (`seed.test.mjs`, perfil sintético).
+Nos cenários de atraso, `rotatingPerMonth` aceita um número (devedores novos em cada mês da janela de 3 meses) ou uma
+lista por mês, do mais antigo ao mais recente (ex.: `[3, 2, 3]`). No modo `update`, o pagamento de cada linha é sorteado
+a partir do id dela: mudar o cenário de uma turma não altera as outras.
 
 ## Modos
 
