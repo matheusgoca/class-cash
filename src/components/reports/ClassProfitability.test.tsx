@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render as rtlRender, screen, cleanup, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { ReactElement } from "react";
+
+const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 import type { FakeCall } from "@/lib/fakePostgrest";
 
 const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as FakeCall[] }));

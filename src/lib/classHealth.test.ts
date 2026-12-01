@@ -3,7 +3,9 @@ import {
   computeClassHealthMetrics,
   classHealthStatus,
   composeRevenueBar,
-  isOccupancyStatusFactor,
+  classHealthAlerts,
+  OCCUPANCY_CUTS,
+  DEFAULT_RATE_CUTS,
   isContractInForce,
   type HealthClass,
   type HealthContract,
@@ -351,35 +353,65 @@ describe("composeRevenueBar (barra de composição sobre o potencial da turma)",
   });
 });
 
-describe("isOccupancyStatusFactor (etiqueta Ocupação baixa)", () => {
-  it("excelente: nunca", () => {
-    expect(isOccupancyStatusFactor(95, 0)).toBe(false);
+describe("classHealthAlerts (etiquetas do card; cortes = os do status)", () => {
+  const alerts = (occupancyPct: number, defaultRate: number, studentsWithoutContract = 0) =>
+    classHealthAlerts({ occupancyPct, defaultRate, studentsWithoutContract });
+
+  it("os cortes são os mesmos objetos que decidem o status", () => {
+    expect(OCCUPANCY_CUTS).toEqual({ excellent: 80, good: 60, warning: 40 });
+    expect(DEFAULT_RATE_CUTS).toEqual({ excellent: 5, good: 15, warning: 30 });
   });
-  it("ocupação abaixo do limiar e inadimplência boa: é o fator", () => {
-    expect(isOccupancyStatusFactor(79.9, 0)).toBe(true); // Bom por ocupação
-    expect(isOccupancyStatusFactor(30, 0)).toBe(true); // Crítico por ocupação
+
+  it("ocupação: ausente com 72%, presente (Atenção) com 54%", () => {
+    expect(alerts(72, 0).lowOccupancy).toBeNull();
+    expect(alerts(54, 0).lowOccupancy).toEqual({ level: "warning", pct: 54 });
   });
-  it("inadimplência é o fator e a ocupação está boa: não", () => {
-    expect(isOccupancyStatusFactor(90, 40)).toBe(false);
-    expect(isOccupancyStatusFactor(70, 40)).toBe(false); // ocupação daria Bom; inadimplência derruba para Crítico
+
+  it("ocupação: limites 60 / 59,9 / 40 / 39,9", () => {
+    expect(alerts(60, 0).lowOccupancy).toBeNull();
+    expect(alerts(59.9, 0).lowOccupancy?.level).toBe("warning");
+    expect(alerts(40, 0).lowOccupancy?.level).toBe("warning");
+    expect(alerts(39.9, 0).lowOccupancy?.level).toBe("critical");
+    expect(alerts(0, 0).lowOccupancy?.level).toBe("critical");
   });
-  it("os dois no mesmo nível: ocupação também é fator", () => {
-    expect(isOccupancyStatusFactor(30, 40)).toBe(true);
-    expect(isOccupancyStatusFactor(65, 10)).toBe(true);
+
+  it("inadimplência: ausente com 5% e 12%, presente (Atenção) com 24,7%", () => {
+    expect(alerts(90, 5).delinquency).toBeNull();
+    expect(alerts(90, 12).delinquency).toBeNull();
+    expect(alerts(90, 24.7).delinquency).toEqual({ level: "warning", rate: 24.7 });
   });
-  it("usa os mesmos limiares de classHealthStatus", () => {
-    expect(isOccupancyStatusFactor(80, 0)).toBe(false);
-    expect(isOccupancyStatusFactor(60, 5)).toBe(true);
-    expect(isOccupancyStatusFactor(60, 15)).toBe(false); // inadimplência leva a Atenção; ocupação daria Bom
-    expect(isOccupancyStatusFactor(39.9, 29.9)).toBe(true); // ocupação leva a Crítico
+
+  it("inadimplência: limites 14,9 / 15 / 29,9 / 30", () => {
+    expect(alerts(90, 14.9).delinquency).toBeNull();
+    expect(alerts(90, 15).delinquency?.level).toBe("warning");
+    expect(alerts(90, 29.9).delinquency?.level).toBe("warning");
+    expect(alerts(90, 30).delinquency?.level).toBe("critical");
+    expect(alerts(90, 88.4).delinquency?.level).toBe("critical");
   });
-  it("sem capacidade definida (ocupação null): nunca é fator", () => {
-    expect(isOccupancyStatusFactor(null, 0)).toBe(false);
-    expect(isOccupancyStatusFactor(null, 40)).toBe(false);
+
+  it("cada etiqueta tem o patamar que ela causa, independente da outra", () => {
+    const a = alerts(30, 20);
+    expect(a.lowOccupancy?.level).toBe("critical");
+    expect(a.delinquency?.level).toBe("warning");
   });
-  it("sem histórico de cobrança (taxa null): só a ocupação conta", () => {
-    expect(isOccupancyStatusFactor(50, null)).toBe(true);
-    expect(isOccupancyStatusFactor(90, null)).toBe(false);
+
+  it("sem histórico de cobrança (taxa null): etiqueta neutra, sem etiqueta de inadimplência e sem 'Sem alertas'", () => {
+    const a = classHealthAlerts({ occupancyPct: 85, defaultRate: null, studentsWithoutContract: 0 });
+    expect(a.noBillingHistory).toBe(true);
+    expect(a.delinquency).toBeNull();
+    expect(a.none).toBe(false);
+  });
+
+  it("sem capacidade definida (ocupação null): nunca etiqueta de ocupação", () => {
+    expect(classHealthAlerts({ occupancyPct: null, defaultRate: 0, studentsWithoutContract: 0 }).lowOccupancy).toBeNull();
+  });
+
+  it("Sem alertas: só quando nenhuma etiqueta se aplica (inclusive a de alunos sem contrato)", () => {
+    expect(alerts(85, 2).none).toBe(true);
+    expect(alerts(72, 12).none).toBe(true); // Bom: nenhum corte de etiqueta atingido
+    expect(alerts(85, 2, 1).none).toBe(false);
+    expect(alerts(85, 2, 1).studentsWithoutContract).toBe(1);
+    expect(alerts(54, 0).none).toBe(false);
+    expect(alerts(90, 24.7).none).toBe(false);
   });
 });
-

@@ -29,6 +29,11 @@ afterEach(() => {
   mocks.calls.length = 0;
 });
 
+// Relógio fixo no meio do mês: com o relógio real, no dia 1º o vencimento day(1) ainda não "venceu" (vencido = antes de
+// hoje em São Paulo) e a taxa virava "Sem histórico de cobrança" (quebrou em 01/12/2026). Só o Date é falso.
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-11-20T15:00:00Z"));
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const now = new Date();
 const M = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
