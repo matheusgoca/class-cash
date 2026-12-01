@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:dates": "node scripts/test-dates.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.1",

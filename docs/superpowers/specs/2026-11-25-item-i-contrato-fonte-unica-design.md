@@ -2,7 +2,7 @@
 
 **Data:** 2026-11-25. **Estado:** **aprovada pelo PM em 25/11, com dois ajustes** (rótulos do bloco do aluno e regra do fallback da importação, abaixo). A migration só é escrita na T1 do plano e só vai para produção com `--dry-run` e autorização.
 **Origem:** `docs/PLANO_SPRINTS_NOV2026.md` item I; diagnóstico em `docs/DIAGNOSTICO_ITEM_I_VALOR_MENSALIDADE.md` (números por escola).
-**Decisão do PM (25/11):** opção **A**. O formulário do aluno esconde o campo de valor e mostra o valor do contrato vigente (somente leitura) ou a "referência da turma" quando não há contrato; **não apagar a coluna do aluno**; verificar a planilha de importação e propor ajuste; `final_amount` com 2 casas via `SET EXPRESSION`, com `--dry-run` e conferência de contagem e soma, sem mudar valor de nenhuma linha; **prioridade: antes de o Pensar lançar contratos** (hoje 0 contratos, 0 mensalidades).
+**Decisão do PM (25/11):** opção **A**. O formulário do aluno esconde o campo de valor e mostra o valor do contrato vigente (somente leitura) ou a "referência da turma" quando não há contrato; **não apagar a coluna do aluno**; verificar a planilha de importação e propor ajuste; `final_amount` com 2 casas via `SET EXPRESSION`, com `--dry-run` e conferência de contagem e soma, sem mudar valor de nenhuma linha; **prioridade: antes de o Pensar lançar contratos** (ainda sem contratos nem mensalidades).
 **Plano de execução:** `docs/superpowers/plans/2026-11-25-item-i-contrato-fonte-unica.md`.
 
 ## Regras do modelo
@@ -62,7 +62,7 @@ Efeitos colaterais: nenhum nos dados. `renew_contracts` continua conferindo o va
 | Editar aluno zerar o valor antigo | Os campos saem do `update` (caso de teste) |
 | `SET EXPRESSION` mudar algum valor | Guarda atômica + hash linha a linha + conferência por escola; validado em ROLLBACK |
 | Importar contrato sem valor com a turma errada | Prévia sinaliza "valor da turma usado" e o usuário vê antes de confirmar |
-| Pensar lançar contratos antes da entrega | Prioridade 1 do plano: front e banco primeiro; o Pensar hoje tem 0 contratos |
+| Pensar lançar contratos antes da entrega | Prioridade 1 do plano: front e banco primeiro; a escola real ainda não tem contratos |
 
 ## Aceite
 1. Formulário do aluno sem campo de valor; bloco somente leitura correto nos 3 estados (contrato, referência, "—"), a 375 px também.

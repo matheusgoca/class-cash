@@ -2,7 +2,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-25-item-i-contrato-fonte-unica-design.md` (**aprovada pelo PM em 25/11, com ajustes**: rótulos "Valor do contrato" x "Referência da turma (meio período)" e fallback da importação só com turma de um único valor).
 **Regras:** TDD (teste vermelho primeiro); tudo por branch e PR (a `main` exige PR e o check da Vercel); **sem Co-Authored-By**; merge só quando o PM pedir; migration só com `--dry-run` e autorização; **nenhuma escrita no Pensar** (QA só na Colegio Teste e no Colégio Estrela); toda query nova filtra por `school_id`; erros do Postgres por `getFriendlyErrorMessage`.
-**Prioridade:** concluir antes de o Pensar lançar contratos (hoje 0). Ordem sugerida: T1 (banco) → T2–T5 (tela) → T6 (importação) → T7 (docs/QA). Cada tarefa é um PR pequeno; T1 não depende das outras.
+**Prioridade:** concluir antes de a escola real lançar contratos (ainda sem nenhum). Ordem sugerida: T1 (banco) → T2–T5 (tela) → T6 (importação) → T7 (docs/QA). Cada tarefa é um PR pequeno; T1 não depende das outras.
 
 ---
 
