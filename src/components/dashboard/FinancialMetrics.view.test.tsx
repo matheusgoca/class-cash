@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, cleanup, within } from "@testing-library/react";
+
+// Valores do mês com escola fictícia. Relógio fixo em 03/05/2026 (São Paulo): maio em andamento, abril fechado.
+const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
+vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
+vi.mock("@/integrations/supabase/client", async () => {
+  const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
+  return {
+    supabase: {
+      from: (t: string) => createFakePostgrest(mocks.tables).client.from(t),
+      rpc: () => Promise.resolve({ data: 1000, error: null }), // folha atual
+    },
+  };
+});
+
+import { FinancialMetrics } from "./FinancialMetrics";
+
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-05-03T15:00:00Z"));
+afterEach(cleanup);
+
+const S = { school_id: "school-1" };
+let n = 0;
+const t = (o: Record<string, unknown>) => ({ id: `t${n++}`, ...S, final_amount: null, payment_method: null, paid_date: null, ...o });
+
+function seed() {
+  n = 0;
+  mocks.tables = {
+    students: [
+      { id: "s1", ...S, status: "active" },
+      { id: "s2", ...S, status: "active" },
+      { id: "s3", ...S, status: "inactive" },
+    ],
+    contracts: [{ id: "k1", ...S, student_id: "s1", status: "active", start_date: "2026-02-01", end_date: "2026-12-31", final_amount: 500 }],
+    classes: [
+      { id: "c1", ...S, max_capacity: 20 },
+      { id: "c2", ...S, max_capacity: null },
+    ],
+    teachers_directory: [{ id: "p1", ...S, status: "active" }],
+    tuitions: [
+      t({ student_id: "s1", amount: 500, status: "paid", due_date: "2026-04-10", paid_date: "2026-04-10" }),
+      t({ student_id: "s2", amount: 500, status: "overdue", due_date: "2026-04-10" }),
+      t({ student_id: "s1", amount: 500, status: "paid", due_date: "2026-05-01", paid_date: "2026-05-01" }),
+      t({ student_id: "s2", amount: 500, status: "overdue", due_date: "2026-05-01" }),
+      t({ student_id: "s1", amount: 500, status: "pending", due_date: "2026-05-10" }),
+    ],
+    service_charges: [
+      { id: "v1", ...S, amount: 100, status: "paid", due_date: "2026-04-05", paid_date: "2026-04-05" },
+      { id: "v2", ...S, amount: 100, status: "pending", due_date: "2026-05-20", paid_date: null },
+    ],
+    expenses: [
+      { id: "e1", ...S, amount: 300, status: "paid", due_date: "2026-04-15", paid_date: "2026-04-15" },
+      { id: "e2", ...S, amount: 200, status: "pending", due_date: "2026-05-25", paid_date: null },
+    ],
+  };
+}
+
+const money = (s: string) => s.replace(/\s/g, " ");
+
+describe("Valores do mês — mês em andamento", () => {
+  it("destaque com resultado previsto, 'até agora', % do previsto e inadimplência de 3 meses", async () => {
+    seed();
+    render(<FinancialMetrics selectedMonth="2026-05" />);
+    expect(await screen.findByText("Resultado previsto do mês")).toBeTruthy();
+    // previsto 1.600 (1.500 mensalidades + 100 serviço) − 1.000 salário − max(200 lançadas, 300 de abril)
+    expect(money(screen.getByTestId("highlight-value").textContent!)).toBe("R$ 300,00");
+    expect(screen.getByText(/Até agora:/).textContent).toMatch(/−?-?R\$\s?500,00/);
+    expect(screen.getByText("(salários entram desde o dia 1)")).toBeTruthy();
+    expect(screen.getByText("31% do previsto")).toBeTruthy();
+    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("50,0%");
+    expect(screen.getByTestId("delinquency-3m").textContent).toBe("Em 3 meses: 50,0%");
+    expect(money(screen.getByTestId("expenses-month").textContent!)).toBe("R$ 1.200,00");
+  });
+
+  it("tabela com 'até agora', 'previsto no mês' e o mês anterior fechado", async () => {
+    seed();
+    render(<FinancialMetrics selectedMonth="2026-05" />);
+    const table = await screen.findByTestId("summary-table");
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Linha", "Até agora", "Previsto no mês", "Abril fechado"]);
+    const rowHeaders = within(table).getAllByRole("rowheader").map((h) => h.textContent);
+    expect(rowHeaders).toEqual(["Mensalidades recebidas", "Serviços recebidos", "Total recebido", "Salários", "Outras despesas", "Resultado"]);
+    const result = within(table).getByRole("row", { name: /^Resultado/ });
+    const cells = within(result).getAllByRole("cell").map((c) => money(c.textContent!));
+    // até agora: 500 − 1.000; previsto: igual ao destaque; abril: 600 − 1.000 − 300
+    expect(cells[1]).toBe("R$ 300,00");
+    expect(cells[0]).toMatch(/500,00/);
+    expect(cells[2]).toMatch(/700,00/);
+    // salário atual marcado só na coluna do mês passado
+    const salaries = within(table).getByRole("row", { name: /^Salários/ });
+    expect(within(salaries).getAllByText("salário atual")).toHaveLength(1);
+  });
+});
+
+describe("Valores do mês — mês fechado", () => {
+  it("saldo com variação vs mês anterior e tabela com variação", async () => {
+    seed();
+    render(<FinancialMetrics selectedMonth="2026-04" />);
+    expect(await screen.findByText("Saldo do mês")).toBeTruthy();
+    // abril: 600 recebido − 1.000 − 300; março: −1.000 → +30%
+    expect(screen.getByTestId("highlight-value").textContent).toMatch(/700,00/);
+    expect(screen.getByText("+30,0% vs março (salário atual)")).toBeTruthy();
+    expect(screen.queryByTestId("delinquency-3m")).toBeNull();
+    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("50,0%");
+    const table = screen.getByTestId("summary-table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Linha", "Abril", "Março", "Variação"]);
+  });
+
+  it("variação em texto com sinal: receita em alta em verde, despesa em alta em vermelho", async () => {
+    seed();
+    render(<FinancialMetrics selectedMonth="2026-04" />);
+    const table = await screen.findByTestId("summary-table");
+    const received = within(table).getByRole("row", { name: /^Total recebido/ });
+    const up = within(received).getAllByRole("cell").at(-1)!.querySelector("span")!;
+    expect(up.textContent).toBe("sem base de comparação"); // março sem recebido
+    const expenses = within(table).getByRole("row", { name: /^Outras despesas/ });
+    expect(within(expenses).getAllByRole("cell").at(-1)!.textContent).toBe("sem base de comparação");
+    const result = within(table).getByRole("row", { name: /^Resultado/ });
+    const span = within(result).getAllByRole("cell").at(-1)!.querySelector("span")!;
+    expect(span.textContent).toBe("+30,0%");
+    expect(span.className).toContain("text-green-800");
+  });
+});
+
+describe("Base da escola", () => {
+  it("ativos e inativos, contratos e alunos sem contrato, professores com folha, turmas e capacidade", async () => {
+    seed();
+    render(<FinancialMetrics selectedMonth="2026-05" />);
+    const base = await screen.findByTestId("school-base");
+    const text = money(base.textContent!);
+    expect(text).toContain("Alunos ativos21 inativo");
+    expect(text).toContain("Contratos ativos11 aluno ativo sem contrato ativo");
+    expect(text).toContain("Professores1Folha atual R$ 1.000,00");
+    expect(text).toContain("Turmas2Capacidade total 20 · 1 sem capacidade");
+  });
+});
