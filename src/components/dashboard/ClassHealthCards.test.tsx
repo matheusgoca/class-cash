@@ -28,6 +28,12 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 
 import { ClassHealthCards } from "./ClassHealthCards";
+import { CHIP_COLORS } from "@/lib/classHealthColors";
+
+// Relógio fixo: os vencimentos dos cenários (05/10/2026) só contam como vencidos com "hoje" depois deles.
+// Só o Date é falso (userEvent e o Radix seguem com timers reais).
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-11-20T15:00:00Z"));
 
 afterEach(() => {
   cleanup();
@@ -215,7 +221,23 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     renderCards();
     const c = within(await cardOf());
     expect(c.getByTestId("status-badge").textContent).toBe("Crítico");
-    expect(c.getByTestId("status-border").style.backgroundColor).toBe("rgb(214, 69, 51)"); // #D64533
+    expect(c.getByTestId("status-border").style.backgroundColor).toBe("rgb(214, 69, 51)"); // borda #D64533 (mockup)
+    expect(c.getByTestId("status-badge").style.backgroundColor).toBe("rgb(201, 64, 46)"); // selo #C9402E (contraste AA)
+    expect(c.getByTestId("status-badge").style.color).toBe("rgb(255, 255, 255)");
+  });
+
+  it("classes das etiquetas usam os mesmos hex de CHIP_COLORS (contraste testado em classHealthColors)", async () => {
+    seedClass({ capacity: 20, active: 10, paid: 64, overdue: 36 });
+    mocks.data.contracts = (mocks.data.contracts as unknown[]).slice(2);
+    renderCards();
+    const card = await cardOf();
+    for (const [id, tone] of [["chip-delinquency", "critical"], ["chip-occupancy", "warning"], ["chip-without-contract", "neutral"]] as const) {
+      const chip = within(card).getByTestId(id);
+      const c = CHIP_COLORS[tone];
+      expect(chip.className).toContain(`bg-[${c.bg}]`);
+      expect(chip.className).toContain(`border-[${c.border}]`);
+      expect(chip.querySelector("span")!.className).toContain(`bg-[${c.dot}]`);
+    }
   });
 });
 

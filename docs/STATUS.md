@@ -1,14 +1,27 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-11-30, fim do dia (`main` em `eb1a66b`: card Saúde das Turmas com a definição de produto, fases 2a e 2b dos indicadores e catraca de testes em produção; PR #75 aberto aguardando aprovação visual).
+**Atualizado em:** 2026-12-01 (`main` com o PR #75 mergeado: card Saúde das Turmas conforme o mockup, com modal de detalhe).
 
-## Fim de 30/11: o que ficou para a próxima sessão
+## 01/12: o que ficou para a próxima sessão
 
-1. **PR #75 (card no formato do mockup, com modal):** aberto, CI verde, já atualizado sobre a `main` (linha de base de testes 677 no branch). Aguarda a aprovação visual do PM; **não mergear sem ela**. Na Estrela, Médio A/B/C passam a mostrar "Inadimplência ~36% · 3 meses" (Crítico) e Fund. 2A fica Bom (6,6%).
-2. **Dados da Estrela:** o seed parou em 13/11; tudo que vence depois está em aberto (por isso a inadimplência de novembro dá 48,4%, quase toda do Médio). Não é bug; decidir com o PM se o seed deve avançar.
-3. **Pensar:** 201 alunos ativos e 0 contratos em vigor; o card mostra "N alunos sem contrato ativo" e "Sem histórico de cobrança" até os contratos entrarem. Com o lote anual passa de 1.000 mensalidades (já coberto pela fase 2a).
-4. **Dívidas abertas desta rodada** (detalhes na seção de dívidas): limiares do badge com dados reais do Pensar; agregação dos indicadores em RPC com revisão de segurança; aviso de matrícula × contrato em turmas diferentes (formulário de contrato e edição de aluno; proposta feita, não implementada); conferir no painel do Supabase o valor de "Max rows" (Settings → API).
-5. **Catraca de testes:** `tests` em `ci-baseline.json` não pode cair; baixar exige "Justificativa da linha de base de testes: ..." no corpo do PR.
+**Em produção (todos mergeados):**
+- **#75** card "Saúde das Turmas" conforme o mockup aprovado, com modal de detalhe: cor do status só na borda e no selo; professores em uma linha; barra de composição com legenda em 3 colunas; etiquetas no fim do card em ordem fixa (`src/lib/classHealthChips.ts`, cortes de `classHealthAlerts`); card é `<button>`; modal com Esc, clique fora, foco preso e devolvido, scroll travado e link para a Rentabilidade da turma.
+- **#76** (fase 2a) corte de 1.000 linhas do Supabase: `fetchAllRows`, filtro de data no servidor, guarda "Dados incompletos".
+- **#77** (fase 2b) definições unificadas: inadimplência única (`delinquency.ts`), "Sem histórico de cobrança", capacidade não definida, datas em São Paulo.
+- **#78** restaura testes apagados por engano no #77; **#79** catraca de contagem de testes no CI.
+- Acabamento pós-#75: fundo do selo "Crítico" escurecido para contraste AA (a borda do topo segue o mockup), cores centralizadas em `src/lib/classHealthColors.ts` com teste de contraste; testes que dependiam da data real com relógio fixo (o paging do `FinancialMetrics` quebrava todo dia 1º).
+
+**Pendências:**
+1. Conferência visual do #75 em produção (Estrela e Colegio Teste, mês de novembro): modal, Esc, foco, legenda numa linha a 375 px, etiquetas no fim. Feita só por testes e SQL agregado até agora.
+2. Dados de seed das escolas de teste pararam em meados de novembro; decidir com o PM se o seed avança.
+3. Escola real sem contratos em vigor: o card mostra "alunos sem contrato ativo" e "Sem histórico de cobrança" até os contratos entrarem.
+
+**Dívidas:**
+- Agregação dos indicadores em RPC (menos linhas trafegadas), com revisão de segurança (`assert_mfa_gate`, `school_id` do perfil, sem porta lateral).
+- Limiares do status (ocupação 80/60/40, inadimplência 5/15/30) a revisar com dados reais do Pensar quando os contratos entrarem.
+- Dashboard nos primeiros dias do mês parece vazio (quase nada pago nem vencido ainda): avaliar mês padrão do seletor (mês anterior até o dia N) ou aviso "mês em andamento".
+- Aviso de matrícula × contrato em turmas diferentes (proposta feita, não implementada); conferir "Max rows" no painel do Supabase.
+- Catraca de testes: `tests` em `ci-baseline.json` não pode cair; baixar exige "Justificativa da linha de base de testes: ..." no corpo do PR.
 
 ## Fim de 27/11: o que ficou para a próxima sessão
 
