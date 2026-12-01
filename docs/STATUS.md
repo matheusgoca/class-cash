@@ -1,6 +1,14 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-11-30 (Saúde das Turmas: PR #71 mergeado, merge `e9f2d73`, e PR #74 com a barra de composição e o selo de ocupação; item A mergeado, PR #73).
+**Atualizado em:** 2026-11-30, fim do dia (`main` em `eb1a66b`: card Saúde das Turmas com a definição de produto, fases 2a e 2b dos indicadores e catraca de testes em produção; PR #75 aberto aguardando aprovação visual).
+
+## Fim de 30/11: o que ficou para a próxima sessão
+
+1. **PR #75 (card no formato do mockup, com modal):** aberto, CI verde, já atualizado sobre a `main` (linha de base de testes 677 no branch). Aguarda a aprovação visual do PM; **não mergear sem ela**. Na Estrela, Médio A/B/C passam a mostrar "Inadimplência ~36% · 3 meses" (Crítico) e Fund. 2A fica Bom (6,6%).
+2. **Dados da Estrela:** o seed parou em 13/11; tudo que vence depois está em aberto (por isso a inadimplência de novembro dá 48,4%, quase toda do Médio). Não é bug; decidir com o PM se o seed deve avançar.
+3. **Pensar:** 201 alunos ativos e 0 contratos em vigor; o card mostra "N alunos sem contrato ativo" e "Sem histórico de cobrança" até os contratos entrarem. Com o lote anual passa de 1.000 mensalidades (já coberto pela fase 2a).
+4. **Dívidas abertas desta rodada** (detalhes na seção de dívidas): limiares do badge com dados reais do Pensar; agregação dos indicadores em RPC com revisão de segurança; aviso de matrícula × contrato em turmas diferentes (formulário de contrato e edição de aluno; proposta feita, não implementada); conferir no painel do Supabase o valor de "Max rows" (Settings → API).
+5. **Catraca de testes:** `tests` em `ci-baseline.json` não pode cair; baixar exige "Justificativa da linha de base de testes: ..." no corpo do PR.
 
 ## Fim de 27/11: o que ficou para a próxima sessão
 
