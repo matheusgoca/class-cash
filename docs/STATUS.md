@@ -1,6 +1,28 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-01 (`main` com os PRs #85 e #86 mergeados: novo Dashboard).
+**Atualizado em:** 2026-12-01, fim do dia (`main` com o novo Dashboard; PR #88 de SEO aberto, aguardando o PM).
+
+## Próxima sessão: começar por aqui (PR #88, SEO da landing e noindex do app)
+
+**Estado:** PR #88 aberto, CI verde, **sem merge** (o PM aprova os textos e autoriza). Branch `feature/seo-landing-noindex-app`.
+- `vercel.json`: `X-Robots-Tag: noindex, nofollow, noarchive` em toda resposta de `app.classcash.com.br` e `class-cash-tan.vercel.app`; `/robots.txt` por host (app → `public/robots-app.txt`, que PERMITE rastrear para o noindex ser lido; demais → `public/robots-landing.txt`, com `Sitemap`). `public/robots.txt` saiu de propósito: arquivo estático vence o rewrite na Vercel (teste em `seoConfig.test.ts`).
+- `public/sitemap.xml` (`/`, `/privacidade`, `/termos`); `index.html` com Open Graph completo e JSON-LD (Organization + SoftwareApplication, sem oferta/nota); canonical e título por rota em `src/lib/seo.ts` (sem canonical fixo no HTML: a SPA serve o mesmo HTML em todas as rotas); meta robots noindex no app via `main.tsx`.
+- Textos: opção A no PR ("Class Cash | Gestão financeira para escolas" / "Mensalidades, inadimplência, salários e despesas num só lugar. Feito para escolas do infantil ao ensino médio."); opção B no relatório do PR. O PM escolhe.
+
+**Depois do merge (rodar e conferir):**
+| Comando | Esperado |
+|---|---|
+| `curl -sI https://classcash.com.br/` | 200, sem `x-robots-tag` |
+| `curl -sI https://www.classcash.com.br/` | 308 para `https://classcash.com.br/` |
+| `curl -sI https://app.classcash.com.br/` | 200 com `x-robots-tag: noindex, nofollow, noarchive` |
+| `curl -s https://app.classcash.com.br/robots.txt` | `Allow: /`, sem `Sitemap` |
+| `curl -s https://classcash.com.br/robots.txt` | `Allow: /` e `Sitemap: https://classcash.com.br/sitemap.xml` |
+| `curl -sI https://classcash.com.br/sitemap.xml` | 200, content-type XML |
+| `curl -sI https://class-cash-tan.vercel.app/` | 200 com `x-robots-tag: noindex, nofollow, noarchive` |
+
+**Propostas fora do PR (decisão do PM):** separar a landing do bundle do app (`React.lazy` por rota; maior ganho de desempenho, Lighthouse local 41), contraste dos selos da tela ilustrativa e de um `muted-foreground` da landing, `Button asChild` no lugar de botão dentro de link, e conteúdo (ou noindex) de `/termos` e `/privacidade`, que ainda dizem "em elaboração".
+
+**Obs.:** os previews da Vercel exigem login (Vercel Authentication), então `curl` no preview só mostra o redirecionamento; já trazem `x-robots-tag: noindex` por padrão.
 
 ## 01/12 (fim do dia): novo Dashboard
 
