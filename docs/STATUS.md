@@ -1,6 +1,27 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-01 (`main` com o PR #75 mergeado: card Saúde das Turmas conforme o mockup, com modal de detalhe).
+**Atualizado em:** 2026-12-01 (`main` com os PRs #85 e #86 mergeados: novo Dashboard).
+
+## 01/12 (fim do dia): novo Dashboard
+
+**Em produção (PRs #85 e #86, aprovados pelo PM no preview):** a página segue a ordem **valores → turmas → análise → cobrança** (o card "Precisa da sua atenção" fica no fim).
+- **Cabeçalho** (`DashboardHeader.tsx`): título, escola, chip "Mês fechado" / "Mês em andamento", seletor com anterior/próximo (24 meses até o corrente, sem mês futuro; abre no mês corrente).
+- **Estado de mês em andamento:** quando o seletor está no mês corrente (São Paulo), faixa "<Mês> acabou de começar: dia X de N" (a partir do dia 8, "está em andamento"), barra de progresso e atalho "Ver o fechamento de <mês anterior>". O destaque vira "Resultado previsto do mês" (previsto recebido − salários − a maior entre despesas lançadas no mês e despesas do mês anterior fechado) com "Até agora"; a tabela mostra "Até agora / Previsto no mês / <mês anterior> fechado". Mês fechado: "Saldo do mês", variação vs mês anterior e tabela "<mês> / <mês anterior> / Variação".
+- **Valores do mês** (`FinancialMetrics.tsx`): destaque, Recebido, Inadimplência do mês (e de 3 meses no mês em andamento), Despesas, tabela "Resumo financeiro do mês" e "Base da escola" (situação de hoje).
+- **Turmas** (`ClassHealthCards.tsx`, desenho do card inalterado): da mais crítica para a melhor, chips de status com contagem, 6 cartões e "Ver as N turmas".
+- **Análise** (`DashboardCharts.tsx`): 6 meses fechados (mês fechado no seletor: terminando nele; em andamento: os anteriores), "Receita × custo", "Resultado líquido por mês" e "Ocupação por turma"; cores neutras, valores em texto. Saiu o gráfico de alunos por turma.
+- **Cobrança** (`BillingStrip.tsx`): vencidas, vencem hoje, próximos 7 dias e pagas no mês; o botão "Abrir quadro de cobrança" leva à tela de Mensalidades (o quadro antigo saiu do Dashboard em setembro; não há rota nova).
+
+**Módulos de cálculo novos (sem fórmula paralela, todos com testes):**
+| Módulo | O que faz | Reaproveita |
+|---|---|---|
+| `src/lib/dashboardMonth.ts` | estado do mês, progresso, opções do seletor, variação, resumo por linha, resultado previsto, base da escola | `calculateMonthlyBalance` |
+| `src/lib/classHealthOrder.ts` | ordem e filtros das turmas | status de `classHealth.ts` |
+| `src/lib/dashboardAnalysis.ts` | janela de 6 meses fechados, barras de ocupação, eixo em milhares | `buildCashTrend` |
+| `src/lib/billingStrip.ts` | os quatro totais da cobrança | `isDelinquent` de `delinquency.ts`, `getTuitionValue` |
+
+**Dívida nova:**
+- **P2 — testes instáveis sob carga em `Renewal.test.tsx` e `BatchRenewalDialog.test.tsx`.** No `npm run test:dates` (a suíte roda 13 vezes em paralelo) falham de vez em quando em datas diferentes; isolados, passam sempre nas mesmas datas. Indício de timeout ou espera de `userEvent` apertada sob CPU alta, não de dependência da data. Investigar (tempo dos `findBy`/`waitFor`, timers) antes que apareça no CI.
 
 ## 01/12: o que ficou para a próxima sessão
 
@@ -19,7 +40,7 @@
 **Dívidas:**
 - Agregação dos indicadores em RPC (menos linhas trafegadas), com revisão de segurança (`assert_mfa_gate`, `school_id` do perfil, sem porta lateral).
 - Limiares do status (ocupação 80/60/40, inadimplência 5/15/30) a revisar com dados reais do Pensar quando os contratos entrarem.
-- Dashboard nos primeiros dias do mês parece vazio (quase nada pago nem vencido ainda): avaliar mês padrão do seletor (mês anterior até o dia N) ou aviso "mês em andamento".
+- ✅ Resolvida pelo novo Dashboard (#85): Dashboard nos primeiros dias do mês parecia vazio; agora há o estado "Mês em andamento" com valores parciais, previsto e atalho para o fechamento do mês anterior.
 - Aviso de matrícula × contrato em turmas diferentes (proposta feita, não implementada); conferir "Max rows" no painel do Supabase.
 - Catraca de testes: `tests` em `ci-baseline.json` não pode cair; baixar exige "Justificativa da linha de base de testes: ..." no corpo do PR.
 
