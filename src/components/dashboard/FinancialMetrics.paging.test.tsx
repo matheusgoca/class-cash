@@ -61,29 +61,30 @@ function seed() {
 }
 
 describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
-  it("Receita Recebida e Inadimplência do Mês contam todas as linhas do mês", async () => {
+  it("Recebido no mês e Inadimplência do mês contam todas as linhas do mês", async () => {
     seed();
     render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
-    expect(await screen.findByText("Receita Recebida no Mês")).toBeTruthy();
+    expect(await screen.findByText("Recebido no mês")).toBeTruthy();
     // 1.800 × 10 (com o corte antigo seriam no máximo 1.000 linhas, misturadas com as de outros anos)
     expect(screen.getAllByText(/^R\$\s18\.000,00$/).length).toBeGreaterThan(0);
     // 450 × 10 ÷ (1.800 × 10 + 450 × 10) = 20%
     expect(screen.getByTestId("monthly-delinquency").textContent).toBe("20,0%");
   });
 
-  it("busca só a janela M−1..M no servidor (vencimento ou pagamento) e pagina", async () => {
+  it("busca só a janela M−2..M no servidor (vencimento ou pagamento) e pagina", async () => {
     seed();
     render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
-    await screen.findByText("Receita Recebida no Mês");
+    await screen.findByText("Recebido no mês");
     const pages = mocks.calls.filter((c) => c.table === "tuitions" && c.range);
     expect(pages.length).toBeGreaterThanOrEqual(3); // 1.000 + 1.000 + 250
     for (const p of pages) {
       const or = p.filters.find(([op]) => op === "or");
       expect(String(or?.[2])).toMatch(/due_date\.gte\..*paid_date\.gte\./);
     }
-    // contagem de alunos sem baixar linhas
-    const students = mocks.calls.find((c) => c.table === "students")!;
-    expect(students.head).toBe(true);
+    // contagem de professores sem baixar linhas; alunos vêm paginados (a base da escola precisa de ativos e inativos)
+    const teachers = mocks.calls.find((c) => c.table === "teachers_directory")!;
+    expect(teachers.head).toBe(true);
+    expect(mocks.calls.some((c) => c.table === "students" && c.range)).toBe(true);
   });
 
   it("mês sem nada vencido (futuro): Inadimplência do Mês mostra 'Sem histórico de cobrança', não 0%", async () => {
@@ -111,8 +112,15 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
     seed();
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const P = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
-    mocks.tables.tuitions.push(tuition({ amount: 100, final_amount: 100, status: "paid", due_date: `${P}-05`, paid_date: `${P}-05` }));
-    render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
-    expect(await screen.findByText(/vs mês anterior \(salário atual\)/)).toBeTruthy();
+    const before = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+    const B = `${before.getFullYear()}-${pad(before.getMonth() + 1)}`;
+    mocks.tables.tuitions.push(
+      tuition({ amount: 100, final_amount: 100, status: "paid", due_date: `${P}-05`, paid_date: `${P}-05` }),
+      tuition({ amount: 50, final_amount: 50, status: "paid", due_date: `${B}-05`, paid_date: `${B}-05` }),
+    );
+    // mês fechado: o destaque compara com o mês anterior e avisa que o salário é o atual
+    render(<FinancialMetrics selectedMonth={P} onMonthChange={() => {}} />);
+    expect(await screen.findByText(/vs \S+ \(salário atual\)/)).toBeTruthy();
+    expect(screen.getAllByText("salário atual").length).toBeGreaterThan(0);
   });
 });
