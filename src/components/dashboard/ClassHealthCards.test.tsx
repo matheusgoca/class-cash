@@ -86,37 +86,100 @@ function seedClass({ capacity, active, paid = 0, overdue = 0 }: { capacity: numb
   };
 }
 
+const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+const chipKinds = (card: HTMLElement) => within(card).getAllByTestId(/^chip-/).map((el) => el.dataset.testid);
+
 describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
-  it("borda, cabeçalho, bloco principal, alunos ativos e etiquetas", async () => {
+  it("borda, cabeçalho, bloco principal, legenda, alunos ativos e etiquetas", async () => {
     seed();
     renderCards();
     const card = await cardOf();
     const c = within(card);
 
-    expect(c.getByTestId("status-border").className).toMatch(/h-\[5px\] bg-warning/);
-    // cabeçalho: nome, selo e professores; nada mais
-    expect(card.querySelector(".pb-3")!.textContent).toBe("1º AnoAtençãoSem professor");
+    // 1. borda de 5px na cor do status (Atenção)
+    const border = c.getByTestId("status-border");
+    expect(border.className).toMatch(/h-\[5px\]/);
+    expect(border.style.backgroundColor).toBe("rgb(224, 160, 48)"); // #E0A030
+    expect(c.getByTestId("status-badge").style.backgroundColor).toBe("rgb(224, 160, 48)");
 
-    // bloco principal
+    // 2. cabeçalho: nome, selo e professores; nada mais (nenhuma etiqueta nem bolinha)
+    const header = c.getByTestId("card-header");
+    expect(header.textContent).toBe("1º AnoAtençãoSem professor");
+    expect(within(header).queryAllByTestId(/^chip-/)).toHaveLength(0);
+    expect(header.querySelectorAll(".rounded-full")).toHaveLength(1); // só o selo
+
+    // 3. bloco principal
     expect(c.getByText("Recebido no mês")).toBeTruthy();
-    expect(c.getByTestId("received-value").textContent!.replace(/\s/g, " ")).toBe("R$ 650");
+    expect(norm(c.getByTestId("received-value").textContent)).toBe("R$ 650");
+    expect(c.getByTestId("revenue-bar").className).toMatch(/h-\[10px\]/);
+    expect(c.getByTestId("revenue-bar").style.backgroundColor).toBe("rgb(221, 227, 224)"); // #DDE3E0
+    expect(c.getByTestId("bar-received").style.backgroundColor).toBe("rgb(47, 107, 95)"); // #2F6B5F
+    expect(c.getByTestId("bar-to-receive").style.backgroundColor).toBe("rgb(141, 184, 166)"); // #8DB8A6
     expect(c.getByTestId("bar-received").style.width).toBe("25%");
     expect(c.getByTestId("bar-to-receive").style.width).toBe("0%");
-    expect(c.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ")).toBe("25% do potencial da turma (R$ 2.400,00)");
-    const legend = c.getByTestId("bar-legend").textContent!;
-    expect(legend).toMatch(/Recebido/);
-    expect(legend).toMatch(/A receber R\$\s*0,00/);
-    expect(legend).toMatch(/Vagas R\$\s*1\.800,00/);
+    expect(norm(c.getByTestId("potential-line").textContent)).toBe("25% do potencial da turma (R$ 2.400)");
 
-    // linha de alunos ativos
+    // 5. linha de alunos ativos
     expect(c.getByTestId("active-students-row").textContent).toBe("Alunos ativos2/4");
 
-    // etiquetas: ocupação 50% (Atenção) e 1 aluno sem contrato (neutra)
+    // 6/7. etiquetas: ocupação 50% (Atenção) e 1 aluno sem contrato (neutra), nessa ordem
     expect(c.getByTestId("chip-occupancy").textContent).toBe("Ocupação baixa · 50%");
     expect(c.getByTestId("chip-without-contract").textContent).toBe("1 aluno sem contrato ativo");
     expect(c.getByTestId("chip-without-contract").dataset.tone).toBe("neutral");
-    expect(c.queryByTestId("chip-delinquency")).toBeNull();
-    expect(c.queryByTestId("chip-ok")).toBeNull();
+    expect(chipKinds(card)).toEqual(["chip-occupancy", "chip-without-contract"]);
+    expect(c.getByTestId("alert-chips").className).toMatch(/mt-auto/);
+  });
+
+  it("legenda: 3 colunas iguais, rótulo em cima e valor em R$ sem centavos embaixo; Recebido limitado ao contratado", async () => {
+    seed();
+    renderCards();
+    const c = within(await cardOf());
+    const legend = c.getByTestId("bar-legend");
+    expect(legend.className).toContain("grid-cols-[repeat(3,minmax(0,1fr))]");
+    expect(legend.children).toHaveLength(3);
+    const cell = (id: string) => {
+      const el = c.getByTestId(id);
+      const [label, value] = Array.from(el.children) as HTMLElement[];
+      return { el, label: norm(label.textContent), value: norm(value.textContent), valueEl: value, labelEl: label };
+    };
+    const received = cell("legend-received");
+    const toReceive = cell("legend-to-receive");
+    const idle = cell("legend-idle");
+    expect([received.label, toReceive.label, idle.label]).toEqual(["Recebido", "A receber", "Vagas"]);
+    // recebido no mês = 650 (600 de mensalidade + 50 de serviço), contratado 600: o segmento fica em 600
+    expect([received.value, toReceive.value, idle.value]).toEqual(["R$ 600", "R$ 0", "R$ 1.800"]);
+    expect(received.el.getAttribute("title")).toBe("limitado ao contratado");
+    for (const x of [received, toReceive, idle]) {
+      expect(x.valueEl.className).toMatch(/font-bold/);
+      expect(x.valueEl.className).toMatch(/whitespace-nowrap/);
+      expect(x.labelEl.className).toMatch(/whitespace-nowrap/);
+    }
+  });
+
+  it("Recebido sem tooltip quando não passa do contratado", async () => {
+    seed();
+    mocks.data.service_charges = [];
+    renderCards();
+    const el = within(await cardOf()).getByTestId("legend-received");
+    expect(el.getAttribute("title")).toBeNull();
+    expect(norm(el.textContent)).toBe("RecebidoR$ 600");
+  });
+
+  it("professores longos ficam numa linha com reticências e nome completo no title", async () => {
+    seed();
+    const long = ["Maria Aparecida dos Santos Albuquerque", "José Carlos de Oliveira Figueiredo", "Ana Beatriz Nogueira"];
+    mocks.data.classes = [
+      { id: "A", name: "1º Ano", color: null, max_capacity: 4, monthly_fee: 800, class_teachers: long.map((_, i) => ({ teacher_id: `t${i}` })) },
+    ];
+    mocks.data.teachers_directory = long.map((full_name, i) => ({ id: `t${i}`, full_name }));
+    renderCards();
+    const c = within(await cardOf());
+    const t = c.getByTestId("card-teachers");
+    expect(t.textContent).toBe(`Prof. ${long.join(", ")}`);
+    expect(t.getAttribute("title")).toBe(`Prof. ${long.join(", ")}`);
+    expect(t.className).toMatch(/truncate/);
+    expect(t.className).toMatch(/whitespace-nowrap/);
+    expect(within(c.getByTestId("card-header")).queryAllByTestId(/^chip-/)).toHaveLength(0);
   });
 
   it("os blocos antigos não aparecem no card", async () => {
@@ -131,7 +194,10 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     expect(text).not.toMatch(/Inadimplência da turma/);
     expect(text).not.toMatch(/vagas ociosas/i);
     expect(card.querySelector('[role="progressbar"]')).toBeNull(); // a barra de ocupação saiu
+    expect(card.querySelectorAll('[role="img"]')).toHaveLength(1); // só a barra de composição
     expect(card.querySelector("svg")).toBeNull(); // nem ícones (o aviso de inadimplência virou etiqueta)
+    // nenhuma bolinha colorida ao lado do nome
+    expect(within(card).getByTestId("card-title").children).toHaveLength(0);
   });
 
   it("valor principal sem centavos", async () => {
@@ -141,7 +207,15 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     ];
     mocks.data.service_charges = [];
     renderCards();
-    expect((await screen.findByTestId("received-value")).textContent!.replace(/\s/g, " ")).toBe("R$ 600");
+    expect(norm((await screen.findByTestId("received-value")).textContent)).toBe("R$ 600");
+  });
+
+  it("cores do selo por status", async () => {
+    seedClass({ capacity: 10, active: 9, paid: 60, overdue: 40 }); // inadimplência 40% → Crítico
+    renderCards();
+    const c = within(await cardOf());
+    expect(c.getByTestId("status-badge").textContent).toBe("Crítico");
+    expect(c.getByTestId("status-border").style.backgroundColor).toBe("rgb(214, 69, 51)"); // #D64533
   });
 });
 
@@ -160,7 +234,9 @@ describe("etiqueta de ocupação baixa", () => {
     const chip = within(await cardOf()).getByTestId("chip-occupancy");
     expect(chip.textContent).toBe("Ocupação baixa · 54%");
     expect(chip.dataset.tone).toBe("warning");
-    expect(chip.className).toMatch(/bg-warning-light/);
+    expect(chip.className).toMatch(/border-\[#E0A030\]/);
+    expect(chip.className).toMatch(/text-\[#14201C\]/);
+    expect(chip.querySelector("span")!.className).toMatch(/h-\[7px\] w-\[7px\].*bg-\[#E0A030\]/);
   });
 
   it("abaixo de 40%: cor de Crítico", async () => {
@@ -169,18 +245,20 @@ describe("etiqueta de ocupação baixa", () => {
     const chip = within(await cardOf()).getByTestId("chip-occupancy");
     expect(chip.textContent).toBe("Ocupação baixa · 30%");
     expect(chip.dataset.tone).toBe("critical");
-    expect(chip.className).toMatch(/bg-destructive\/10/);
+    expect(chip.className).toMatch(/border-\[#D64533\]/);
   });
 });
 
-describe("etiqueta de inadimplência (12 meses)", () => {
+describe("etiqueta de inadimplência (3 meses)", () => {
   it.each([
     [95, 5],
     [88, 12],
   ])("ausente com pagas %s e vencidas %s", async (paid, overdue) => {
     seedClass({ capacity: 10, active: 9, paid, overdue });
     renderCards();
-    expect(within(await cardOf()).queryByTestId("chip-delinquency")).toBeNull();
+    const card = await cardOf();
+    expect(within(card).queryByTestId("chip-delinquency")).toBeNull();
+    expect(within(card).queryByTestId("chip-no-billing")).toBeNull();
   });
 
   it("presente com 24,7%, cor de Atenção", async () => {
@@ -189,6 +267,7 @@ describe("etiqueta de inadimplência (12 meses)", () => {
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
     expect(chip.textContent).toBe("Inadimplência 24,7% · 3 meses");
     expect(chip.dataset.tone).toBe("warning");
+    expect(chip.className).toMatch(/border-\[#E0A030\]/);
   });
 
   it("30% ou mais: cor de Crítico", async () => {
@@ -197,7 +276,26 @@ describe("etiqueta de inadimplência (12 meses)", () => {
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
     expect(chip.textContent).toBe("Inadimplência 40% · 3 meses");
     expect(chip.dataset.tone).toBe("critical");
-    expect(chip.className).toMatch(/bg-destructive\/10/);
+    expect(chip.className).toMatch(/border-\[#D64533\]/);
+  });
+});
+
+describe("ordem das etiquetas", () => {
+  it("três alertas (Médio C): inadimplência crítica, ocupação baixa em Atenção, depois a informativa", async () => {
+    seedClass({ capacity: 20, active: 10, paid: 64, overdue: 36 });
+    mocks.data.contracts = (mocks.data.contracts as unknown[]).slice(2);
+    renderCards();
+    const card = await cardOf();
+    expect(chipKinds(card)).toEqual(["chip-delinquency", "chip-occupancy", "chip-without-contract"]);
+    expect(within(card).getByTestId("chip-delinquency").dataset.tone).toBe("critical");
+    expect(within(card).getByTestId("chip-occupancy").dataset.tone).toBe("warning");
+    expect(within(card).getByTestId("chip-without-contract").textContent).toBe("2 alunos sem contrato ativo");
+  });
+
+  it("ocupação crítica e inadimplência em Atenção: a ocupação vem primeiro", async () => {
+    seedClass({ capacity: 10, active: 3, paid: 80, overdue: 20 });
+    renderCards();
+    expect(chipKinds(await cardOf())).toEqual(["chip-occupancy", "chip-delinquency"]);
   });
 });
 
@@ -209,12 +307,12 @@ describe("Sem alertas", () => {
     const chip = c.getByTestId("chip-ok");
     expect(chip.textContent).toBe("Sem alertas");
     expect(chip.dataset.tone).toBe("ok");
-    expect(chip.className).toMatch(/bg-success-light/);
+    expect(chip.className).toMatch(/border-\[#5FB871\]/);
     expect(c.getAllByTestId(/^chip-/)).toHaveLength(1);
   });
 
   it("não aparece quando há aluno sem contrato", async () => {
-    seedClass({ capacity: 10, active: 9 });
+    seedClass({ capacity: 10, active: 9, paid: 98, overdue: 2 });
     mocks.data.contracts = (mocks.data.contracts as unknown[]).slice(1);
     renderCards();
     const c = within(await cardOf());
@@ -224,7 +322,7 @@ describe("Sem alertas", () => {
 });
 
 describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potencial, Y = potencial", () => {
-  const potentialText = () => screen.getByText(/do potencial da turma/).textContent!.replace(/\s+/g, " ");
+  const potentialText = () => norm(screen.getByTestId("potential-line").textContent);
 
   it("recebido < contratado: X é o recebido, não o contratado", async () => {
     seed();
@@ -233,7 +331,7 @@ describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potenc
     ];
     renderCards();
     await cardOf();
-    expect(potentialText()).toBe("20% do potencial da turma (R$ 2.400,00)");
+    expect(potentialText()).toBe("20% do potencial da turma (R$ 2.400)");
     expect(screen.getByTestId("bar-received").style.width).toBe("20%");
   });
 
@@ -242,28 +340,28 @@ describe("texto abaixo da barra: X = recebido (limitado ao contratado) ÷ potenc
     mocks.data.contracts = [];
     renderCards();
     await cardOf();
-    expect(potentialText()).toBe("0% do potencial da turma (R$ 3.200,00)");
+    expect(potentialText()).toBe("0% do potencial da turma (R$ 3.200)");
   });
 
-  it("potencial 0: 0% de R$ 0,00, sem NaN", async () => {
+  it("potencial 0: 0% de R$ 0, sem NaN", async () => {
     seed();
     mocks.data.contracts = [];
     mocks.data.classes = [{ id: "A", name: "1º Ano", color: "#111111", max_capacity: 4, monthly_fee: 0, class_teachers: [] }];
     renderCards();
     await cardOf();
-    expect(potentialText()).toBe("0% do potencial da turma (R$ 0,00)");
+    expect(potentialText()).toBe("0% do potencial da turma (R$ 0)");
     expect(document.body.textContent).not.toMatch(/NaN/);
   });
 });
 
-describe("modal de detalhes (teclado)", () => {
-  it("Enter abre; mostra os detalhes; Esc fecha e devolve o foco ao card", async () => {
+describe("modal de detalhes", () => {
+  it("o card é um <button> nativo; Enter abre; conteúdo; Esc fecha e devolve o foco ao card", async () => {
     seed();
     const user = userEvent.setup();
-    renderCards();
+    renderCards("2026-11");
     const card = await cardOf();
-    expect(card.getAttribute("tabindex")).toBe("0");
-    expect(card.getAttribute("role")).toBe("button");
+    expect(card.tagName).toBe("BUTTON");
+    expect(card.getAttribute("type")).toBe("button");
 
     card.focus();
     expect(document.activeElement).toBe(card);
@@ -272,13 +370,20 @@ describe("modal de detalhes (teclado)", () => {
     const dialog = await screen.findByRole("dialog");
     const d = within(dialog);
     expect(d.getByRole("heading", { name: "1º Ano" })).toBeTruthy();
-    const details = d.getByTestId("class-details").textContent!.replace(/\s+/g, " ");
-    expect(details).toContain("Alunos ativos e ocupação2/4 · 50%");
+    expect(d.getByTestId("status-badge").textContent).toBe("Atenção");
+    expect(dialog.className).toMatch(/border-t-\[5px\]/);
+    expect(dialog.style.borderTopColor).toBe("rgb(224, 160, 48)");
+    expect(dialog.className).toMatch(/overflow-y-auto/);
+    expect(d.getByText("Sem professor")).toBeTruthy();
+    expect(d.getByTestId("details-month").textContent).toBe("Referência: novembro de 2026");
+    const details = norm(d.getByTestId("class-details").textContent);
+    expect(details).toContain("Alunos ativos2 de 4 · 50%");
     expect(details).toContain("Receita contratadaR$ 600,00");
     expect(details).toContain("Recebida no mêsR$ 650,00");
     expect(details).toContain("Potencial da turma (turma cheia)R$ 2.400,00");
-    expect(details).toContain("Potencial das vagas ociosasR$ 1.200,0050% do potencial");
+    expect(details).toContain("Potencial das vagas ociosasR$ 1.200,00 · 50%");
     expect(details).toContain("Inadimplência (3 meses)0,0%");
+    expect(d.getByTestId("details-without-contract").textContent).toContain("1 aluno sem contrato ativo");
     expect(d.getByRole("link", { name: "Ver relatório da turma" }).getAttribute("href")).toBe("/relatorios?turma=A");
 
     const close = d.getByRole("button", { name: "Fechar" });
@@ -291,7 +396,26 @@ describe("modal de detalhes (teclado)", () => {
     expect(document.activeElement).toBe(card);
   });
 
-  it("Espaço também abre; o foco fica preso no modal (Tab não sai)", async () => {
+  it("sem nada vencido: o modal mostra 'Sem histórico de cobrança'", async () => {
+    seedClass({ capacity: 10, active: 9 });
+    const user = userEvent.setup();
+    renderCards();
+    await user.click(await cardOf());
+    const d = within(await screen.findByRole("dialog"));
+    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses)Sem histórico de cobrança");
+  });
+
+  it("inadimplência no modal = valor da etiqueta; sem alunos sem contrato, a linha some", async () => {
+    seedClass({ capacity: 10, active: 9, paid: 75.3, overdue: 24.7 });
+    const user = userEvent.setup();
+    renderCards();
+    await user.click(await cardOf());
+    const d = within(await screen.findByRole("dialog"));
+    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses)24,7%");
+    expect(d.queryByTestId("details-without-contract")).toBeNull();
+  });
+
+  it("Espaço também abre; o foco fica preso no modal (Tab não sai); botão Fechar fecha e devolve o foco", async () => {
     seed();
     const user = userEvent.setup();
     renderCards();
@@ -303,16 +427,38 @@ describe("modal de detalhes (teclado)", () => {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
     }
+    for (let i = 0; i < 5; i++) {
+      await user.tab({ shift: true });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
     await user.click(within(dialog).getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(card);
   });
 
-  it("clique no card abre o modal", async () => {
+  it("clique no card abre; a página ao fundo fica sem scroll; clicar fora fecha e libera o scroll", async () => {
     seed();
     const user = userEvent.setup();
     renderCards();
     await user.click(await cardOf());
-    expect(await screen.findByRole("dialog")).toBeTruthy();
+    const dialog = await screen.findByRole("dialog");
+    expect(document.body.hasAttribute("data-scroll-locked")).toBe(true);
+    const overlay = document.querySelector<HTMLElement>('div[data-state="open"].fixed.inset-0')!;
+    expect(overlay).toBeTruthy();
+    expect(overlay.contains(dialog)).toBe(false);
+    await user.click(overlay);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.body.hasAttribute("data-scroll-locked")).toBe(false);
+  });
+
+  it("clicar dentro do modal não fecha", async () => {
+    seed();
+    const user = userEvent.setup();
+    renderCards();
+    await user.click(await cardOf());
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByTestId("class-details"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
 
@@ -357,7 +503,9 @@ describe("fase 2b no card", () => {
     expect(c.getByTestId("active-students-row").textContent).toBe("Alunos ativos2 · capacidade não definida");
     expect(c.getByTestId("potential-line").textContent).toMatch(/capacidade não definida/);
     expect(c.queryByTestId("chip-occupancy")).toBeNull();
-    expect(c.getByTestId("bar-legend").textContent).not.toMatch(/Vagas/);
+    expect(c.getByTestId("bar-legend").children).toHaveLength(3);
+    expect(norm(c.getByTestId("legend-idle").textContent)).toBe("Vagas—");
+    expect(c.getByTestId("legend-idle").getAttribute("title")).toBe("capacidade não definida");
   });
 
   it("inadimplência com mais de 1.000 mensalidades na janela", async () => {

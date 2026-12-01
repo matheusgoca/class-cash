@@ -1,7 +1,6 @@
-import { useState, useEffect, useCallback, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useState, useEffect, useCallback, useRef, type RefObject } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
@@ -20,13 +19,12 @@ import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
   composeRevenueBar,
-  classHealthAlerts,
-  type AlertLevel,
   type ClassHealthMetrics,
   type HealthContract,
   type HealthEnrollment,
   type HealthStudent,
 } from "@/lib/classHealth";
+import { classHealthChips, pctBR, studentsWithoutContractLabel, type ChipTone, type HealthChip } from "@/lib/classHealthChips";
 import { X } from "lucide-react";
 
 interface ClassHealth extends ClassHealthMetrics {
@@ -55,32 +53,68 @@ interface TuitionWithClass {
   contracts: { class_id: string | null } | null;
 }
 
+// Cor da saúde: só na borda superior (card e modal) e no selo. Texto do selo escolhido pelo contraste com o fundo.
 const statusConfig = {
-  excellent: { label: "Excelente", color: "bg-success", badgeVariant: "default" as const },
-  good: { label: "Bom", color: "bg-success", badgeVariant: "secondary" as const },
-  warning: { label: "Atenção", color: "bg-warning", badgeVariant: "secondary" as const },
-  critical: { label: "Crítico", color: "bg-destructive", badgeVariant: "destructive" as const },
-  nodata: { label: "Sem dados", color: "bg-muted-foreground/40", badgeVariant: "outline" as const },
+  excellent: { label: "Excelente", hex: "#2F6B5F", text: "#FFFFFF" },
+  good: { label: "Bom", hex: "#5FB871", text: "#14201C" },
+  warning: { label: "Atenção", hex: "#E0A030", text: "#14201C" },
+  critical: { label: "Crítico", hex: "#D64533", text: "#FFFFFF" },
+  nodata: { label: "Sem dados", hex: "#9AA5A0", text: "#14201C" },
 };
 
-/** Percentual em pt-BR com até 1 casa (24,7%; 15%). */
-const pctBR = (v: number, digits = 1) =>
-  `${(Number.isFinite(v) ? v : 0).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: digits })}%`;
+// Cores fixas da barra de composição (a saúde não entra aqui).
+const BAR = { received: "#2F6B5F", toReceive: "#8DB8A6", idle: "#DDE3E0" } as const;
 
-// Etiquetas: fundo claro e bolinha na cor do patamar; texto em foreground (contraste AA sobre o fundo claro).
-const chipBase = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium text-foreground";
-const chipTone: Record<AlertLevel | "ok" | "neutral", { box: string; dot: string }> = {
-  warning: { box: "bg-warning-light border-warning/50", dot: "bg-warning" },
-  critical: { box: "bg-destructive/10 border-destructive/50", dot: "bg-destructive" },
-  ok: { box: "bg-success-light border-success/40", dot: "bg-success" },
-  neutral: { box: "bg-muted border-border text-muted-foreground", dot: "bg-muted-foreground/60" },
+// Etiquetas: fundo claro, borda 1px e bolinha de 7px na cor do patamar; texto escuro #14201C (contraste).
+const chipTone: Record<ChipTone, { box: string; dot: string }> = {
+  critical: { box: "bg-[#FBE8E5] border-[#D64533]", dot: "bg-[#D64533]" },
+  warning: { box: "bg-[#FCF2DF] border-[#E0A030]", dot: "bg-[#E0A030]" },
+  neutral: { box: "bg-[#F1F3F2] border-[#C5CCC9]", dot: "bg-[#8A948F]" },
+  ok: { box: "bg-[#E7F4EA] border-[#5FB871]", dot: "bg-[#5FB871]" },
 };
 
-function Chip({ tone, children, testId }: { tone: keyof typeof chipTone; children: ReactNode; testId: string }) {
+const teachersLine = (names: string[]) => (names.length === 0 ? "Sem professor" : `Prof. ${names.join(", ")}`);
+
+/** 'yyyy-MM' → "novembro de 2026". */
+const monthLabel = (selectedMonth: string) => {
+  const [y, m] = selectedMonth.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+};
+
+function StatusBadge({ status }: { status: ClassHealth["status"] }) {
+  const s = statusConfig[status];
   return (
-    <span className={`${chipBase} ${chipTone[tone].box}`} data-testid={testId} data-tone={tone}>
-      <span className={`h-1.5 w-1.5 rounded-full ${chipTone[tone].dot}`} aria-hidden="true" />
-      {children}
+    <span
+      className="inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+      style={{ backgroundColor: s.hex, color: s.text }}
+      data-testid="status-badge"
+    >
+      {s.label}
+    </span>
+  );
+}
+
+function Chip({ chip }: { chip: HealthChip }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium text-[#14201C] ${chipTone[chip.tone].box}`}
+      data-testid={`chip-${chip.kind}`}
+      data-tone={chip.tone}
+    >
+      <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${chipTone[chip.tone].dot}`} aria-hidden="true" />
+      {chip.label}
+    </span>
+  );
+}
+
+function LegendItem({ color, label, value, title, testId }: { color: string; label: string; value: string; title?: string; testId: string }) {
+  return (
+    <span className="block min-w-0" title={title} data-testid={testId}>
+      <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+        {label}
+      </span>
+      <span className="block whitespace-nowrap text-sm font-bold">{value}</span>
     </span>
   );
 }
@@ -93,140 +127,116 @@ function RevenueBlock({ health }: { health: ClassHealth }) {
     contracted: health.contractedRevenue,
     received: health.receivedRevenue,
   });
+  // Recebido no mês pode incluir serviços e atrasados: o segmento da barra fica limitado ao contratado.
+  const capped = health.receivedRevenue - bar.received > 0.005;
   return (
-    <div className="space-y-2" data-testid="revenue-block">
-      <div>
-        <p className="text-sm text-muted-foreground">Recebido no mês</p>
-        <p className="text-3xl font-bold tracking-tight" data-testid="received-value">
+    <span className="block space-y-2" data-testid="revenue-block">
+      <span className="block">
+        <span className="block text-sm text-muted-foreground">Recebido no mês</span>
+        <span className="block text-3xl font-bold tracking-tight" data-testid="received-value">
           {formatCurrencyWhole(health.receivedRevenue)}
-        </p>
-      </div>
-      {/* Barra de composição sobre o potencial da turma (100%). Cores fixas: a saúde fica só na borda e no selo. */}
-      <div
-        className="flex h-3 w-full overflow-hidden rounded-full bg-muted-foreground/20"
+        </span>
+      </span>
+      {/* Barra de composição sobre o potencial da turma (100%); o fundo é a parte das vagas. */}
+      <span
+        className="flex h-[10px] w-full overflow-hidden rounded-full"
+        style={{ backgroundColor: BAR.idle }}
         role="img"
-        aria-label={`Recebido ${formatCurrency(bar.received)}, a receber ${formatCurrency(bar.toReceive)}, vagas ${formatCurrency(bar.idle)}, de ${formatCurrency(bar.potential)} de potencial`}
+        aria-label={`Recebido ${formatCurrencyWhole(bar.received)}, a receber ${formatCurrencyWhole(bar.toReceive)}, vagas ${formatCurrencyWhole(bar.idle)}, de ${formatCurrencyWhole(bar.potential)} de potencial`}
         data-testid="revenue-bar"
       >
-        <div className="h-full bg-primary" style={{ width: `${bar.receivedPct}%` }} data-testid="bar-received" />
-        <div className="h-full bg-success/40" style={{ width: `${bar.toReceivePct}%` }} data-testid="bar-to-receive" />
-      </div>
-      <p className="text-sm" data-testid="potential-line">
-        {noCapacity ? (
-          <>
-            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do contratado (capacidade não definida)
-          </>
-        ) : (
-          <>
-            <span className="font-medium">{Math.round(bar.receivedPct)}%</span> do potencial da turma ({formatCurrency(bar.potential)})
-          </>
-        )}
-      </p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="bar-legend">
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
-          Recebido
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-full bg-success/40" aria-hidden="true" />
-          A receber {formatCurrency(bar.toReceive)}
-        </span>
-        {!noCapacity && (
-          <span className="flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground/20" aria-hidden="true" />
-            Vagas {formatCurrency(bar.idle)}
-          </span>
-        )}
-      </p>
-    </div>
+        <span className="block h-full" style={{ width: `${bar.receivedPct}%`, backgroundColor: BAR.received }} data-testid="bar-received" />
+        <span className="block h-full" style={{ width: `${bar.toReceivePct}%`, backgroundColor: BAR.toReceive }} data-testid="bar-to-receive" />
+      </span>
+      <span className="block text-sm" data-testid="potential-line">
+        <span className="font-medium">{Math.round(bar.receivedPct)}%</span>{" "}
+        {noCapacity
+          ? "do contratado (capacidade não definida)"
+          : `do potencial da turma (${formatCurrencyWhole(bar.potential)})`}
+      </span>
+      <span className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2" data-testid="bar-legend">
+        <LegendItem
+          color={BAR.received}
+          label="Recebido"
+          value={formatCurrencyWhole(bar.received)}
+          title={capped ? "limitado ao contratado" : undefined}
+          testId="legend-received"
+        />
+        <LegendItem color={BAR.toReceive} label="A receber" value={formatCurrencyWhole(bar.toReceive)} testId="legend-to-receive" />
+        <LegendItem
+          color={BAR.idle}
+          label="Vagas"
+          value={noCapacity ? "—" : formatCurrencyWhole(bar.idle)}
+          title={noCapacity ? "capacidade não definida" : undefined}
+          testId="legend-idle"
+        />
+      </span>
+    </span>
   );
 }
 
-function AlertChips({ health }: { health: ClassHealth }) {
-  const a = classHealthAlerts(health);
+function DetailRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
-    <div className="flex flex-wrap gap-2" data-testid="alert-chips">
-      {a.delinquency && (
-        <Chip tone={a.delinquency.level} testId="chip-delinquency">
-          Inadimplência {pctBR(a.delinquency.rate)} · {ROLLING_DELINQUENCY_MONTHS} meses
-        </Chip>
-      )}
-      {a.lowOccupancy && (
-        <Chip tone={a.lowOccupancy.level} testId="chip-occupancy">
-          Ocupação baixa · {Math.round(a.lowOccupancy.pct)}%
-        </Chip>
-      )}
-      {a.noBillingHistory && (
-        <Chip tone="neutral" testId="chip-no-billing">
-          Sem histórico de cobrança
-        </Chip>
-      )}
-      {a.studentsWithoutContract > 0 && (
-        <Chip tone="neutral" testId="chip-without-contract">
-          {a.studentsWithoutContract} {a.studentsWithoutContract === 1 ? "aluno sem contrato ativo" : "alunos sem contrato ativo"}
-        </Chip>
-      )}
-      {a.none && (
-        <Chip tone="ok" testId="chip-ok">
-          Sem alertas
-        </Chip>
-      )}
-    </div>
-  );
-}
-
-function DetailRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
+    <div className="flex items-baseline justify-between gap-4 py-2" data-testid={testId}>
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-right">
-        <span className="font-medium">{value}</span>
-        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
-      </dd>
+      <dd className="text-right font-medium">{value}</dd>
     </div>
   );
 }
 
 function ClassHealthDetails({
   health,
+  selectedMonth,
   open,
   onOpenChange,
   returnFocusTo,
 }: {
   health: ClassHealth;
+  selectedMonth: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  returnFocusTo: RefObject<HTMLDivElement>;
+  returnFocusTo: RefObject<HTMLButtonElement>;
 }) {
   const config = statusConfig[health.status];
+  const noCapacity = health.capacity === null || health.occupancyPct === null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideClose
-        className="max-w-md"
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-t-[5px] bg-white text-[#14201C]"
+        style={{ borderTopColor: config.hex }}
+        data-testid="class-health-dialog"
         // Sem DialogTrigger o Radix não sabe para onde devolver o foco: volta explicitamente para o card.
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           returnFocusTo.current?.focus();
         }}
       >
-        <DialogHeader className="pr-12 text-left">
-          <DialogTitle>{health.name}</DialogTitle>
-          <DialogDescription>Saúde financeira da turma · {config.label}</DialogDescription>
+        <DialogHeader className="space-y-1 pr-12 text-left">
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle>{health.name}</DialogTitle>
+            <StatusBadge status={health.status} />
+          </div>
+          <DialogDescription className="text-[#4A5652]">
+            <span className="block">{teachersLine(health.teacher_names)}</span>
+            <span className="block" data-testid="details-month">
+              Referência: {monthLabel(selectedMonth)}
+            </span>
+          </DialogDescription>
         </DialogHeader>
         <DialogClose
-          className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-[#4A5652] hover:bg-[#F1F3F2] hover:text-[#14201C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Fechar"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </DialogClose>
-        <dl className="divide-y" data-testid="class-details">
+        <dl className="divide-y [&_dt]:text-[#4A5652]" data-testid="class-details">
           <DetailRow
-            label="Alunos ativos e ocupação"
+            label="Alunos ativos"
             value={
-              health.capacity === null || health.occupancyPct === null
+              noCapacity
                 ? `${health.activeStudents} · capacidade não definida`
-                : `${health.activeStudents}/${health.capacity} · ${pctBR(health.occupancyPct)}`
+                : `${health.activeStudents} de ${health.capacity} · ${pctBR(health.occupancyPct as number)}`
             }
           />
           <DetailRow label="Receita contratada" value={formatCurrency(health.contractedRevenue)} />
@@ -237,14 +247,23 @@ function ClassHealthDetails({
           />
           <DetailRow
             label="Potencial das vagas ociosas"
-            value={health.potentialRevenue === null ? "capacidade não definida" : formatCurrency(health.potentialRevenue)}
-            hint={health.potentialPct === null ? undefined : `${pctBR(health.potentialPct)} do potencial`}
+            value={
+              health.potentialRevenue === null
+                ? "capacidade não definida"
+                : `${formatCurrency(health.potentialRevenue)} · ${pctBR(health.potentialPct ?? 0)}`
+            }
           />
           <DetailRow label={`Inadimplência (${ROLLING_DELINQUENCY_MONTHS} meses)`} value={formatDelinquencyRate(health.defaultRate)} />
+          {health.studentsWithoutContract > 0 && (
+            <div className="py-2 text-sm font-medium" data-testid="details-without-contract">
+              <dt className="sr-only">Contratos</dt>
+              <dd>{studentsWithoutContractLabel(health.studentsWithoutContract)}</dd>
+            </div>
+          )}
         </dl>
         <Link
           to={`/relatorios?turma=${encodeURIComponent(health.id)}`}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+          className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-[#2F6B5F] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Ver relatório da turma
         </Link>
@@ -253,62 +272,58 @@ function ClassHealthDetails({
   );
 }
 
-function ClassHealthCard({ health }: { health: ClassHealth }) {
+function ClassHealthCard({ health, selectedMonth }: { health: ClassHealth; selectedMonth: string }) {
   const config = statusConfig[health.status];
   const [open, setOpen] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      setOpen(true);
-    }
-  };
+  const cardRef = useRef<HTMLButtonElement>(null);
+  const chips = classHealthChips(health);
+  const teachers = teachersLine(health.teacher_names);
 
+  // <button> nativo: clique, Enter e Espaço abrem o modal sem tratamento de teclado próprio.
   return (
     <>
-      <Card
+      <button
+        type="button"
         ref={cardRef}
-        className="cursor-pointer overflow-hidden transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        role="button"
-        tabIndex={0}
+        className="flex h-full w-full flex-col overflow-hidden rounded-lg border bg-card text-left text-card-foreground shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         aria-haspopup="dialog"
         aria-label={`${health.name}: ${config.label}. Ver detalhes da turma`}
         onClick={() => setOpen(true)}
-        onKeyDown={onKeyDown}
         data-testid="class-health-card"
       >
-        <div className={`h-[5px] ${config.color}`} data-testid="status-border" />
+        <span className="block h-[5px] w-full shrink-0" style={{ backgroundColor: config.hex }} data-testid="status-border" />
 
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between gap-3">
-            <CardTitle className="text-lg">{health.name}</CardTitle>
-            <Badge variant={config.badgeVariant} className="shrink-0">
-              {config.label}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {health.teacher_names.length === 0
-              ? "Sem professor"
-              : health.teacher_names.length <= 2
-                ? `Prof. ${health.teacher_names.join(", ")}`
-                : `Prof. ${health.teacher_names[0]} +${health.teacher_names.length - 1}`}
-          </p>
-        </CardHeader>
+        <span className="block w-full p-6 pb-3" data-testid="card-header">
+          <span className="flex items-start justify-between gap-3">
+            <span className="min-w-0 text-lg font-semibold leading-tight" data-testid="card-title">
+              {health.name}
+            </span>
+            <StatusBadge status={health.status} />
+          </span>
+          <span className="mt-1 block truncate whitespace-nowrap text-sm text-muted-foreground" title={teachers} data-testid="card-teachers">
+            {teachers}
+          </span>
+        </span>
 
-        <CardContent className="space-y-4">
+        <span className="flex w-full flex-1 flex-col gap-4 px-6 pb-6">
           <RevenueBlock health={health} />
 
-          <div className="flex items-center justify-between border-t pt-3 text-sm" data-testid="active-students-row">
+          <span className="flex items-center justify-between border-t pt-3 text-sm" data-testid="active-students-row">
             <span className="text-muted-foreground">Alunos ativos</span>
             <span className="font-medium">
               {health.capacity === null ? `${health.activeStudents} · capacidade não definida` : `${health.activeStudents}/${health.capacity}`}
             </span>
-          </div>
+          </span>
 
-          <AlertChips health={health} />
-        </CardContent>
-      </Card>
-      <ClassHealthDetails health={health} open={open} onOpenChange={setOpen} returnFocusTo={cardRef} />
+          {/* Fixada no fim (mt-auto): alinha a linha de etiquetas dos cards da mesma fileira. */}
+          <span className="mt-auto flex flex-wrap gap-2" data-testid="alert-chips">
+            {chips.map((chip) => (
+              <Chip key={chip.kind} chip={chip} />
+            ))}
+          </span>
+        </span>
+      </button>
+      <ClassHealthDetails health={health} selectedMonth={selectedMonth} open={open} onOpenChange={setOpen} returnFocusTo={cardRef} />
     </>
   );
 }
@@ -500,7 +515,7 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {classes.map((health) => (
-        <ClassHealthCard key={health.id} health={health} />
+        <ClassHealthCard key={health.id} health={health} selectedMonth={selectedMonth} />
       ))}
     </div>
   );
