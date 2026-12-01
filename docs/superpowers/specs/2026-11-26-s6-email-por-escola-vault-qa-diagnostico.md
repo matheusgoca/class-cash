@@ -11,7 +11,7 @@
 | Vault | **0 segredos** (falta `service_role_key`) |
 | Job `send-notification-emails` (`0 * * * *`) | ativo; as últimas respostas são **401 "Não autorizado"** (6 nas últimas 24 h), exatamente porque o Vault está vazio. Falha segura |
 | Fila `email_outbox` | vazia |
-| Preferências confirmadas (`notification_settings.confirmed_at`) | 0 usuários em todas as escolas hoje (Teste 2 usuários, Pensar 3, Estrela 0) |
+| Preferências confirmadas (`notification_settings.confirmed_at`) | nenhum usuário em nenhuma escola naquele dia |
 | Freio por escola | **não existe** (`claim_notification_emails` só filtra por usuário confirmado, preferência de e-mail ligada, e-mail confirmado, dia e hora local, papel) |
 
 Conclusão: o e-mail está desligado em três camadas independentes (sem Resend, sem Vault, sem preferências confirmadas). Antes de abrir para o Pensar falta, nesta ordem: domínio verificado no Resend, os secrets da função, o segredo do Vault e o freio por escola (portão obrigatório de 25/11).

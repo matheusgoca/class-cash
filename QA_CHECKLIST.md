@@ -27,7 +27,7 @@ Importação de contratos (`modelo-matriculas.xlsx`, escola de teste, com autori
 - [ ] Planilha de alunos: continua sem coluna de valor; as instruções dizem que o valor é definido no contrato.
 
 `final_amount` (**depois** do `db push`, que só acontece com autorização)
-- [ ] Conferência por escola (consulta abaixo): contagem, soma e hash **iguais** aos de antes (Estrela 240 / 249.247,50 / hash `87d4ff85…`, Teste 87 / 78.812,50 / hash `ca15f45a…`, Pensar 0), 0 contratos com fração de centavo.
+- [ ] Conferência por escola (consulta abaixo): contagem, soma e hash **iguais** aos de antes (valores de referência anotados fora do repositório no dia da aplicação), 0 contratos com fração de centavo.
 
   ```sql
   select s.name as escola, count(c.id) as contratos, coalesce(sum(c.final_amount),0)::numeric(14,2) as soma,

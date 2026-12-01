@@ -8,28 +8,21 @@ Scripts versionados: `supabase/tests/ensaio_matrix.sql` (35 verificações) e `s
 
 ## 1. Estado atual
 
-| | Teste | Estrela |
-|---|---|---|
-| Turmas / alunos | 9 / 86 (84 ativos) | 9 / 240 |
-| Contratos | 87 (85 ativos, 2 cancelados) | 240 |
-| Mensalidades | 965 (734 vencidas, 113 pagas, 29 canceladas) | 2.642 (162 vencidas, 2.238 pagas) |
-| Despesas | 64 | 18 |
-| Alunos sem contato de responsável | 83 de 86 | 240 de 240 |
-| Órfãos, contratos sem mensalidade | 0 | 0 |
+Contagens por escola omitidas (repositório público). Nas duas escolas de teste não havia órfãos nem contratos sem mensalidade; quase nenhum aluno tinha contato de responsável.
 
 - Não existe tabela de responsáveis, só `students.guardian_contact`.
-- **Teste:** 5 pares de mensalidades duplicadas (R$ 1.200 original ainda vencida + parcela de R$ 600 de uma renegociação antiga de abril; hoje a renegociação cancela as originais); 1 mensalidade cancelada com `paid_date`; 1 aluno com 2 contratos ativos (o antigo e o renovado); 3 contratos ativos com fim vencido; 2 contratos cancelados com mensalidades abertas; fixtures (turma "Teste Capacidade", um professor de teste).
-- **Estrela:** limpa. Nota: 1.895 mensalidades pagas sem `final_amount` (o app usa `amount`; sem efeito).
-- **Pensar (só agregados):** 13 turmas (todas só meio período, com valor e capacidade), 201 alunos ativos, 17 professores com salário, **0** contratos, mensalidades, despesas e **categorias de despesa**; `class_teachers` = 0; 0 alunos com contato de responsável; 1 admin e 2 financeiros; 2FA opcional.
+- **Teste:** pares de mensalidades duplicadas (original ainda vencida + parcela de uma renegociação antiga de abril; hoje a renegociação cancela as originais); mensalidade cancelada com `paid_date`; aluno com 2 contratos ativos (o antigo e o renovado); contratos ativos com fim vencido; contratos cancelados com mensalidades abertas; fixtures (turma "Teste Capacidade", um professor de teste).
+- **Estrela:** limpa. Nota: mensalidades pagas de seed sem `final_amount` (o app usa `amount`; sem efeito).
+- **Escola real (só agregados, sem números aqui):** turmas só de meio período, com valor e capacidade; professores com salário; ainda sem contratos, mensalidades, despesas, **categorias de despesa** e vínculos professor–turma; 2FA opcional.
 
 ## 2. Reconciliação
 SQL independente x funções reais do front (`calculateMonthlyBalance`, `getTuitionValue`, `isTuitionOverdue`): 72 meses, 8 métricas por mês, **0 divergências**. Repetido sobre as linhas do próprio ensaio: 0 divergências.
 
-Mês corrente (novembro): Estrela com Realizado R$ 89.938,40, Previsto R$ 205.381,90 e inadimplência de 48,4% (dado semeado); Teste com Realizado −R$ 22.492,01, Previsto R$ 44.030,49 e inadimplência de 100%.
+Mês corrente (novembro): os números das escolas de teste refletem o dado semeado (inadimplência alta; Realizado negativo na Teste porque as despesas pagas superam as mensalidades pagas).
 
 Divergências entre telas (não de conta):
-- O gráfico de 6 meses soma só mensalidades; o cartão "Receita Recebida" soma também serviços. Na Teste, o gráfico fica R$ 3.300 a 3.940 abaixo do cartão em jun–set.
-- A distribuição de alunos por turma usa `enrollments` e diverge dos contratos ativos em 3 turmas da Teste (±1); o lote de rematrícula não atualiza `enrollments`.
+- O gráfico de 6 meses soma só mensalidades; o cartão "Receita Recebida" soma também serviços. Na Teste, o gráfico fica abaixo do cartão nos meses com serviços.
+- A distribuição de alunos por turma usa `enrollments` e diverge dos contratos ativos em algumas turmas da Teste; o lote de rematrícula não atualiza `enrollments`.
 
 ## 3 e 4. Fluxos e casos de borda
 Funciona: matrícula com desconto (15% = R$ 850,00), centavos (333,33 com 10% = 300,00; 1.234,57 com 12,5% = 1.080,25), vencimento dia 31, baixa com desconto e com multa (admin e financeiro), renegociação (originais canceladas, sem duplicata), lote de renovação (prévia = servidor; repetir não duplica; servidor recusa valor acima do teto), despesa recorrente e baixa, rateio de custo com turma sem alunos (sem NaN), excluir aluno ou turma com contrato (FK recusa), aluno sem responsável.
@@ -51,7 +44,7 @@ Quebra ou confunde:
 
 ## Roteiro da sessão com o financeiro
 1. Antes (dev): o admin cria as categorias de despesa; foto das contagens do Pensar.
-2. Turmas e alunos: conferir 201 alunos contra a lista do financeiro, por turma.
+2. Turmas e alunos: conferir os alunos contra a lista do financeiro, por turma.
 3. Professores: vincular às turmas (horas semanais se houver); conferir a soma de salários com a folha.
 4. Contratos, piloto com 3 alunos (sem desconto, com desconto, com centavos): conferir `final_amount`, 12 mensalidades e a soma.
 5. Contratos em lote por planilha (turmas só com meio período: `valor_mensalidade` pode ficar vazio): conferir ignoradas, "contratos = alunos" e nenhum aluno com 2 ativos.
@@ -61,7 +54,7 @@ Quebra ou confunde:
 9. Fechamento: dashboard contra a planilha do financeiro.
 
 ## Plano de reversão (validado em `reversao_matrix.sql`)
-O baseline do Pensar é conhecido (0 contratos, mensalidades, despesas e categorias), então o reset total é simples. Sempre `BEGIN`, `SELECT` de contagem antes, filtro por `school_id` e conferência antes do `COMMIT`.
+O baseline da escola real era conhecido (sem contratos, mensalidades, despesas e categorias), então o reset total é simples. Sempre `BEGIN`, `SELECT` de contagem antes, filtro por `school_id` e conferência antes do `COMMIT`.
 - **Baixa errada:** voltar `status='pending'` e limpar `paid_date`, `final_amount` e `payment_method` (admin e financeiro conseguem).
 - **Contrato errado ou duplicado:** apagar as mensalidades e depois o contrato (ordem obrigatória por causa da FK; estornar antes se houver paga).
 - **Lote de renovação:** apagar as mensalidades e depois os sucessores; a origem segue ativa.

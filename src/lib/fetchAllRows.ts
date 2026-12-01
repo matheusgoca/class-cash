@@ -1,6 +1,6 @@
 // Leitura completa de tabelas pelo PostgREST do Supabase, sem o corte silencioso de 1.000 linhas por resposta
 // ("Max rows" da API). Sem isto, uma consulta sem limite devolve só as primeiras 1.000 linhas, sem erro, e os
-// números da tela ficam errados (inventário da fase 1, 30/11/2026: Estrela com 2.642 mensalidades em 12 meses).
+// números da tela ficam errados (inventário da fase 1, 30/11/2026: uma escola de teste já passava de 1.000 mensalidades em 12 meses).
 //
 // Regras:
 //  - pagina com .range, em ordem estável e única (as colunas pedidas + `id` como desempate), sem pular nem duplicar;

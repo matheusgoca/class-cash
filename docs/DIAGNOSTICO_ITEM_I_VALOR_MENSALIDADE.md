@@ -24,32 +24,15 @@
 
 ## 2. Divergência por escola (Pensar: só leitura)
 
-| | Colégio Estrela | **Colégio Pensar** | Colegio Teste |
-|---|---|---|---|
-| Alunos / com valor no cadastro | 240 / 240 | **201 / 0** (todos com valor 0, o default) | 86 / 83 |
-| Turmas / com `monthly_fee` / com `monthly_fee_integral` | 9 / 9 / 0 | **13 / 13 / 0** | 9 / 8 / 0 |
-| Contratos (ativos) | 240 (240) | **0 (0)** | 87 (85) |
-| Mensalidades | 2.642 | **0** | 965 |
-| Contrato diverge da base da turma | 0 | n/a (sem contratos) | **1** (de 86 com base; +R$ 30) |
-| Contrato diverge do valor-base do aluno | 0 | n/a | **4** (todas ativas; +R$ 750 a +R$ 1.000) |
-| Contrato diverge do valor final do aluno (2 casas) | 0 | n/a | 0 |
-| Cadastro do aluno diverge da turma | 0 | 201 (aluno sem valor, turma com valor) | 3 |
-| Alunos sem contrato ativo | 0 | **201** | 2 |
+Contagens por escola omitidas (repositório público). Resumo: na Estrela contrato, turma e aluno batiam; na Teste havia poucas divergências (contrato acima da base da turma ou do valor-base do aluno); na escola real os alunos não tinham valor no cadastro, as turmas tinham `monthly_fee` (nenhuma com valor integral) e não havia contratos.
 
-Leitura: **a divergência real é pequena e está só na escola de teste** (5 contratos). O dado relevante é outro: **o Pensar tem o preço nas turmas (13/13) e nenhum valor nos alunos (0 de 201) nem contratos**. Quando a família começar a lançar contratos, o fluxo que vai valer é o que já existe: turma sugere, contrato grava.
+Leitura: **a divergência real é pequena e está só na escola de teste**. O dado relevante é outro: **a escola real tem o preço nas turmas e nenhum valor nos alunos nem contratos**. Quando a família começar a lançar contratos, o fluxo que vai valer é o que já existe: turma sugere, contrato grava.
 
 ## 3. Mensalidades x contrato (`amount` contra `round(final_amount, 2)`)
 
-| | Estrela | Pensar | Teste |
-|---|---|---|---|
-| Mensalidades com contrato | 2.642 | 0 | 965 |
-| `amount` diferente do contrato | **2** | 0 | **11** |
-| ...por até R$ 0,01 (arredondamento) | **0** | 0 | **0** |
-| `amount` diferente de `monthly_amount − desconto`, 2 casas | 2 | 0 | 11 |
-| Pagas com `final_amount` diferente do `amount` | 93 | 0 | 7 |
-| Contratos com `final_amount` com fração de centavo (ex.: 299,997) | **0** | 0 | **0** |
+Contagens por escola omitidas. Nenhuma mensalidade divergia por arredondamento de até R$ 0,01 e nenhum contrato tinha `final_amount` com fração de centavo; as poucas divergências estavam nas escolas de teste.
 
-As 13 mensalidades que divergem são **todas parcelas de renegociação** (descrição de renegociação/parcela): 8 vencidas, 3 canceladas, 1 paga e 1 pendente (11 na Teste, 2 na Estrela), diferenças de −R$ 600 a +R$ 4.500. Divergência **esperada**, não deriva. Nenhuma foi editada pela tela (`audit_logs` só existe desde 13/11).
+As mensalidades que divergem são **todas parcelas de renegociação** (descrição de renegociação/parcela), nas duas escolas de teste. Divergência **esperada**, não deriva. Nenhuma foi editada pela tela (`audit_logs` só existe desde 13/11).
 
 **Conclusão sobre o 299,997:** é **latente**. Hoje **nenhum** contrato real tem fração de centavo no `final_amount`, então ainda não há mensalidade com valor "errado". Só aparece com um valor como R$ 333,33 com 10% de desconto.
 
@@ -77,7 +60,7 @@ Nenhuma view; nenhum trigger além do `audit_trigger_fn` genérico; `import_cont
 ## 6. Opções e recomendação
 
 **A — contrato como fonte única** (recomendada). A turma só **sugere** o valor ao criar o contrato (já faz). O campo do aluno deixa de ser entrada de preço: some da UI **ou** só exibe o valor do contrato vigente (e, para aluno sem contrato, o preço da turma como "referência", em vez do campo próprio). `contracts.final_amount` passa a ser `round(..., 2)` na origem.
-- Prós: é de onde a cobrança nasce (`tuitions` são geradas do contrato); elimina o único campo que ninguém mantém (aluno: 0 de 201 no Pensar); não muda dado existente (0 linhas afetadas); mantém desconto e valor negociado por aluno; custo baixo e reversível (os campos de `students` ficam no banco, só saem da tela).
+- Prós: é de onde a cobrança nasce (`tuitions` são geradas do contrato); elimina o único campo que ninguém mantém (nenhum aluno da escola real tem valor no cadastro); não muda dado existente (nenhuma linha afetada); mantém desconto e valor negociado por aluno; custo baixo e reversível (os campos de `students` ficam no banco, só saem da tela).
 - Contras: a pré-matrícula perde o campo próprio (mitigado exibindo o preço da turma); quem hoje digita o valor no aluno vai ter de passar pelo contrato.
 
 **B — manter os três e alertar divergência nas telas.** Prós: não muda fluxo. Contras: não remove a causa, cria três comparações para manter, e a divergência já é pequena (5 contratos): é custo de UI para um problema que o dado mostra quase inexistente.
@@ -87,6 +70,6 @@ Nenhuma view; nenhum trigger além do `audit_trigger_fn` genérico; `import_cont
 **DECISÃO (PM):** escolher A, B ou C. Se A, três sub-decisões antes da spec:
 1. Campo do aluno: **some** da UI, ou **exibe** o valor do contrato vigente (e o da turma como referência quando não há contrato)?
 2. `final_amount` arredondado com `SET EXPRESSION` (sem efeito nos dados atuais): confirma?
-3. Momento: antes do Pensar começar a lançar contratos (hoje 0), para a primeira carga já nascer no modelo novo?
+3. Momento: antes de a escola real começar a lançar contratos (hoje nenhum), para a primeira carga já nascer no modelo novo?
 
 Nenhuma spec nem migration foi escrita.

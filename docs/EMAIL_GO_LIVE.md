@@ -47,15 +47,9 @@ Edge Function `send-notification-emails` (`supabase/functions/send-notification-
 
 **PORTÃO OBRIGATÓRIO antes de remover a allowlist e abrir o e-mail para todas as escolas (decisão do PM, 25/11):** não existe freio **por escola** (nenhum `schools.email_enabled`) e **não haverá agora**. Enquanto isso, `EMAIL_ALLOWLIST` fica definida em todas as fases. **Antes** de remover a allowlist ou de abrir para as demais escolas, é obrigatório decidir e implementar um freio por escola (uma coluna + uma condição no `claim_notification_emails`, com caso na matriz de notificações) ou outro equivalente aprovado pelo PM. Sem isso, o único freio por escola seria o opt-in de cada usuário.
 
-**Estado de cada escola (contagens de 25/11, sem endereços):**
+**Estado de cada escola em 25/11:** contagens por escola omitidas (repositório público). Só a Colegio Teste tinha usuário com preferências confirmadas e e-mail ligado em algum evento; a escola real tinha usuários, mas nenhum com preferências confirmadas; a Estrela não tinha usuários. Nenhuma fila pendente.
 
-| Escola | Usuários (admin/financeiro) | e-mail confirmado | `confirmed_at` | preferências com e-mail ligado | fila |
-|---|---|---|---|---|---|
-| Colegio Teste | 3 (2/1) | 3 | 1 | 3 | 0 |
-| **Colégio Pensar** | 3 (1/2) | 3 | **0** | **0** | 0 |
-| Colégio Estrela | 0 | 0 | 0 | 0 | 0 |
-
-Se o interruptor fosse ligado hoje **sem** allowlist, sairia **1 e-mail**, da Colegio Teste (há 1 aviso elegível do dia). Nada sairia do Pensar nem da Estrela.
+Se o interruptor fosse ligado naquele dia **sem** allowlist, sairia e-mail só da Colegio Teste (havia aviso elegível do dia). Nada sairia do Pensar nem da Estrela.
 
 ## 3. Consultas de leitura para monitorar (rodar com o Supabase CLI linkado)
 

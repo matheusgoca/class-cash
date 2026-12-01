@@ -17,7 +17,7 @@ Fora do escopo: `enrollments` (a S4c não a toca), remover o papel `teacher`, mu
 ## Mudanças propostas
 
 ### H1. Teto de mensalidades por contrato: 25
-**Confirmado em produção (25/11, leitura):** nenhum contrato real passa de 17 mensalidades (Colegio Teste 17, Colégio Estrela 13) e o Colégio Pensar tem 0 contratos; zero contratos acima de 25.
+**Confirmado em produção (25/11, leitura):** nenhum contrato em produção passa do teto proposto de 25 mensalidades (a escola real ainda não tinha contratos).
 
 O contrato novo dura no máximo 24 meses (já validado), então 24 ou 25 linhas mensais é o limite legítimo. Hoje nada impede centenas de datas distintas no período. Regra: `jsonb_array_length(it.tuitions) > 25` → `INVALID_ITEM`. Com o teto de 100 itens por lote, o pior caso fica em 2.500 mensalidades por chamada.
 
