@@ -25,6 +25,7 @@ import {
   type HealthStudent,
 } from "@/lib/classHealth";
 import { classHealthChips, pctBR, studentsWithoutContractLabel, type ChipTone, type HealthChip } from "@/lib/classHealthChips";
+import { BAR_COLORS, STATUS_COLORS } from "@/lib/classHealthColors";
 import { X } from "lucide-react";
 
 interface ClassHealth extends ClassHealthMetrics {
@@ -53,19 +54,17 @@ interface TuitionWithClass {
   contracts: { class_id: string | null } | null;
 }
 
-// Cor da saúde: só na borda superior (card e modal) e no selo. Texto do selo escolhido pelo contraste com o fundo.
-const statusConfig = {
-  excellent: { label: "Excelente", hex: "#2F6B5F", text: "#FFFFFF" },
-  good: { label: "Bom", hex: "#5FB871", text: "#14201C" },
-  warning: { label: "Atenção", hex: "#E0A030", text: "#14201C" },
-  critical: { label: "Crítico", hex: "#D64533", text: "#FFFFFF" },
-  nodata: { label: "Sem dados", hex: "#9AA5A0", text: "#14201C" },
+// Cor da saúde: só na borda superior (card e modal) e no selo; tons e contraste em classHealthColors.ts.
+const statusLabel: Record<ClassHealth["status"], string> = {
+  excellent: "Excelente",
+  good: "Bom",
+  warning: "Atenção",
+  critical: "Crítico",
+  nodata: "Sem dados",
 };
+const BAR = BAR_COLORS;
 
-// Cores fixas da barra de composição (a saúde não entra aqui).
-const BAR = { received: "#2F6B5F", toReceive: "#8DB8A6", idle: "#DDE3E0" } as const;
-
-// Etiquetas: fundo claro, borda 1px e bolinha de 7px na cor do patamar; texto escuro #14201C (contraste).
+// Classes literais para o Tailwind gerar; os mesmos hex de CHIP_COLORS (o teste do card confere).
 const chipTone: Record<ChipTone, { box: string; dot: string }> = {
   critical: { box: "bg-[#FBE8E5] border-[#D64533]", dot: "bg-[#D64533]" },
   warning: { box: "bg-[#FCF2DF] border-[#E0A030]", dot: "bg-[#E0A030]" },
@@ -82,14 +81,14 @@ const monthLabel = (selectedMonth: string) => {
 };
 
 function StatusBadge({ status }: { status: ClassHealth["status"] }) {
-  const s = statusConfig[status];
+  const s = STATUS_COLORS[status];
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
-      style={{ backgroundColor: s.hex, color: s.text }}
+      style={{ backgroundColor: s.badgeBg, color: s.badgeText }}
       data-testid="status-badge"
     >
-      {s.label}
+      {statusLabel[status]}
     </span>
   );
 }
@@ -197,7 +196,7 @@ function ClassHealthDetails({
   onOpenChange: (o: boolean) => void;
   returnFocusTo: RefObject<HTMLButtonElement>;
 }) {
-  const config = statusConfig[health.status];
+  const config = { label: statusLabel[health.status], hex: STATUS_COLORS[health.status].border };
   const noCapacity = health.capacity === null || health.occupancyPct === null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -273,7 +272,7 @@ function ClassHealthDetails({
 }
 
 function ClassHealthCard({ health, selectedMonth }: { health: ClassHealth; selectedMonth: string }) {
-  const config = statusConfig[health.status];
+  const config = { label: statusLabel[health.status], hex: STATUS_COLORS[health.status].border };
   const [open, setOpen] = useState(false);
   const cardRef = useRef<HTMLButtonElement>(null);
   const chips = classHealthChips(health);
