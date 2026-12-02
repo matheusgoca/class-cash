@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildVitestCommand, classifyRun, finalMessage, relativeTestFile } from "./test-dates-lib.mjs";
 
 // UTC. "02:30Z" = 23:30 do dia anterior em São Paulo (UTC já virou o dia, São Paulo não).
 export const EDGE_DATES = [
@@ -27,36 +28,40 @@ export const EDGE_DATES = [
 const dates = process.argv.slice(2).length ? process.argv.slice(2) : EDGE_DATES;
 const dir = mkdtempSync(join(tmpdir(), "test-dates-"));
 const out = join(dir, "report.json");
-let failedDates = 0;
+const failed = { tests: 0, run: 0 };
 
 try {
   for (const date of dates) {
-    const r = spawnSync(
-      "npx",
-      ["vitest", "run", "--config", "scripts/test-dates/vitest.dates.config.ts", "--reporter=json", `--outputFile=${out}`],
-      { env: { ...process.env, FAKE_NOW: date }, stdio: "ignore" },
-    );
-    let report;
+    rmSync(out, { force: true }); // sem isto, uma execução sem relatório leria o da data anterior
+    const { command, args, shell } = buildVitestCommand(out);
+    const r = spawnSync(command, args, { env: { ...process.env, FAKE_NOW: date }, stdio: "ignore", shell });
+    let report = null;
     try {
       report = JSON.parse(readFileSync(out, "utf8"));
     } catch {
-      console.log(`${date}  ERRO: a suíte não gerou relatório (código ${r.status})`);
-      failedDates++;
+      // sem relatório: classifyRun explica
+    }
+    const outcome = classifyRun(r, report);
+    if (outcome.kind !== "ok") failed[outcome.kind]++;
+    if (!report || r.error) {
+      console.log(`${date}  ERRO: ${outcome.detail}`);
       continue;
     }
-    const failures = report.testResults.flatMap((f) =>
-      f.assertionResults.filter((t) => t.status === "failed").map((t) => `${f.name.split(process.cwd() + "/")[1]} :: ${t.fullName}`),
-    );
     console.log(`${date}  ${report.numPassedTests} ok, ${report.numFailedTests} falha(s)`);
-    for (const f of failures) console.log(`    ${f}`);
-    if (report.numFailedTests > 0 || r.status !== 0) failedDates++;
+    if (outcome.kind === "run") console.log(`    ERRO: ${outcome.detail}`);
+    for (const f of report.testResults) {
+      for (const t of f.assertionResults.filter((a) => a.status === "failed")) {
+        console.log(`    ${relativeTestFile(f.name, process.cwd())} :: ${t.fullName}`);
+      }
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
 
-if (failedDates > 0) {
-  console.error(`\n${failedDates} data(s) com falha: algum teste depende do dia real. Fixe o relógio do teste com vi.useFakeTimers({ toFake: ["Date"] }) + vi.setSystemTime.`);
+const message = finalMessage(failed);
+if (message) {
+  console.error(`\n${message}`);
   process.exit(1);
 }
 console.log(`\nSuíte estável nas ${dates.length} datas.`);
