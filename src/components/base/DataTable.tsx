@@ -3,14 +3,18 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { NARROW_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import type { SortableColumn, SortState } from "@/lib/tableState";
 import { cn } from "@/lib/utils";
+import { DataCards } from "./DataCards";
 import { LoadError } from "./LoadError";
 
 export interface DataColumn<Row> extends SortableColumn<Row> {
   header: string;
   cell: (row: Row) => ReactNode;
   align?: "right";
+  /** Papel no cartão (abaixo de 640 px); sem papel, a coluna vira um par rótulo/valor. */
+  card?: "title" | "value" | "status";
 }
 
 export interface RowAction {
@@ -21,7 +25,7 @@ export interface RowAction {
 }
 
 /**
- * Tabela controlada: quem usa ordena e pagina (sortRows e paginate), com o estado na URL. Coluna com `sortValue` é
+ * Abaixo de 640 px vira lista de cartões (DataCards). Tabela controlada: quem usa ordena e pagina (sortRows e paginate), com o estado na URL. Coluna com `sortValue` é
  * ordenável. Ações sempre com texto; o nome acessível inclui a linha (`rowName`).
  */
 export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort = null, onSortChange, loading = false, error = false, onRetry, emptyMessage = "Nada encontrado" }: {
@@ -37,12 +41,19 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
   onRetry?: () => void;
   emptyMessage?: string;
 }) {
+  const narrow = useMediaQuery(NARROW_QUERY);
   if (error) return <LoadError onRetry={onRetry} />;
   if (loading) {
     return (
       <div className="space-y-2" aria-busy="true">
         {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-11 w-full" />)}
       </div>
+    );
+  }
+  if (narrow) {
+    return (
+      <DataCards columns={columns} rows={rows} rowKey={rowKey} rowName={rowName} actions={actions} sort={sort}
+        onSortChange={onSortChange} emptyMessage={emptyMessage} />
     );
   }
   const span = columns.length + (actions ? 1 : 0);

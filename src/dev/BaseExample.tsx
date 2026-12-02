@@ -4,6 +4,8 @@ import { useState } from "react";
 import { DataTable, type DataColumn } from "@/components/base/DataTable";
 import { FilterChips } from "@/components/base/FilterChips";
 import { KpiCard } from "@/components/base/KpiCard";
+import { KpiGrid } from "@/components/base/KpiGrid";
+import { LoadError } from "@/components/base/LoadError";
 import { PageHeader } from "@/components/base/PageHeader";
 import { Pager } from "@/components/base/Pager";
 import { Button } from "@/components/ui/button";
@@ -24,17 +26,23 @@ const STATUSES = ["paid", "pending", "overdue", "cancelled"] as const;
 const CHIP_LABELS = { paid: "Pagas", pending: "Pendentes", overdue: "Atrasadas", cancelled: "Canceladas" };
 const ROWS: Row[] = Array.from({ length: 260 }, (_, i) => ({
   id: String(i),
-  aluno: `Aluno de exemplo ${String(i + 1).padStart(3, "0")}`,
+  // Dois nomes longos de propósito, para conferir quebra de linha no celular.
+  aluno:
+    i === 0
+      ? "Aluna de exemplo 001 Maria Antonieta dos Santos Albuquerque Vasconcelos de Oliveira Figueiredo"
+      : i === 1
+        ? "Alunodeexemplo002semespacosparaquebraraautomaticamenteemtelaestreita"
+        : `Aluno de exemplo ${String(i + 1).padStart(3, "0")}`,
   vencimento: `2026-${String((i % 12) + 1).padStart(2, "0")}-10`,
   valor: 500 + (i % 7) * 35.5,
   situacao: STATUSES[i % 4],
 }));
 
 const COLUMNS: DataColumn<Row>[] = [
-  { key: "aluno", header: "Aluno", cell: (r) => r.aluno, sortValue: (r) => r.aluno },
+  { key: "aluno", header: "Aluno", card: "title", cell: (r) => <span className="[overflow-wrap:anywhere]">{r.aluno}</span>, sortValue: (r) => r.aluno },
   { key: "vencimento", header: "Vencimento", cell: (r) => formatDate(r.vencimento), sortValue: (r) => r.vencimento },
-  { key: "valor", header: "Valor", cell: (r) => formatMoney(r.valor), sortValue: (r) => r.valor, align: "right" },
-  { key: "situacao", header: "Situação", cell: (r) => tuitionStatusLabel(r.situacao) },
+  { key: "valor", header: "Valor", card: "value", cell: (r) => formatMoney(r.valor), sortValue: (r) => r.valor, align: "right" },
+  { key: "situacao", header: "Situação", card: "status", cell: (r) => tuitionStatusLabel(r.situacao) },
 ];
 
 export function BaseExample() {
@@ -52,16 +60,18 @@ export function BaseExample() {
     <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
       <PageHeader title="Exemplo da base" description={formatMonthLong(month)} selectedMonth={month} onMonthChange={setMonth}
         actions={<Button type="button" variant="outline" className="h-11" onClick={() => setFailed((f) => !f)}>{failed ? "Voltar ao normal" : "Simular falha"}</Button>} />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Recebido" value={formatMoney(48250.5)} comparison={{ current: 48250.5, previous: 45100 }} error={failed} onRetry={() => setFailed(false)} />
-        <KpiCard label="Despesas" value={formatMoney(21890)} comparison={{ current: 21890, previous: 20000 }} higherIsBetter={false} error={failed} onRetry={() => setFailed(false)} />
-        <KpiCard label="Mensalidades atrasadas" value={String(count("overdue"))} pressed={selected === "overdue"}
-          onClick={() => list.setFilter("situacao", selected === "overdue" ? "" : "overdue")} error={failed} onRetry={() => setFailed(false)} />
-      </div>
+      {/* Um único aviso para a tela inteira. */}
+      {failed && <LoadError onRetry={() => setFailed(false)} />}
+      <KpiGrid>
+        <KpiCard label="Recebido" value={formatMoney(48250.5)} comparison={{ current: 48250.5, previous: 45100 }} error={failed} />
+        <KpiCard label="Despesas" value={formatMoney(21890)} comparison={{ current: 21890, previous: 20000 }} higherIsBetter={false} error={failed} />
+        <KpiCard label="Atrasadas" value={String(count("overdue"))} pressed={selected === "overdue"}
+          onClick={() => list.setFilter("situacao", selected === "overdue" ? "" : "overdue")} error={failed} />
+      </KpiGrid>
       <FilterChips label="Situação" selected={selected} onChange={(v) => list.setFilter("situacao", v)} onClear={list.clearFilters}
         chips={STATUSES.map((s) => ({ value: s, label: CHIP_LABELS[s], count: failed ? undefined : count(s) }))} />
-      <DataTable columns={COLUMNS} rows={view.rows} rowKey={(r) => r.id} rowName={(r) => r.aluno} sort={list.sort} onSortChange={list.setSort}
-        error={failed} onRetry={() => setFailed(false)} actions={() => [{ label: "Editar", onClick: () => undefined }, { label: "Cancelar", onClick: () => undefined, destructive: true }]} />
+      {!failed && <DataTable columns={COLUMNS} rows={view.rows} rowKey={(r) => r.id} rowName={(r) => r.aluno} sort={list.sort} onSortChange={list.setSort}
+        actions={() => [{ label: "Editar", onClick: () => undefined }, { label: "Cancelar", onClick: () => undefined, destructive: true }]} />}
       {!failed && <Pager page={view.page} total={view.total} onPageChange={list.setPage} />}
     </main>
   );

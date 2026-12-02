@@ -1,5 +1,4 @@
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { percentChange } from "@/lib/dashboardMonth";
 import { formatDecimal } from "@/lib/format";
@@ -19,9 +18,10 @@ function Comparison({ current, previous, higherIsBetter }: { current: number; pr
 
 /**
  * Indicador: valor já formatado, comparação com o mês anterior e, com `onClick`, funciona como filtro.
- * Em erro ou carregando não mostra valor nem comparação.
+ * Em erro ou carregando não mostra valor nem comparação. O aviso e o "Tentar de novo" são um só, da tela (LoadError).
+ * Dentro de KpiGrid, valor longo ocupa a linha inteira no celular em vez de cortar.
  */
-export function KpiCard({ label, value, comparison, higherIsBetter = true, onClick, pressed = false, error = false, loading = false, onRetry }: {
+export function KpiCard({ label, value, comparison, higherIsBetter = true, onClick, pressed = false, error = false, loading = false }: {
   label: string;
   value: string;
   comparison?: { current: number; previous: number };
@@ -31,26 +31,21 @@ export function KpiCard({ label, value, comparison, higherIsBetter = true, onCli
   pressed?: boolean;
   error?: boolean;
   loading?: boolean;
-  onRetry?: () => void;
 }) {
+  const wide = !error && !loading && value.length > 13 ? "col-span-2 sm:col-span-1" : undefined;
   if (error) {
     return (
-      <Card className="p-4" role="alert">
+      <Card className="p-3 sm:p-4">
         <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="mt-1 text-sm font-medium text-destructive">Não foi possível carregar</p>
-        {onRetry && (
-          <Button type="button" variant="outline" className="mt-2 h-11" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        )}
+        <p className="mt-1 text-sm font-medium text-destructive">Não carregou</p>
       </Card>
     );
   }
   if (loading) {
     return (
-      <Card className="p-4" aria-busy="true">
+      <Card className="p-3 sm:p-4" aria-busy="true">
         <p className="text-sm text-muted-foreground">{label}</p>
-        <Skeleton className="mt-2 h-8 w-32" />
+        <Skeleton className="mt-2 h-8 w-full max-w-32" />
       </Card>
     );
   }
@@ -58,7 +53,7 @@ export function KpiCard({ label, value, comparison, higherIsBetter = true, onCli
   const body = (
     <>
       <span className="block text-sm text-muted-foreground">{label}</span>
-      <span className="mt-1 block text-2xl font-bold tabular-nums">{value}</span>
+      <span className="mt-1 block text-xl font-bold tabular-nums sm:text-2xl">{value}</span>
       {comparison && (
         <span className="mt-1 block text-xs">
           <Comparison {...comparison} higherIsBetter={higherIsBetter} />
@@ -67,16 +62,17 @@ export function KpiCard({ label, value, comparison, higherIsBetter = true, onCli
     </>
   );
 
-  if (!onClick) return <Card className="p-4">{body}</Card>;
+  if (!onClick) return <Card className={cn("min-w-0 p-3 sm:p-4", wide)}>{body}</Card>;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
       className={cn(
-        "flex flex-col items-start justify-start rounded-lg border bg-card p-4 text-left text-card-foreground shadow-sm transition-colors hover:bg-muted/50",
+        "flex min-w-0 flex-col items-start justify-start rounded-lg border bg-card p-3 text-left sm:p-4 text-card-foreground shadow-sm transition-colors hover:bg-muted/50",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         pressed && "border-primary ring-1 ring-primary",
+        wide,
       )}
     >
       {body}

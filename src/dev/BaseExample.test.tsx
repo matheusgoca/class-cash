@@ -28,4 +28,14 @@ describe("página de exemplo da base (só local e teste)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Atrasadas \(/ }));
     expect(screen.queryByText(/^Página 3 de/)).toBeNull();
   });
+
+  it("em falha há um único aviso com um único 'Tentar de novo', e nenhum zero nos indicadores", () => {
+    window.history.pushState({}, "", "/?falha=1");
+    renderAt("/?falha=1");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(1);
+    expect(screen.getAllByText("Não carregou")).toHaveLength(3);
+    expect(screen.queryByRole("table")).toBeNull();
+    window.history.pushState({}, "", "/");
+  });
 });

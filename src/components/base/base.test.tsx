@@ -49,13 +49,11 @@ describe("KpiCard", () => {
     render(<KpiCard label="x" value="1" comparison={{ current: 5, previous: 0 }} />);
     expect(screen.getByText("Sem base de comparação")).toBeTruthy();
   });
-  it("em erro, nunca mostra valor nem zero, e oferece tentar de novo", () => {
-    const onRetry = vi.fn();
-    const { container } = render(<KpiCard label="Recebido" value="R$ 0,00" comparison={{ current: 0, previous: 10 }} error onRetry={onRetry} />);
-    expect(container.textContent).not.toMatch(/0/);
-    expect(screen.getByText("Não foi possível carregar")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(onRetry).toHaveBeenCalled();
+  it("em erro, mostra só 'Não carregou': sem valor, sem zero e sem botão próprio", () => {
+    const { container } = render(<KpiCard label="Recebido" value="R$ 0,00" comparison={{ current: 0, previous: 10 }} onClick={vi.fn()} error />);
+    expect(container.textContent).toBe("RecebidoNão carregou");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
   it("carregando: não mostra valor", () => {
     const { container } = render(<KpiCard label="x" value="R$ 0,00" loading />);
@@ -155,5 +153,61 @@ describe("LoadError", () => {
     expect(screen.getByRole("alert").textContent).toContain("Não foi possível carregar");
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe("DataTable em largura estreita: lista de cartões", () => {
+  type R = { id: string; aluno: string; valor: number; situacao: string; venc: string };
+  const columns = [
+    { key: "aluno", header: "Aluno", card: "title" as const, cell: (r: R) => r.aluno, sortValue: (r: R) => r.aluno },
+    { key: "venc", header: "Vencimento", cell: (r: R) => r.venc, sortValue: (r: R) => r.venc },
+    { key: "valor", header: "Valor", card: "value" as const, cell: (r: R) => `R$ ${r.valor}`, sortValue: (r: R) => r.valor },
+    { key: "situacao", header: "Situação", card: "status" as const, cell: (r: R) => r.situacao },
+  ];
+  const rows = [{ id: "1", aluno: "Ana", valor: 500, situacao: "Atrasada", venc: "10/01/2026" }];
+  const narrow = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 639px)", media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const renderCards = (extra: Record<string, unknown> = {}) =>
+    render(<DataTable columns={columns} rows={rows} rowKey={(r) => r.id} rowName={(r) => r.aluno}
+      actions={() => [{ label: "Editar", onClick: vi.fn() }, { label: "Cancelar", onClick: vi.fn(), destructive: true }]} {...extra} />);
+
+  it("sem tabela: título, valor, situação e os demais como rótulo e valor", () => {
+    narrow();
+    const { container } = renderCards();
+    expect(container.querySelector("table")).toBeNull();
+    const card = screen.getByRole("listitem");
+    expect(within(card).getByRole("heading", { name: "Ana" })).toBeTruthy();
+    expect(card.textContent).toContain("R$ 500");
+    expect(card.textContent).toContain("Atrasada");
+    expect(card.querySelector("dt")?.textContent).toBe("Vencimento");
+    expect(card.querySelector("dd")?.textContent).toBe("10/01/2026");
+    expect(card.querySelectorAll("dt")).toHaveLength(1);
+  });
+
+  it("ações visíveis de 44 px, com nome acessível", () => {
+    narrow();
+    renderCards();
+    for (const name of ["Editar Ana", "Cancelar Ana"]) expect(screen.getByRole("button", { name }).className).toContain("min-h-11");
+  });
+
+  it("'Ordenar por' oferece as colunas ordenáveis nas duas direções", () => {
+    narrow();
+    const onSortChange = vi.fn();
+    renderCards({ onSortChange, sort: { column: "valor", dir: "desc" } });
+    const select = screen.getByLabelText("Ordenar por") as HTMLSelectElement;
+    expect(select.value).toBe("valor:desc");
+    expect(select.querySelectorAll("option:not([disabled])")).toHaveLength(6);
+    fireEvent.change(select, { target: { value: "venc:asc" } });
+    expect(onSortChange).toHaveBeenCalledWith({ column: "venc", dir: "asc" });
+  });
+
+  it("acima de 640 px continua tabela, sem o seletor", () => {
+    const { container } = renderCards({ onSortChange: vi.fn() });
+    expect(container.querySelector("table")).toBeTruthy();
+    expect(screen.queryByLabelText("Ordenar por")).toBeNull();
   });
 });
