@@ -23,14 +23,17 @@ interface SummarizableTuition {
   payment_method?: string | null;
 }
 
-/** Resumo da tela de Mensalidades (cartões por status e valor). Pendente já vencida conta como vencida. */
+/** Resumo único dos cartões de Mensalidades e de Relatórios (e da exportação). Pendente já vencida conta como vencida. */
 export function summarizeTuitions(tuitions: SummarizableTuition[]): TuitionSummary {
   return tuitions.reduce<TuitionSummary>(
     (acc, tuition) => {
       const status = isTuitionOverdue(tuition.due_date, tuition.status) ? "overdue" : tuition.status;
-      acc.total += 1;
-      // Canceladas (ex.: substituídas por renegociação) não são receita.
-      if (status !== "cancelled") acc.totalAmount += getTuitionValue(tuition);
+      // Total (quantidade e valor) = não canceladas; canceladas (ex.: substituídas por renegociação) não são receita.
+      // Bolsa 100% conta na quantidade e vale R$ 0 (final_amount 0).
+      if (status !== "cancelled") {
+        acc.total += 1;
+        acc.totalAmount += getTuitionValue(tuition);
+      }
       switch (status) {
         case "pending":
           acc.pending += 1;

@@ -2,11 +2,16 @@
 
 **Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
 
-## 02/12 (tarde): renegociação validada no servidor (PR aberto, NÃO mergeado)
+## 02/12 (tarde): renegociação validada no servidor
 
-- Migration `20261202200000_renegotiate_validation.sql` **não aplicada** (`--dry-run` conferido). Matriz `renegotiation_matrix.sql` 38/38 em `BEGIN … ROLLBACK`. Aplicar junto do merge.
-- Se o PR de cancelar contrato (migration `20261202190000`) também estiver pendente, aplicar **primeiro a 190000** e atualizar esta branch com o `main` antes do `db push`.
+- Migration `20261202200000_renegotiate_validation.sql`, aplicada antes do merge. Matriz `renegotiation_matrix.sql` em `BEGIN … ROLLBACK`.
 - `rodada3_matrix.sql` teve os valores ajustados, mas não foi reexecutada (é uma matriz de antes/depois de migration já aplicada).
+
+## 02/12 (tarde): cancelar e suspender contrato com segurança
+
+- Cancelar contrato passa pela RPC `cancel_contract` (migration `20261202190000`, aplicada antes do merge). Parcelas de renegociação permanecem abertas (decisão do PM).
+- Matriz `supabase/tests/cancel_contract_matrix.sql` em `BEGIN … ROLLBACK`.
+- As matrizes que escolhem um usuário financeiro por consulta dependem de ele existir; a de cancelamento prepara o papel dentro da própria transação.
 
 ## 02/12: SEO da landing e noindex do app (em produção)
 
@@ -218,6 +223,9 @@ Achado sobre `enrollments`: a S4c não a toca (só a importação a escreve). Pr
 
 ## Dívidas técnicas abertas (registradas no S6b, 25/11; origem: ensaio geral)
 Nada disso bloqueia o cadastro real do Pensar (os bloqueios viraram os blocos B, C, D e H do S6b); ficam para depois, em ordem aproximada de valor.
+- **Renegociação: o servidor aceita qualquer mensalidade aberta do aluno** (registrada em 02/12, não implementar sem decisão do PM), não só "todas as atrasadas" que a tela envia. Fica assim por enquanto.
+- **Aviso de multa na renegociação sem verificação visual** (02/12): coberto só por teste automatizado.
+- **Mensagem de permissão no lugar errado na edição do valor do contrato** (02/12): `update_contract_amounts` levanta `NOT_ALLOWED`, que o `friendlyError` traduz com o texto de preferências de notificação. Corrigir no PR de layout de Contratos.
 - **Categorias de despesa padrão para escolas novas.** Hoje a escola nasce com 0 categorias e só o admin cria; `category_id` é obrigatório em despesas e moldes. Propor um conjunto padrão (água, luz, internet, IPTU, aluguel, coordenação, manutenção, marketing, material didático, outros), criado na criação da escola e, por script com autorização, nas escolas existentes que estiverem sem categorias (o Pensar está).
 - **Contrato de origem continua `active` depois de renovar.** Desenho atual (o sucessor é identificado por `renewed_from_id`), mas superconta a ocupação por turma na prévia do lote seguinte (`activeByClass` soma origem e sucessor) e deixa aluno com 2 contratos ativos. Opções: encerrar a origem ao renovar (novo estado ou `cancelled` sem cancelar mensalidades) ou excluir origens já renovadas da contagem de capacidade.
 - **`enrollments` não é atualizada pelo lote de rematrícula.** O gráfico "alunos por turma" lê `enrollments` e já diverge dos contratos ativos em algumas turmas da escola de teste. Atualizar no `renew_contracts` (troca de turma) ou migrar o gráfico para contratos.
