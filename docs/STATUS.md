@@ -1,6 +1,22 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-01 (`main` com os PRs #85 e #86 mergeados: novo Dashboard).
+**Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
+
+## 02/12: SEO da landing e noindex do app (em produção)
+
+**PR #88 mergeado** (merge `08c5739`, aprovado pelo PM com ajustes). Sem migration, função, secrets ou DNS; `hostRouting.ts` não mudou.
+- **App** (`app.classcash.com.br` e `class-cash-tan.vercel.app`): `X-Robots-Tag: noindex, nofollow, noarchive` em toda resposta (`vercel.json`) e meta robots noindex (`main.tsx`). O `/robots.txt` do app PERMITE rastrear, para o noindex ser lido. `public/robots.txt` não pode voltar: arquivo estático vence o rewrite por host.
+- **Landing:** título "Class Cash | Gestão financeira para escolas" e descrição "Saiba quanto sua escola ganha, turma por turma: mensalidades, inadimplência, salários e despesas num só lugar." (HTML, Open Graph e Twitter); canonical e título por rota (`src/lib/seo.ts`); JSON-LD sem oferta nem nota; `sitemap.xml` só com `/`.
+- **`/termos` e `/privacidade` em noindex até haver conteúdo** (`NOINDEX_LANDING_PATHS` em `src/lib/seo.ts`; meta posta pelo hook, no navegador, então `curl` não a mostra). **O conteúdo dessas duas páginas é pré-requisito para Analytics e para o cadastro de responsáveis.** Quando existir: tirar da lista, devolver ao sitemap e ajustar `seoConfig.test.ts`.
+- **Verificado depois do deploy:** os 7 `curl` (raiz, www, app, os dois `robots.txt`, sitemap e `class-cash-tan.vercel.app`) como esperado; landing, `/termos` e `/privacidade` conferidas no navegador. O app foi conferido só por HTTP (página e bundle 200): falta abrir no navegador.
+
+**Proposta, aguarda o PM: PR de desempenho da landing** (Lighthouse local 41, medido na sessão do PR #88)
+1. Separar o carregamento por rota (`React.lazy`), para a landing não baixar o bundle do app (maior ganho).
+2. Contraste dos selos da tela ilustrativa e de um `muted-foreground` da landing.
+3. `Button asChild` no lugar de botão dentro de link.
+
+**Obs.:** os previews da Vercel exigem login (Vercel Authentication), então `curl` no preview só mostra o redirecionamento.
+**Obs. (Windows):** com os arquivos de `scripts/seed/` em CRLF, `seed.test.mjs` não carrega localmente (`SyntaxError`); no CI (Linux) passa.
 
 ## 01/12 (fim do dia): novo Dashboard
 
