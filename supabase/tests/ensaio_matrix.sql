@@ -125,10 +125,10 @@ begin
   insert into public.tuitions (contract_id, student_id, school_id, amount, due_date, status, description)
     select k_i, st_i, s, 850, d, 'overdue', 'ENSAIO' from unnest(array[date '2031-01-10', date '2031-02-10', date '2031-03-10', date '2031-04-10']) d;
   select array_agg(id order by due_date) into ids from (select id, due_date from public.tuitions where contract_id = k_i order by due_date limit 3) z;
-  v := pg_temp.run_as(u_adm, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, %L::uuid[], 400::numeric, 3, date '2031-06-05', 'ensaio', %L)::text$q$, st_i, s, ids::text, u_adm));
+  v := pg_temp.run_as(u_adm, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, %L::uuid[], 850::numeric, 3, date '2031-06-05', 'ensaio', %L)::text$q$, st_i, s, ids::text, u_adm));
   perform pg_temp.rec('4a renegociação devolve o id', (v ~ '^[0-9a-f-]{36}$')::text, 'true');
   perform pg_temp.rec('4b 3 originais canceladas', (select count(*)::text from public.tuitions where contract_id = k_i and status = 'cancelled'), '3');
-  perform pg_temp.rec('4c 3 parcelas novas somam R$ 1.200,00', (select count(*)::text || '/' || sum(amount)::text from public.tuitions where student_id = st_i and renegotiation_id is not null and status <> 'cancelled'), '3/1200.00');
+  perform pg_temp.rec('4c 3 parcelas novas somam R$ 2.550,00', (select count(*)::text || '/' || sum(amount)::text from public.tuitions where student_id = st_i and renegotiation_id is not null and status <> 'cancelled'), '3/2550.00');
   perform pg_temp.rec('4d sem duplicata (contrato + vencimento)', (select count(*)::text from (select 1 from public.tuitions where student_id = st_i and status <> 'cancelled' group by contract_id, due_date having count(*) > 1) d), '0');
 
   -- ===== 5. Lote de renovação: servidor x conta esperada (prévia do front = mesma conta)

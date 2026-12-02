@@ -2,6 +2,12 @@
 
 **Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
 
+## 02/12 (tarde): renegociação validada no servidor (PR aberto, NÃO mergeado)
+
+- Migration `20261202200000_renegotiate_validation.sql` **não aplicada** (`--dry-run` conferido). Matriz `renegotiation_matrix.sql` 38/38 em `BEGIN … ROLLBACK`. Aplicar junto do merge.
+- Se o PR de cancelar contrato (migration `20261202190000`) também estiver pendente, aplicar **primeiro a 190000** e atualizar esta branch com o `main` antes do `db push`.
+- `rodada3_matrix.sql` teve os valores ajustados, mas não foi reexecutada (é uma matriz de antes/depois de migration já aplicada).
+
 ## 02/12: SEO da landing e noindex do app (em produção)
 
 **PR #88 mergeado** (merge `08c5739`, aprovado pelo PM com ajustes). Sem migration, função, secrets ou DNS; `hostRouting.ts` não mudou.
