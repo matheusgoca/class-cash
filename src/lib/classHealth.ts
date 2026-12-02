@@ -61,6 +61,32 @@ const num = (v: number | string | null | undefined): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** Capacidade definida da turma; null = "capacidade não definida" (sem padrão inventado). */
+export const classCapacity = (max: number | null | undefined): number | null => (max && max > 0 ? max : null);
+
+/** Alunos ATIVOS por turma. Só contam alunos da lista recebida (da escola); enrollments não tem school_id. */
+export function countActiveStudentsByClass(students: HealthStudent[], enrollments: HealthEnrollment[]): Record<string, string[]> {
+  const activeIds = new Set(students.filter((s) => s.status === "active").map((s) => s.id));
+  const byClass: Record<string, string[]> = {};
+  for (const e of enrollments) {
+    if (!e.class_id || !activeIds.has(e.student_id)) continue;
+    (byClass[e.class_id] ||= []).push(e.student_id);
+  }
+  return byClass;
+}
+
+export type OccupancyLabel = "full" | "moderate" | "available" | "undefined";
+
+/** Etiqueta de lotação da tela Turmas: a partir de 90% "Quase Lotada", de 70% "Moderada". */
+export function classOccupancyLabel(activeStudents: number, max: number | null | undefined): OccupancyLabel {
+  const capacity = classCapacity(max);
+  if (capacity === null) return "undefined";
+  const ratio = activeStudents / capacity;
+  if (ratio >= 0.9) return "full";
+  if (ratio >= 0.7) return "moderate";
+  return "available";
+}
+
 export function isContractInForce(
   c: Pick<HealthContract, "status" | "start_date" | "end_date">,
   year: number,
@@ -199,14 +225,8 @@ export function computeClassHealthMetrics({
   year: number;
   month: number;
 }): Record<string, ClassHealthMetrics> {
-  // Só alunos da lista recebida (da escola) contam; enrollments não tem school_id.
   const activeIds = new Set(students.filter((s) => s.status === "active").map((s) => s.id));
-
-  const activeByClass: Record<string, string[]> = {};
-  for (const e of enrollments) {
-    if (!e.class_id || !activeIds.has(e.student_id)) continue;
-    (activeByClass[e.class_id] ||= []).push(e.student_id);
-  }
+  const activeByClass = countActiveStudentsByClass(students, enrollments);
 
   const contracted: Record<string, number> = {};
   const contractCount: Record<string, number> = {};
@@ -220,7 +240,7 @@ export function computeClassHealthMetrics({
 
   const out: Record<string, ClassHealthMetrics> = {};
   for (const cls of classes) {
-    const capacity = cls.max_capacity && cls.max_capacity > 0 ? cls.max_capacity : null;
+    const capacity = classCapacity(cls.max_capacity);
     const enrolled = activeByClass[cls.id] || [];
     const activeStudents = enrolled.length;
     const occupancyPct = capacity === null ? null : (activeStudents / capacity) * 100;

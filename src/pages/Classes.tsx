@@ -9,6 +9,8 @@ import { useSchool } from '@/contexts/SchoolContext';
 import { ClassForm } from '@/components/classes/ClassForm';
 import { ClassTable } from '@/components/classes/ClassTable';
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
+import { countActiveStudentsByClass } from '@/lib/classHealth';
+import { deleteClassSafely } from '@/lib/classDeletion';
 import { PlanLimitBanner } from '@/components/PlanLimitBanner';
 import { isOverPlanLimit, STARTER_LIMITS } from '@/lib/planLimits';
 
@@ -56,20 +58,20 @@ const Classes = () => {
       const buildEnrollments = () =>
         (supabase as any)
         .from('enrollments')
-        .select('class_id');
+        .select('student_id, class_id');
       // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
       const enrollments = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildEnrollments>>['data']>[number]>(buildEnrollments, { label: 'matrículas' });
 
-      const counts = (enrollments || []).reduce((acc: any, enrollment: any) => {
-        if (enrollment.class_id) {
-          acc[enrollment.class_id] = (acc[enrollment.class_id] || 0) + 1;
-        }
-        return acc;
-      }, {});
+      // Ocupação conta só alunos ativos (mesma regra do Dashboard).
+      const students = await fetchAllRows<{ id: string; status: string | null }>(
+        () => supabase.from('students').select('id, status').eq('school_id', schoolId),
+        { label: 'alunos' },
+      );
+      const activeByClass = countActiveStudentsByClass(students, enrollments as any);
 
       const classesWithCounts = (classData || []).map(cls => ({
         ...cls,
-        student_count: counts[cls.id] || 0,
+        student_count: activeByClass[cls.id]?.length ?? 0,
       }));
 
       setClasses(classesWithCounts);
@@ -159,38 +161,15 @@ const Classes = () => {
 
   const handleDelete = async (classId) => {
     try {
-      // Check if class has students via enrollments
-      const { data: enrollments, error: enrollmentsError } = await (supabase as any)
-        .from('enrollments')
-        .select('id')
-        .eq('class_id', classId);
-
-      if (enrollmentsError) throw enrollmentsError;
-
-      if (enrollments && enrollments.length > 0) {
-        toast({
-          title: 'Erro',
-          description: 'Não é possível excluir uma turma que possui alunos matriculados.',
-          variant: 'destructive',
-        });
+      const result = await deleteClassSafely(supabase, schoolId, classId);
+      if (result.ok === false) {
+        toast({ title: 'Turma não excluída', description: result.message, variant: 'destructive' });
         return;
       }
-
-      const { error } = await supabase
-        .from('classes')
-        .delete()
-        .eq('id', classId);
-
-      if (error) throw error;
-
       toast({ title: 'Sucesso', description: 'Turma excluída com sucesso!' });
       fetchClasses();
-    } catch (error) {
-      toast({
-        title: 'Erro',
-        description: 'Erro ao excluir turma: ' + error.message,
-        variant: 'destructive',
-      });
+    } catch {
+      toast({ title: 'Erro', description: 'Não foi possível excluir a turma. Tente novamente.', variant: 'destructive' });
     }
   };
 

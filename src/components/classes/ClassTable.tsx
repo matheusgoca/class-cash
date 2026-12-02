@@ -5,14 +5,22 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Edit2, Trash2, Search, Users, ChevronLeft, ChevronRight } from 'lucide-react';
+import { classCapacity, classOccupancyLabel, type OccupancyLabel } from '@/lib/classHealth';
 
 const PAGE_SIZE = 10;
+
+const OCCUPANCY_BADGE: Record<OccupancyLabel, { text: string; color: string }> = {
+  full: { text: 'Quase Lotada', color: 'bg-red-100 text-red-800' },
+  moderate: { text: 'Moderada', color: 'bg-yellow-100 text-yellow-800' },
+  available: { text: 'Disponível', color: 'bg-green-100 text-green-800' },
+  undefined: { text: 'Capacidade não definida', color: 'bg-muted text-muted-foreground' },
+};
 
 interface Class {
   id: string;
   name: string;
   description?: string;
-  max_capacity: number;
+  max_capacity: number | null;
   color: string;
   class_teachers?: Array<{
     teacher_id: string;
@@ -44,20 +52,6 @@ export const ClassTable: React.FC<ClassTableProps> = ({
       return cls.class_teachers.map(ct => ct.teachers.full_name).join(', ');
     }
     return 'Sem professor';
-  };
-
-  const getStatusColor = (studentCount: number, maxCapacity: number) => {
-    const percentage = studentCount / maxCapacity;
-    if (percentage >= 0.9) return 'bg-red-100 text-red-800'; // Quase lotada
-    if (percentage >= 0.7) return 'bg-yellow-100 text-yellow-800'; // Moderada
-    return 'bg-green-100 text-green-800'; // Disponível
-  };
-
-  const getStatusText = (studentCount: number, maxCapacity: number) => {
-    const percentage = studentCount / maxCapacity;
-    if (percentage >= 0.9) return 'Quase Lotada';
-    if (percentage >= 0.7) return 'Moderada';
-    return 'Disponível';
   };
 
   return (
@@ -95,6 +89,7 @@ export const ClassTable: React.FC<ClassTableProps> = ({
             ) : (
               paginated.map((cls) => {
                 const studentCount = cls.student_count || 0;
+                const occupancy = OCCUPANCY_BADGE[classOccupancyLabel(studentCount, cls.max_capacity)];
                 return (
                   <TableRow key={cls.id}>
                     <TableCell>
@@ -110,13 +105,11 @@ export const ClassTable: React.FC<ClassTableProps> = ({
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <Users className="h-4 w-4 text-muted-foreground" />
-                        {studentCount}/{cls.max_capacity}
+                        <span>{`${studentCount}/${classCapacity(cls.max_capacity) ?? '—'}`}</span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge className={getStatusColor(studentCount, cls.max_capacity)}>
-                        {getStatusText(studentCount, cls.max_capacity)}
-                      </Badge>
+                      <Badge className={occupancy.color}>{occupancy.text}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
@@ -133,6 +126,7 @@ export const ClassTable: React.FC<ClassTableProps> = ({
                               variant="ghost"
                               size="sm"
                               className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                              aria-label={`Excluir turma ${cls.name}`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -142,15 +136,11 @@ export const ClassTable: React.FC<ClassTableProps> = ({
                               <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
                               <AlertDialogDescription>
                                 Tem certeza que deseja excluir a turma "{cls.name}"? Esta ação não pode ser desfeita.
-                                {studentCount > 0 && " Não é possível excluir uma turma com alunos matriculados."}
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction 
-                                onClick={() => onDelete(cls.id)}
-                                disabled={studentCount > 0}
-                              >
+                              <AlertDialogAction onClick={() => onDelete(cls.id)}>
                                 Excluir
                               </AlertDialogAction>
                             </AlertDialogFooter>
