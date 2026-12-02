@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
+import { useLandingSeo } from "@/hooks/use-landing-seo";
 
 function LegalPage({ title }: { title: string }) {
+  useLandingSeo();
   return (
     <div className="min-h-screen bg-white px-4 py-16">
       <div className="max-w-2xl mx-auto space-y-6">

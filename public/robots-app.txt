@@ -1,0 +1,4 @@
+# robots.txt do app (app.classcash.com.br). Rastreio PERMITIDO de propósito: o buscador precisa abrir as páginas para
+# ler o "noindex" (cabeçalho X-Robots-Tag e meta robots). Um "Disallow: /" esconderia o noindex.
+User-agent: *
+Allow: /

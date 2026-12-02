@@ -1,5 +1,20 @@
 {
+  "headers": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "app.classcash.com.br" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "class-cash-tan.vercel.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    }
+  ],
   "rewrites": [
+    { "source": "/robots.txt", "has": [{ "type": "host", "value": "app.classcash.com.br" }], "destination": "/robots-app.txt" },
+    { "source": "/robots.txt", "has": [{ "type": "host", "value": "class-cash-tan.vercel.app" }], "destination": "/robots-app.txt" },
+    { "source": "/robots.txt", "destination": "/robots-landing.txt" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

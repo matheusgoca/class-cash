@@ -1,3 +1,4 @@
+import { useLandingSeo } from "@/hooks/use-landing-seo";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,12 @@ function Navbar() {
           </div>
 
           {/* Mobile menu button */}
-          <button className="md:hidden" onClick={() => setMenuOpen(!menuOpen)}>
+          <button
+            className="md:hidden"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
+            aria-expanded={menuOpen}
+          >
             {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
@@ -360,6 +366,7 @@ function Footer() {
 
 // ─── Main Landing Page ────────────────────────────────────────────────────────
 const Landing = () => {
+  useLandingSeo();
   return (
     <div className="min-h-screen">
       <Navbar />

@@ -1,0 +1,5 @@
+# robots.txt da landing (classcash.com.br). Servido em /robots.txt pelo rewrite por host do vercel.json.
+User-agent: *
+Allow: /
+
+Sitemap: https://classcash.com.br/sitemap.xml
