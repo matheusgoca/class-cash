@@ -10,7 +10,7 @@
 - **`/termos` e `/privacidade` em noindex até haver conteúdo** (`NOINDEX_LANDING_PATHS` em `src/lib/seo.ts`; meta posta pelo hook, no navegador, então `curl` não a mostra). **O conteúdo dessas duas páginas é pré-requisito para Analytics e para o cadastro de responsáveis.** Quando existir: tirar da lista, devolver ao sitemap e ajustar `seoConfig.test.ts`.
 - **Verificado depois do deploy:** os 7 `curl` (raiz, www, app, os dois `robots.txt`, sitemap e `class-cash-tan.vercel.app`) como esperado; landing, `/termos` e `/privacidade` conferidas no navegador. O app foi conferido só por HTTP (página e bundle 200): falta abrir no navegador.
 
-**Proposta, aguarda o PM: PR de desempenho da landing** (Lighthouse local 41 antes do #88)
+**Proposta, aguarda o PM: PR de desempenho da landing** (Lighthouse local 41, medido na sessão do PR #88)
 1. Separar o carregamento por rota (`React.lazy`), para a landing não baixar o bundle do app (maior ganho).
 2. Contraste dos selos da tela ilustrativa e de um `muted-foreground` da landing.
 3. `Button asChild` no lugar de botão dentro de link.
