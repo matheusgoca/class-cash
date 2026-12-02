@@ -16,7 +16,7 @@
 3. `Button asChild` no lugar de botão dentro de link.
 
 **Obs.:** os previews da Vercel exigem login (Vercel Authentication), então `curl` no preview só mostra o redirecionamento.
-**Obs. (Windows):** com os arquivos de `scripts/seed/` em CRLF, `seed.test.mjs` não carrega localmente (`SyntaxError`); no CI (Linux) passa.
+**Windows:** `npm run test:dates` roda também no Windows (02/12); falha de execução da suíte aparece separada de teste que depende da data.
 
 ## 01/12 (fim do dia): novo Dashboard
 
