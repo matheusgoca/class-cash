@@ -1,0 +1,3 @@
+# Quebra de linha LF em todo checkout, inclusive no Windows (core.autocrlf=true quebrava os .mjs com shebang no vitest).
+# text=auto: o Git continua detectando os arquivos binários e não os converte.
+* text=auto eol=lf
