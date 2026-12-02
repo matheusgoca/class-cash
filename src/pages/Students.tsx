@@ -14,9 +14,12 @@ import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { PlanLimitBanner } from '@/components/PlanLimitBanner';
 import { isOverPlanLimit, STARTER_LIMITS } from '@/lib/planLimits';
 import { toDateStr } from '@/lib/dateUtils';
+import { useRole } from '@/hooks/use-role';
+import { deleteStudentSafely, fetchLinkedStudentIds, inactivateStudent } from '@/lib/studentLinks';
 
 const Students = () => {
   const { schoolId, school } = useSchool();
+  const { isTeacher } = useRole();
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -69,6 +72,18 @@ const Students = () => {
       // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
       const contractsData = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildContracts>>['data']>[number]>(buildContracts, { label: 'contratos ativos' });
 
+      // Vínculos decidem entre Excluir e Inativar. Sem a resposta, ninguém é tratado como "sem histórico".
+      let linkedIds: Set<string> | null = null;
+      try {
+        linkedIds = await fetchLinkedStudentIds(supabase, schoolId);
+      } catch {
+        toast({
+          title: 'Erro',
+          description: 'Não foi possível verificar o histórico dos alunos; a exclusão fica indisponível até recarregar.',
+          variant: 'destructive',
+        });
+      }
+
       // Merge student data with enrollment and active-contract data
       const studentsWithClasses = (studentsData || []).map(student => {
         const enrollment = (enrollmentsData || []).find((e: any) => e.student_id === student.id);
@@ -77,6 +92,7 @@ const Students = () => {
           enrollment_class_id: enrollment?.classes?.id,
           enrollment_class_name: enrollment?.classes?.name,
           active_contracts: (contractsData || []).filter((c: any) => c.student_id === student.id),
+          hasHistory: linkedIds === null || linkedIds.has(student.id),
         };
       });
 
@@ -200,26 +216,38 @@ const Students = () => {
     setIsFormOpen(true);
   };
 
-  const handleDelete = async (studentId) => {
+  const runStudentAction = async (
+    action: typeof deleteStudentSafely,
+    studentId: string,
+    texts: { success: string; failTitle: string; failure: string },
+  ) => {
     try {
-      const { error } = await supabase
-        .from('students')
-        .delete()
-        .eq('id', studentId)
-        .eq('school_id', schoolId);
-
-      if (error) throw error;
-
-      toast({ title: 'Sucesso', description: 'Aluno excluído com sucesso!' });
+      const result = await action(supabase, schoolId, studentId);
+      if (result.ok === false) {
+        toast({ title: texts.failTitle, description: result.message, variant: 'destructive' });
+      } else {
+        toast({ title: 'Sucesso', description: texts.success });
+      }
+      // Recarrega também na falha: o histórico pode ter mudado desde a última carga.
       fetchStudents();
-    } catch (error: any) {
-      toast({
-        title: 'Erro',
-        description: getFriendlyErrorMessage(error, 'Erro ao excluir aluno: ' + error.message),
-        variant: 'destructive',
-      });
+    } catch {
+      toast({ title: texts.failTitle, description: texts.failure, variant: 'destructive' });
     }
   };
+
+  const handleDelete = (studentId: string) =>
+    runStudentAction(deleteStudentSafely, studentId, {
+      success: 'Aluno excluído com sucesso!',
+      failTitle: 'Aluno não excluído',
+      failure: 'Não foi possível excluir o aluno. Tente novamente.',
+    });
+
+  const handleInactivate = (studentId: string) =>
+    runStudentAction(inactivateStudent, studentId, {
+      success: 'Aluno inativado. O histórico foi mantido.',
+      failTitle: 'Aluno não inativado',
+      failure: 'Não foi possível inativar o aluno. Tente novamente.',
+    });
 
   // Item I: valor do contrato vigente ou referência da turma (meio período). Calculado aqui porque
   // as turmas e os contratos chegam por consultas separadas.
@@ -281,6 +309,8 @@ const Students = () => {
           classes={classes}
           onEdit={handleEdit}
           onDelete={handleDelete}
+          onInactivate={handleInactivate}
+          canRemove={!isTeacher}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           classFilter={classFilter}

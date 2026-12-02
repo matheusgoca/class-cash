@@ -26,6 +26,8 @@ interface Student {
   /** Item I: valor do contrato vigente ou referência da turma; calculado em Students.tsx. Os campos legados do cadastro do aluno não são mais exibidos. */
   tuition?: StudentTuitionView;
   status: 'active' | 'inactive';
+  /** Só `false` libera Excluir; ausente ou `true` = tem (ou pode ter) vínculo: oferece Inativar. */
+  hasHistory?: boolean;
 }
 
 interface StudentTableProps {
@@ -33,6 +35,9 @@ interface StudentTableProps {
   classes: any[];
   onEdit: (student: Student) => void;
   onDelete: (studentId: string) => void;
+  onInactivate?: (studentId: string) => void;
+  /** false = perfil que não pode excluir nem inativar. */
+  canRemove?: boolean;
   searchTerm: string;
   onSearchChange: (term: string) => void;
   classFilter: string;
@@ -44,6 +49,8 @@ export const StudentTable: React.FC<StudentTableProps> = ({
   classes,
   onEdit,
   onDelete,
+  onInactivate,
+  canRemove = true,
   searchTerm,
   onSearchChange,
   classFilter,
@@ -149,12 +156,37 @@ export const StudentTable: React.FC<StudentTableProps> = ({
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
+                      {canRemove && student.hasHistory !== false && student.status === 'active' && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button variant="ghost" size="sm" aria-label={`Inativar aluno ${student.full_name}`}>
+                              Inativar
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Inativar aluno</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                "{student.full_name}" tem histórico (turma, contrato, mensalidade, renegociação ou serviço) e não
+                                pode ser excluído. Ao inativar, o histórico é mantido. Contratos e mensalidades não são alterados:
+                                se o aluno saiu, cancele o contrato na tela Contratos.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => onInactivate?.(student.id)}>Inativar</AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
+                      {canRemove && student.hasHistory === false && (
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            aria-label={`Excluir aluno ${student.full_name}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -174,6 +206,7 @@ export const StudentTable: React.FC<StudentTableProps> = ({
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
