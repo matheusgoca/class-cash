@@ -4,6 +4,7 @@
 // delinquency.ts. Datas de negócio em America/Sao_Paulo (o `today` vem de todaySaoPaulo()).
 import { calculateMonthlyBalance } from "./financialBalance";
 import { parseLocalDate } from "./dateUtils";
+import { isContractInForceToday } from "./contractVigency";
 
 /** Mês 'yyyy-MM' → ano e mês 0-indexed (como Date#getMonth()). */
 export function parseMonthKey(key: string): { year: number; month: number } {
@@ -165,7 +166,7 @@ export interface SchoolBase {
 }
 
 /**
- * Base da escola hoje. Contrato ativo = status 'active' e em vigor hoje (início ≤ hoje ≤ fim). Turma sem `max_capacity`
+ * Base da escola hoje. Contrato ativo = em vigor hoje (isContractInForceToday, a mesma regra da tela Contratos). Turma sem `max_capacity`
  * (ou ≤ 0) = capacidade não definida: fica fora da capacidade total (sem capacidade inventada, como em classHealth.ts).
  */
 export function computeSchoolBase({
@@ -184,7 +185,7 @@ export function computeSchoolBase({
   today: string;
 }): SchoolBase {
   const active = students.filter((s) => s.status === "active");
-  const inForce = contracts.filter((c) => c.status === "active" && c.start_date <= today && c.end_date >= today);
+  const inForce = contracts.filter((c) => isContractInForceToday(c, today));
   const withContract = new Set(inForce.map((c) => c.student_id));
   const scholarship = new Set(inForce.filter((c) => Number(c.final_amount) === 0 && c.final_amount !== null && c.final_amount !== undefined).map((c) => c.student_id));
   const capacities = classes.map((c) => (c.max_capacity && c.max_capacity > 0 ? c.max_capacity : null));
