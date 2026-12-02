@@ -14,7 +14,8 @@ import { ArrowUpDown, Edit, CheckCircle, Search, RefreshCw, Undo2 } from "lucide
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
-import { isTuitionOverdue, calculateTuitionWithPenalty, getTuitionValue } from "@/lib/calculations";
+import { calculateTuitionWithPenalty, getTuitionValue } from "@/lib/calculations";
+import { isTuitionLate } from "@/lib/delinquency";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { useSchool } from "@/contexts/SchoolContext";
 import { PaymentConfirmModal, PaymentConfirmData } from "@/components/tuitions/PaymentConfirmModal";
@@ -126,7 +127,7 @@ export function TuitionTable({ data, loading, onEdit, onRefresh, onRenegotiate, 
   const getClassName = (t: TuitionData) => t.contracts?.classes?.name || 'Sem turma';
 
   const getStatusBadge = (tuition: TuitionData) => {
-    const isOverdue = isTuitionOverdue(tuition.due_date, tuition.status);
+    const isOverdue = isTuitionLate(tuition);
     const status = isOverdue ? "overdue" : tuition.status;
 
     // Bolsa 100% (bloco H): nasce paga no servidor; o selo a distingue da paga de verdade.
@@ -240,7 +241,7 @@ export function TuitionTable({ data, loading, onEdit, onRefresh, onRenegotiate, 
   const filteredData = data.filter(t => {
     const effectiveStatus = t.status === 'paid' && isScholarshipTuition(t)
       ? 'scholarship'
-      : isTuitionOverdue(t.due_date, t.status) ? 'overdue' : t.status;
+      : isTuitionLate(t) ? 'overdue' : t.status;
     const matchesSearch = !search || (t.students?.full_name ?? '').toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === 'all' || effectiveStatus === statusFilter;
     const matchesMonth  = monthFilter === 'all' || t.due_date.startsWith(monthFilter);
@@ -484,8 +485,8 @@ export function TuitionTable({ data, loading, onEdit, onRefresh, onRenegotiate, 
             </TableHeader>
             <TableBody>
               {paginatedData.map((tuition, index) => {
-                const isOverdue = isTuitionOverdue(tuition.due_date, tuition.status);
-                const canMarkAsPaid = tuition.status === "pending" || isOverdue;
+                const isOverdue = isTuitionLate(tuition);
+                const canMarkAsPaid = tuition.status === "pending" || tuition.status === "overdue";
                 const turmaName = getClassName(tuition);
                 const showGroupHeader = groupByClass && (index === 0 || getClassName(paginatedData[index - 1]) !== turmaName);
                 const groupTotal = groupTotals[turmaName];

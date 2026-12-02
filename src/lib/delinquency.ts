@@ -10,7 +10,7 @@
 //  - sem nada vencido na janela: taxa null ("Sem histórico de cobrança"), nunca 0%.
 import { getTuitionValue } from "./calculations";
 import { isScholarshipTuition } from "./scholarship";
-import { addDaysToDateStr, toDateStr } from "./dateUtils";
+import { addDaysToDateStr, todaySaoPaulo, toDateStr } from "./dateUtils";
 
 export const NO_BILLING_HISTORY = "Sem histórico de cobrança";
 
@@ -59,6 +59,17 @@ export function delinquencyServerRange(window: DateWindow, today: string): DateW
   const yesterday = addDaysToDateStr(today, -1);
   const end = window.end < yesterday ? window.end : yesterday;
   return end < window.start ? null : { start: window.start, end };
+}
+
+/**
+ * "Mensalidade atrasada", a mesma ideia da base abaixo sem janela: em aberto, sem bolsa 100% e com vencimento antes de
+ * hoje em São Paulo. Despesas e cobranças de serviço continuam em isTuitionOverdue (calculations.ts).
+ */
+export function isTuitionLate(
+  t: { status: string; due_date: string; payment_method?: string | null },
+  today: string = todaySaoPaulo(),
+): boolean {
+  return (t.status === "pending" || t.status === "overdue") && !isScholarshipTuition(t) && t.due_date < today;
 }
 
 /** A mensalidade entra na base (já venceu na janela, sem cancelada e sem bolsa)? */

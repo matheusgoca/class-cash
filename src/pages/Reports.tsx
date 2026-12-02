@@ -18,11 +18,11 @@ import { ClassProfitability } from "@/components/reports/ClassProfitability";
 import { PaginationCompact } from "@/components/ui/pagination-compact";
 import { useSchool } from "@/contexts/SchoolContext";
 import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
-import { getTuitionValue, isTuitionOverdue } from "@/lib/calculations";
+import { getTuitionValue } from "@/lib/calculations";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { summarizeTuitions } from "@/lib/tuitionSummary";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
-import { computeDelinquency, formatDelinquencyRate, isDelinquent, rollingMonthsWindow, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
+import { computeDelinquency, formatDelinquencyRate, isDelinquent, isTuitionLate, rollingMonthsWindow, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
 import { currentMonthSaoPaulo, todaySaoPaulo } from "@/lib/dateUtils";
 import { MonthSelect } from "@/components/common/MonthSelect";
 import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
@@ -196,7 +196,7 @@ const Reports = () => {
       }, {});
 
       const formattedData: TuitionReport[] = (tuitionsRes.data || []).map((item: any) => {
-        const isOverdue = isTuitionOverdue(item.due_date, item.status);
+        const isOverdue = isTuitionLate(item);
         const contractClass = contractClassMap[item.contract_id];
         return {
           id: item.id,
