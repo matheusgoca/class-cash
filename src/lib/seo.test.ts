@@ -32,6 +32,31 @@ describe("SEO da landing por rota", () => {
   });
 });
 
+describe("noindex das páginas legais em elaboração", () => {
+  const robots = () => [...document.head.querySelectorAll('meta[name="robots"]')].map((m) => m.getAttribute("content"));
+
+  it("/termos e /privacidade ganham noindex e perdem ao sair da página", () => {
+    for (const p of ["/termos", "/Privacidade/"]) {
+      const cleanup = applyLandingPageSeo(document, p);
+      expect(robots()).toEqual(["noindex"]);
+      cleanup();
+      expect(robots()).toEqual([]);
+    }
+  });
+  it("a landing não ganha meta robots, nem depois de passar por /termos", () => {
+    applyLandingPageSeo(document, "/termos")();
+    applyLandingPageSeo(document, "/");
+    expect(robots()).toEqual([]);
+  });
+  it("no host do app mantém a meta do host, sem duplicar nem remover", () => {
+    applyHostRobotsMeta(document, "app.classcash.com.br");
+    const cleanup = applyLandingPageSeo(document, "/termos");
+    expect(robots()).toEqual([APP_ROBOTS]);
+    cleanup();
+    expect(robots()).toEqual([APP_ROBOTS]);
+  });
+});
+
 describe("noindex por host", () => {
   it("só nos hosts do app", () => {
     expect(robotsMetaFor("app.classcash.com.br")).toBe(APP_ROBOTS);

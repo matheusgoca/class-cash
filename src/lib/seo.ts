@@ -16,6 +16,9 @@ const TITLES: Record<string, string> = {
   "/privacidade": "Política de Privacidade | Class Cash",
 };
 
+/** Páginas públicas ainda sem conteúdo ("em elaboração"): fora do sitemap e com noindex até o texto existir. */
+export const NOINDEX_LANDING_PATHS: readonly string[] = ["/privacidade", "/termos"];
+
 const normalize = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, "") || "/";
 
 /** Título e canonical da página pública da landing; null fora das rotas públicas. */
@@ -40,7 +43,7 @@ export function applyHostRobotsMeta(doc: Document, hostname: string): void {
   doc.head.appendChild(m);
 }
 
-/** Aplica título e canonical da rota pública; devolve a limpeza (remove o canonical ao sair da página). */
+/** Aplica título, canonical e o noindex das páginas em elaboração; devolve a limpeza (remove ao sair da página). */
 export function applyLandingPageSeo(doc: Document, pathname: string): () => void {
   const seo = landingPageSeo(pathname);
   if (!seo) return () => {};
@@ -54,7 +57,16 @@ export function applyLandingPageSeo(doc: Document, pathname: string): () => void
   }
   link.href = seo.canonical;
   const created = link;
+  // No app a meta do host (applyHostRobotsMeta) já existe: não duplica nem remove.
+  let robots: HTMLMetaElement | null = null;
+  if (NOINDEX_LANDING_PATHS.includes(normalize(pathname)) && !doc.head.querySelector('meta[name="robots"]')) {
+    robots = doc.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex";
+    doc.head.appendChild(robots);
+  }
   return () => {
+    robots?.remove();
     created.remove();
     doc.title = previousTitle;
   };

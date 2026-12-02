@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { APP_HOSTS, LANDING_PATHS } from "./hostRouting";
-import { APP_ROBOTS, LANDING_ORIGIN } from "./seo";
+import { APP_ROBOTS, LANDING_ORIGIN, NOINDEX_LANDING_PATHS } from "./seo";
 
 const root = resolve(__dirname, "../..");
 const read = (f: string) => readFileSync(resolve(root, f), "utf8");
@@ -48,10 +48,17 @@ describe("robots e sitemap", () => {
     expect(landing).toMatch(/^Allow: \/$/m);
     expect(landing).toContain(`Sitemap: ${LANDING_ORIGIN}/sitemap.xml`);
   });
-  it("sitemap tem exatamente as rotas públicas da landing", () => {
+  it("sitemap tem exatamente as rotas públicas indexáveis da landing (sem as de noindex)", () => {
     const locs = [...read("public/sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    const expected = LANDING_PATHS.map((p) => (p === "/" ? `${LANDING_ORIGIN}/` : `${LANDING_ORIGIN}${p}`));
+    const expected = LANDING_PATHS.filter((p) => !NOINDEX_LANDING_PATHS.includes(p)).map((p) =>
+      p === "/" ? `${LANDING_ORIGIN}/` : `${LANDING_ORIGIN}${p}`,
+    );
     expect([...locs].sort()).toEqual([...expected].sort());
+    expect(locs).toEqual([`${LANDING_ORIGIN}/`]);
+  });
+  it("as rotas de noindex são páginas públicas da landing", () => {
+    expect([...NOINDEX_LANDING_PATHS].sort()).toEqual(["/privacidade", "/termos"]);
+    for (const p of NOINDEX_LANDING_PATHS) expect(LANDING_PATHS).toContain(p);
   });
 });
 
@@ -66,6 +73,16 @@ describe("index.html", () => {
   it("sem canonical fixo (é por rota, em seo.ts) e sem meta robots fixa (o HTML é compartilhado com o app)", () => {
     expect(html).not.toMatch(/rel="canonical"/);
     expect(html).not.toMatch(/<meta name="robots"/);
+  });
+  it("título e descrição aprovados, iguais no HTML, no Open Graph e no Twitter", () => {
+    const title = "Class Cash | Gestão financeira para escolas";
+    const description =
+      "Saiba quanto sua escola ganha, turma por turma: mensalidades, inadimplência, salários e despesas num só lugar.";
+    expect(html).toContain(`<title>${title}</title>`);
+    expect([meta("property", "og:title"), meta("name", "twitter:title")]).toEqual([title, title]);
+    expect([meta("name", "description"), meta("property", "og:description"), meta("name", "twitter:description")]).toEqual(
+      [description, description, description],
+    );
   });
   it("Open Graph completo, com a imagem social de 1200×630", () => {
     expect(meta("property", "og:url")).toBe(`${LANDING_ORIGIN}/`);
