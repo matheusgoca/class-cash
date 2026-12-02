@@ -1,11 +1,29 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
+**Atualizado em:** 2026-12-02 (`main` com os PRs #92 a #96 mergeados; baseline do CI em 903 testes: `ci-baseline.json` é a fonte).
+
+- **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
+- **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
+- **#94** cancelar e suspender contrato com segurança (migration `20261202190000`, aplicada).
+- **#95** renegociação validada no servidor e multa explícita (migration `20261202200000`, aplicada). Baseline após o #95: 861.
+- **#96** exclusões seguras de aluno e turma, e status de lotação igual ao do Dashboard (sem migration). Baseline: 903.
+
+## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
+
+- Status do contrato não muda quando ele termina.
+- Mudar o valor do contrato não propaga para o `final_amount` de renovação ou renegociação.
+- Não há como desfazer uma renegociação.
+- Falta restrição no banco para mensalidade paga.
+- O servidor da renegociação aceita qualquer mensalidade aberta do aluno, não só "todas as atrasadas" que a tela envia.
+- Aviso de multa na renegociação sem verificação visual (só teste automatizado).
+- `rodada3_matrix.sql` teve os valores ajustados e não foi reexecutada.
+- Mudar o valor do contrato mostra a mensagem de permissão no lugar errado (`update_contract_amounts` levanta `NOT_ALLOWED`, traduzido como preferências de notificação). Corrigir no PR de layout de Contratos.
+- Achado no #96: `service_charges` e `student_services` seguem com exclusão em cascata a partir do aluno; a barreira é só do app (`studentLinks.ts`). Fechar pede migration.
+- Achado no #96: o formulário de turma preenche capacidade 30 ao editar turma sem capacidade, e salvar grava esse valor.
 
 ## 02/12 (tarde): renegociação validada no servidor
 
 - Migration `20261202200000_renegotiate_validation.sql`, aplicada antes do merge. Matriz `renegotiation_matrix.sql` em `BEGIN … ROLLBACK`.
-- `rodada3_matrix.sql` teve os valores ajustados, mas não foi reexecutada (é uma matriz de antes/depois de migration já aplicada).
 
 ## 02/12 (tarde): cancelar e suspender contrato com segurança
 
@@ -223,9 +241,6 @@ Achado sobre `enrollments`: a S4c não a toca (só a importação a escreve). Pr
 
 ## Dívidas técnicas abertas (registradas no S6b, 25/11; origem: ensaio geral)
 Nada disso bloqueia o cadastro real do Pensar (os bloqueios viraram os blocos B, C, D e H do S6b); ficam para depois, em ordem aproximada de valor.
-- **Renegociação: o servidor aceita qualquer mensalidade aberta do aluno** (registrada em 02/12, não implementar sem decisão do PM), não só "todas as atrasadas" que a tela envia. Fica assim por enquanto.
-- **Aviso de multa na renegociação sem verificação visual** (02/12): coberto só por teste automatizado.
-- **Mensagem de permissão no lugar errado na edição do valor do contrato** (02/12): `update_contract_amounts` levanta `NOT_ALLOWED`, que o `friendlyError` traduz com o texto de preferências de notificação. Corrigir no PR de layout de Contratos.
 - **Categorias de despesa padrão para escolas novas.** Hoje a escola nasce com 0 categorias e só o admin cria; `category_id` é obrigatório em despesas e moldes. Propor um conjunto padrão (água, luz, internet, IPTU, aluguel, coordenação, manutenção, marketing, material didático, outros), criado na criação da escola e, por script com autorização, nas escolas existentes que estiverem sem categorias (o Pensar está).
 - **Contrato de origem continua `active` depois de renovar.** Desenho atual (o sucessor é identificado por `renewed_from_id`), mas superconta a ocupação por turma na prévia do lote seguinte (`activeByClass` soma origem e sucessor) e deixa aluno com 2 contratos ativos. Opções: encerrar a origem ao renovar (novo estado ou `cancelled` sem cancelar mensalidades) ou excluir origens já renovadas da contagem de capacidade.
 - **`enrollments` não é atualizada pelo lote de rematrícula.** O gráfico "alunos por turma" lê `enrollments` e já diverge dos contratos ativos em algumas turmas da escola de teste. Atualizar no `renew_contracts` (troca de turma) ou migrar o gráfico para contratos.
