@@ -19,7 +19,7 @@
 - `rodada3_matrix.sql` teve os valores ajustados e não foi reexecutada.
 - Mudar o valor do contrato mostra a mensagem de permissão no lugar errado (`update_contract_amounts` levanta `NOT_ALLOWED`, traduzido como preferências de notificação). Corrigir no PR de layout de Contratos.
 - Achado no #96: `service_charges` e `student_services` seguem com exclusão em cascata a partir do aluno; a barreira é só do app (`studentLinks.ts`). Fechar pede migration.
-- Achado no #96: o formulário de turma preenche capacidade 30 ao editar turma sem capacidade, e salvar grava esse valor.
+- A importação de turmas sem capacidade e o default da coluna `classes.max_capacity` no banco ainda gravam 30 (o formulário já grava vazio).
 
 ## 02/12 (tarde): renegociação validada no servidor
 
