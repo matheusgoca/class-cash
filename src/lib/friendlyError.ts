@@ -64,6 +64,10 @@ export function getFriendlyErrorMessage(error: any, fallback?: string): string {
     // Edição de valor do contrato (S6b, bloco B)
     INVALID_AMOUNT: 'O valor da mensalidade precisa ser maior que zero e no máximo R$ 30.000,00.',
     INVALID_DISCOUNT: 'O desconto precisa estar entre 0% e 100%.',
+    // Cancelamento de contrato (RPC cancel_contract)
+    CONTRACT_NOT_ALLOWED: 'Seu perfil não tem permissão para cancelar contratos desta escola.',
+    CONTRACT_NOT_FOUND: 'Contrato não encontrado. Atualize a página e tente de novo.',
+    CONTRACT_ALREADY_CANCELLED: 'Este contrato já está cancelado. Atualize a página.',
     INVALID_PREFERENCES: 'Não foi possível ler as preferências enviadas. Recarregue a página e tente de novo.',
   };
   if (rpcMessages[message.trim()]) {

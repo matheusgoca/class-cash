@@ -24,6 +24,8 @@ import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { toDateStr } from "@/lib/dateUtils";
 import { nextTerm } from "@/lib/renewal";
 
+const STATUS_LABELS = { active: "Ativo", suspended: "Suspenso", cancelled: "Cancelado" } as const;
+
 const contractSchema = z
   .object({
     student_id:     z.string().min(1, "Aluno é obrigatório"),
@@ -254,7 +256,10 @@ export function ContractForm({ contract, onSubmit, onCancel }: ContractFormProps
           if (amountsError) throw amountsError;
         }
         // Demais campos pelo update direto (valor e desconto já foram pelo RPC; não regravar para não confundir o final_amount antigo).
-        const { monthly_amount: _monthly, discount: _discount, ...otherFields } = contractData;
+        // O status só vai quando muda (reativação): cancelar e suspender são do menu "…", e um formulário aberto antes
+        // dessas ações não pode desfazê-las.
+        const { monthly_amount: _monthly, discount: _discount, status, ...unchangedStatusFields } = contractData;
+        const otherFields = status === contract.status ? unchangedStatusFields : { ...unchangedStatusFields, status };
         const { error } = await supabase
           .from('contracts')
           .update(otherFields)
@@ -587,21 +592,30 @@ export function ContractForm({ contract, onSubmit, onCancel }: ContractFormProps
         <p className="text-2xl font-bold">{fmt(previewFinalValue)}</p>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="status">Status *</Label>
-        <Select
-          onValueChange={(value) => setValue("status", value as "active" | "suspended" | "cancelled")}
-          defaultValue={contract?.status || "active"}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Ativo</SelectItem>
-            <SelectItem value="suspended">Suspenso</SelectItem>
-            <SelectItem value="cancelled">Cancelado</SelectItem>
-          </SelectContent>
-        </Select>
+      {/* Cancelar e suspender ficam só no menu "…" da lista (com confirmação). Aqui, no máximo, reativar um suspenso. */}
+      <div className="space-y-2" data-testid="contract-status">
+        <Label htmlFor="status">Status</Label>
+        {contract?.status === "suspended" ? (
+          <Select
+            onValueChange={(value) => setValue("status", value as "active" | "suspended")}
+            defaultValue="suspended"
+          >
+            <SelectTrigger id="status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="suspended">Suspenso</SelectItem>
+              <SelectItem value="active">Ativo</SelectItem>
+            </SelectContent>
+          </Select>
+        ) : (
+          <>
+            <p className="text-sm font-medium">{STATUS_LABELS[(contract?.status ?? "active") as keyof typeof STATUS_LABELS]}</p>
+            {contract?.status !== "cancelled" && (
+              <p className="text-xs text-muted-foreground">Para suspender ou cancelar, use o menu “…” na lista de contratos.</p>
+            )}
+          </>
+        )}
         {errors.status && (
           <p className="text-sm text-destructive">{errors.status.message}</p>
         )}
