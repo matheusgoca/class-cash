@@ -22,6 +22,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   MoreHorizontal,
   Edit,
   Pause,
@@ -36,7 +46,6 @@ import { format, parseISO } from "date-fns";
 import { generateTuitions } from "@/lib/generateTuitions";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { useSchool } from "@/contexts/SchoolContext";
-import { toDateStr } from "@/lib/dateUtils";
 
 interface ContractData {
   id: string;
@@ -64,12 +73,27 @@ interface ContractTableProps {
   onRefresh: () => void;
 }
 
+// Ações que pedem confirmação, com o efeito de cada uma sobre as mensalidades.
+const CONFIRMATIONS = {
+  cancelled: {
+    title: "Cancelar contrato?",
+    effect: "As mensalidades pendentes com vencimento futuro deste contrato serão canceladas. As atrasadas e as parcelas de renegociação permanecem.",
+    action: "Cancelar contrato",
+  },
+  suspended: {
+    title: "Suspender contrato?",
+    effect: "A suspensão não altera as mensalidades deste contrato.",
+    action: "Suspender contrato",
+  },
+} as const;
+
 export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTableProps) {
   const { toast } = useToast();
   const { schoolId } = useSchool();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [pending, setPending] = useState<{ contract: ContractData; status: keyof typeof CONFIRMATIONS } | null>(null);
 
   const filtered = useMemo(() => data.filter(c => {
     const matchesSearch = !search || (c.students?.full_name ?? '').toLowerCase().includes(search.toLowerCase());
@@ -111,32 +135,23 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
           }
         }
       }
-      const { error } = await supabase
-        .from('contracts')
-        .update({ status: newStatus })
-        .eq('id', contractId)
-        .eq('school_id', schoolId);
-
-      if (error) throw error;
-
-      // Cancelar o contrato (não suspender — é temporário) também cancela as
-      // mensalidades futuras ainda não vencidas geradas por ele. Sem isso,
-      // elas ficavam "pendentes" pra sempre e apareciam no relatório de
-      // inadimplência como se a família ainda devesse.
+      let description = `Contrato ${newStatus === 'active' ? 'ativado' : 'suspenso'} com sucesso`;
       if (newStatus === 'cancelled') {
-        await supabase
-          .from('tuitions')
-          .update({ status: 'cancelled' })
-          .eq('contract_id', contractId)
-          .eq('school_id', schoolId)
-          .eq('status', 'pending')
-          .gt('due_date', toDateStr(new Date()));
+        // RPC transacional: contrato e mensalidades futuras pendentes mudam juntos, ou nada muda.
+        const { data: result, error } = await supabase.rpc('cancel_contract' as never, { p_school_id: schoolId, p_contract_id: contractId } as never);
+        if (error) throw error;
+        const n = (result as { cancelled_tuitions: number } | null)?.cancelled_tuitions ?? 0;
+        description = `Contrato cancelado. ${n === 1 ? '1 mensalidade futura cancelada' : `${n} mensalidades futuras canceladas`}.`;
+      } else {
+        const { error } = await supabase
+          .from('contracts')
+          .update({ status: newStatus })
+          .eq('id', contractId)
+          .eq('school_id', schoolId);
+        if (error) throw error;
       }
 
-      toast({
-        title: "Sucesso",
-        description: `Contrato ${newStatus === 'active' ? 'ativado' : newStatus === 'suspended' ? 'suspenso' : 'cancelado'} com sucesso`,
-      });
+      toast({ title: "Sucesso", description });
 
       onRefresh();
     } catch (error) {
@@ -306,7 +321,7 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
 
                       {contract.status === "active" && (
                         <DropdownMenuItem 
-                          onClick={() => handleStatusChange(contract.id, "suspended")}
+                          onClick={() => setPending({ contract, status: "suspended" })}
                         >
                           <Pause className="mr-2 h-4 w-4" />
                           Suspender
@@ -324,7 +339,7 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
                       
                       {contract.status !== "cancelled" && (
                         <DropdownMenuItem 
-                          onClick={() => handleStatusChange(contract.id, "cancelled")}
+                          onClick={() => setPending({ contract, status: "cancelled" })}
                           className="text-destructive"
                         >
                           <X className="mr-2 h-4 w-4" />
@@ -341,6 +356,25 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
         </Table>
         )}
       </CardContent>
+
+      <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null); }}>
+        {pending && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{CONFIRMATIONS[pending.status].title}</AlertDialogTitle>
+              <AlertDialogDescription>
+                Contrato de {pending.contract.students?.full_name || "aluno sem nome"}. {CONFIRMATIONS[pending.status].effect}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Voltar</AlertDialogCancel>
+              <AlertDialogAction onClick={() => handleStatusChange(pending.contract.id, pending.status)}>
+                {CONFIRMATIONS[pending.status].action}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </Card>
   );
 }

@@ -2,6 +2,12 @@
 
 **Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
 
+## 02/12 (tarde): cancelar e suspender contrato com segurança
+
+- Cancelar contrato passa pela RPC `cancel_contract` (migration `20261202190000`, aplicada antes do merge). Parcelas de renegociação permanecem abertas (decisão do PM).
+- Matriz `supabase/tests/cancel_contract_matrix.sql` em `BEGIN … ROLLBACK`.
+- As matrizes que escolhem um usuário financeiro por consulta dependem de ele existir; a de cancelamento prepara o papel dentro da própria transação.
+
 ## 02/12: SEO da landing e noindex do app (em produção)
 
 **PR #88 mergeado** (merge `08c5739`, aprovado pelo PM com ajustes). Sem migration, função, secrets ou DNS; `hostRouting.ts` não mudou.
