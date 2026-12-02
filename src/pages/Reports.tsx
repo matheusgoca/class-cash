@@ -19,7 +19,8 @@ import { PaginationCompact } from "@/components/ui/pagination-compact";
 import { useSchool } from "@/contexts/SchoolContext";
 import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
 import { getTuitionValue, isTuitionOverdue } from "@/lib/calculations";
-import { isScholarshipTuition, SCHOLARSHIP_LABEL } from "@/lib/scholarship";
+import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
+import { summarizeTuitions } from "@/lib/tuitionSummary";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { computeDelinquency, formatDelinquencyRate, isDelinquent, rollingMonthsWindow, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
 import { currentMonthSaoPaulo, todaySaoPaulo } from "@/lib/dateUtils";
@@ -37,13 +38,17 @@ interface TuitionReport {
   class_name: string | null;
   amount: number;
   final_amount: number | null;
-  status: "pending" | "paid" | "overdue";
+  status: "pending" | "paid" | "overdue" | "cancelled";
   due_date: string;
   paid_date: string | null;
   description: string;
   /** Forma de pagamento; 'bolsa' marca a mensalidade de bolsa 100% (bloco H). */
   payment_method?: string | null;
 }
+
+/** Rótulo da mensalidade na exportação (CSV e Excel). */
+const tuitionStatusLabel = (status: TuitionReport["status"]) =>
+  ({ pending: "Pendente", paid: "Pago", overdue: "Atrasado", cancelled: "Cancelada" })[status] ?? status;
 
 interface ClassOption {
   id: string;
@@ -55,19 +60,6 @@ interface ReportFilters {
   endDate: string;
   classId: string;
   status: string;
-}
-
-interface ReportSummary {
-  total: number;
-  pending: number;
-  paid: number;
-  overdue: number;
-  /** Mensalidades de bolsa 100% (bloco H): contadas à parte, fora de "pagos". */
-  scholarship: number;
-  totalAmount: number;
-  pendingAmount: number;
-  paidAmount: number;
-  overdueAmount: number;
 }
 
 interface DefaulterRow {
@@ -214,7 +206,7 @@ const Reports = () => {
           class_name: contractClass?.name ?? null,
           amount: Number(item.amount),
           final_amount: item.final_amount === null || item.final_amount === undefined ? null : Number(item.final_amount),
-          status: isOverdue ? "overdue" : item.status as "pending" | "paid" | "overdue",
+          status: isOverdue ? "overdue" : item.status as TuitionReport["status"],
           due_date: item.due_date,
           paid_date: item.paid_date,
           description: item.description || "",
@@ -299,47 +291,6 @@ const Reports = () => {
     setCurrentPage(1);
   };
 
-  const calculateSummary = (): ReportSummary => {
-    const summary = filteredData.reduce(
-      (acc, item) => {
-        acc.total += 1;
-        acc.totalAmount += item.amount;
-        
-        switch (item.status) {
-          case "pending":
-            acc.pending += 1;
-            acc.pendingAmount += item.amount;
-            break;
-          case "paid":
-            if (isScholarshipTuition(item)) {
-              acc.scholarship += 1;
-            } else {
-              acc.paid += 1;
-              acc.paidAmount += item.amount;
-            }
-            break;
-          case "overdue":
-            acc.overdue += 1;
-            acc.overdueAmount += item.amount;
-            break;
-        }
-        return acc;
-      },
-      {
-        total: 0,
-        pending: 0,
-        paid: 0,
-        overdue: 0,
-        scholarship: 0,
-        totalAmount: 0,
-        pendingAmount: 0,
-        paidAmount: 0,
-        overdueAmount: 0
-      }
-    );
-    return summary;
-  };
-
   const handleSort = (field: keyof TuitionReport) => {
     if (sortField === field) {
       setSortDirection(sortDirection === "asc" ? "desc" : "asc");
@@ -368,6 +319,8 @@ const Reports = () => {
         return <Badge className="bg-paid text-success-foreground">Pago</Badge>;
       case "overdue":
         return <Badge className="bg-overdue text-danger-foreground">Atrasado</Badge>;
+      case "cancelled":
+        return <Badge variant="secondary">Cancelada</Badge>;
       default:
         return <Badge variant="secondary">{status}</Badge>;
     }
@@ -480,13 +433,13 @@ const Reports = () => {
       .filter((s) => s.status !== "cancelled")
       .reduce((sum, s) => sum + s.amount, 0);
 
-    const summary = calculateSummary();
+    const summary = summarizeTuitions(filteredData);
     const csvData = [
       ...filteredData.map(item => ({
         "Nome do Aluno": item.student_name,
         "Turma": item.class_name || "N/A",
         "Valor": item.amount,
-        "Status": item.status === "pending" ? "Pendente" : item.status === "paid" ? "Pago" : "Atrasado",
+        "Status": tuitionStatusLabel(item.status),
         "Data de Vencimento": formatDate(item.due_date),
         "Data de Pagamento": item.paid_date ? formatDate(item.paid_date) : "N/A",
         "Descrição": item.description
@@ -614,7 +567,7 @@ const Reports = () => {
       .filter((s) => s.status !== "cancelled")
       .reduce((sum, s) => sum + s.amount, 0);
 
-    const summary = calculateSummary();
+    const summary = summarizeTuitions(filteredData);
 
     const worksheetData = [
       ["Nome do Aluno", "Turma", "Valor", "Status", "Data de Vencimento", "Data de Pagamento", "Descrição"],
@@ -622,7 +575,7 @@ const Reports = () => {
         item.student_name,
         item.class_name || "N/A",
         item.amount,
-        item.status === "pending" ? "Pendente" : item.status === "paid" ? "Pago" : "Atrasado",
+        tuitionStatusLabel(item.status),
         formatDate(item.due_date),
         item.paid_date ? formatDate(item.paid_date) : "N/A",
         item.description
@@ -680,7 +633,7 @@ const Reports = () => {
     currentPage * itemsPerPage
   );
 
-  const summary = calculateSummary();
+  const summary = summarizeTuitions(filteredData);
 
   return (
     <div className="space-y-6">
@@ -705,7 +658,7 @@ const Reports = () => {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
+        <Card data-testid="reports-card-total">
           <CardHeader className="pb-3">
             <CardTitle className="font-medium text-sm text-muted-foreground">Total</CardTitle>
           </CardHeader>
@@ -727,7 +680,7 @@ const Reports = () => {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card data-testid="reports-card-paid">
           <CardHeader className="pb-3">
             <CardTitle className="font-medium text-sm text-muted-foreground flex items-center justify-between">
               Pagos
@@ -828,6 +781,7 @@ const Reports = () => {
                   <SelectItem value="pending">Pendente</SelectItem>
                   <SelectItem value="paid">Pago</SelectItem>
                   <SelectItem value="overdue">Atrasado</SelectItem>
+                  <SelectItem value="cancelled">Cancelada</SelectItem>
                 </SelectContent>
               </Select>
             </div>
