@@ -146,15 +146,15 @@ begin
   select string_agg(quote_literal(id::text), ',') into tids from (select id from public.tuitions where school_id = tst::uuid and student_id = ns::uuid and status in ('pending','overdue') limit 1) x;
   perform pg_temp.rec(d, 'N1 renegociação: created_by = quem chama, mesmo com p_created_by de outro usuário',
     pg_temp.run_after(a1::uuid,'authenticated',
-      'select public.renegotiate_tuitions('''||ns||'''::uuid, '''||tst||'''::uuid, array['||tids||']::uuid[], 100, 2, current_date + 30, ''teste'', '''||mst||'''::uuid)',
+      'select public.renegotiate_tuitions('''||ns||'''::uuid, '''||tst||'''::uuid, array['||tids||']::uuid[], 30000, 2, current_date + 30, ''teste'', '''||mst||'''::uuid)',
       'select created_by::text from public.renegotiations order by created_at desc limit 1'),
     case when d='antes' then mst else a1 end);
   perform pg_temp.rec(d, 'N2 renegociação com p_created_by nulo: created_by = quem chama',
     pg_temp.run_after(a1::uuid,'authenticated',
-      'select public.renegotiate_tuitions('''||ns||'''::uuid, '''||tst||'''::uuid, array['||tids||']::uuid[], 100, 2, current_date + 30, ''teste'', null)',
+      'select public.renegotiate_tuitions('''||ns||'''::uuid, '''||tst||'''::uuid, array['||tids||']::uuid[], 30000, 2, current_date + 30, ''teste'', null)',
       'select created_by::text from public.renegotiations order by created_at desc limit 1'),
     a1);
-  perform pg_temp.rec(d, 'N3 renegociação em escola alheia', pg_temp.run_w(a1::uuid,'aal1','select public.renegotiate_tuitions('''||ns||'''::uuid, '''||pen||'''::uuid, array['||tids||']::uuid[], 100, 2, current_date + 30, ''x'', null)'), 'ERR');
+  perform pg_temp.rec(d, 'N3 renegociação em escola alheia', pg_temp.run_w(a1::uuid,'aal1','select public.renegotiate_tuitions('''||ns||'''::uuid, '''||pen||'''::uuid, array['||tids||']::uuid[], 30000, 2, current_date + 30, ''x'', null)'), 'ERR');
 
   -- ===== D. Auditoria de profiles (contexto sem cliente) =====
   perform pg_temp.rec(d, 'U1 mudança de school_id gera 1 registro (profiles)', pg_temp.run_after(null,'postgres',

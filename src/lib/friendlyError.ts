@@ -68,6 +68,14 @@ export function getFriendlyErrorMessage(error: any, fallback?: string): string {
     CONTRACT_NOT_ALLOWED: 'Seu perfil não tem permissão para cancelar contratos desta escola.',
     CONTRACT_NOT_FOUND: 'Contrato não encontrado. Atualize a página e tente de novo.',
     CONTRACT_ALREADY_CANCELLED: 'Este contrato já está cancelado. Atualize a página.',
+    // Renegociação (RPC renegotiate_tuitions)
+    RENEG_NOT_ALLOWED: 'Seu perfil não tem permissão para renegociar mensalidades desta escola.',
+    RENEG_NO_TUITIONS: 'Nenhuma mensalidade selecionada para renegociar.',
+    RENEG_TUITIONS_CHANGED: 'Uma das mensalidades já foi paga, cancelada ou não é deste aluno. Atualize a tela e tente de novo.',
+    RENEG_INVALID_AMOUNT: 'O valor por parcela precisa ser maior que zero e no máximo R$ 30.000,00.',
+    RENEG_INVALID_INSTALLMENTS: 'O número de parcelas precisa ser de 1 a 12.',
+    RENEG_TOTAL_BELOW_DEBT: 'O total renegociado é menor que o valor em atraso.',
+    RENEG_PAST_DATE: 'A data da primeira parcela não pode ser anterior a hoje.',
     INVALID_PREFERENCES: 'Não foi possível ler as preferências enviadas. Recarregue a página e tente de novo.',
   };
   if (rpcMessages[message.trim()]) {

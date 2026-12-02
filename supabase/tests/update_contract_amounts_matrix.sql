@@ -76,7 +76,7 @@ begin
   perform pg_temp.mkt(p_school, k, p_student, date '2031-02-10', 'pending', 1000);                                    -- r10 a vencer
   perform pg_temp.mkt(p_school, k, p_student, date '2031-03-10', 'pending', 1000);                                    -- r11 a vencer
   perform pg_temp.mkt(p_school, k, p_student, date '2031-04-10', 'pending', 900);                                     -- r12 ajustada à mão
-  perform pg_temp.run_as(p_admin, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, array[%L, %L]::uuid[], 400::numeric, 2, date '2031-06-05', 'teste', %L)::text$q$,
+  perform pg_temp.run_as(p_admin, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, array[%L, %L]::uuid[], 1234::numeric, 2, date '2031-06-05', 'teste', %L)::text$q$,
           p_student, p_school, a, b, p_admin));
   return k;
 end $f$;
@@ -124,7 +124,7 @@ begin
   perform pg_temp.rec('2c as 3 a vencer e as 3 vencidas (2 overdue + 1 pending já vencida) foram para 1100,00',
     (select count(*)::text from public.tuitions where contract_id = k and amount = 1100 and status in ('pending', 'overdue')), '6');
   perform pg_temp.rec('2d a ajustada à mão (900) foi preservada', (select amount::text from public.tuitions where contract_id = k and due_date = date '2031-04-10'), '900.00');
-  perform pg_temp.rec('2e as renegociadas (400) não mudaram', (select count(*)::text from public.tuitions where contract_id = k and renegotiation_id is not null and amount = 400), '2');
+  perform pg_temp.rec('2e as renegociadas (1234) não mudaram', (select count(*)::text from public.tuitions where contract_id = k and renegotiation_id is not null and amount = 1234), '2');
   perform pg_temp.rec('2f as pagas de verdade não mudaram (valor, data e forma)',
     (select string_agg(final_amount::text || '/' || paid_date::text || '/' || payment_method, ',' order by due_date) from public.tuitions where contract_id = k and status = 'paid'),
     '1000.00/2025-01-09/pix,1000.00/2025-02-12/dinheiro');

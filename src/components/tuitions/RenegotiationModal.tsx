@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
+import { MAX_INSTALLMENTS, MAX_INSTALLMENT_AMOUNT, parseRenegotiation, renegotiationErrors, sumPenalties } from "@/lib/renegotiation";
 import { ptBR } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { parseLocalDate } from "@/lib/dateUtils";
+import { todaySaoPaulo } from "@/lib/dateUtils";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { getTuitionValue } from "@/lib/calculations";
 
@@ -17,6 +18,7 @@ interface OverdueTuition {
   id: string;
   amount: number;
   final_amount: number | null;
+  penalty_amount: number | null;
   due_date: string;
   contract_id: string | null;
 }
@@ -43,7 +45,7 @@ export function RenegotiationModal({
   const [loadingTuitions, setLoadingTuitions] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const today = format(new Date(), "yyyy-MM-dd");
+  const today = todaySaoPaulo();
   const [newInstallmentAmount, setNewInstallmentAmount] = useState("");
   const [installments, setInstallments] = useState("1");
   const [firstDueDate, setFirstDueDate] = useState(today);
@@ -59,7 +61,7 @@ export function RenegotiationModal({
     // status='pending' com due_date no passado (calculado em runtime)
     const { data, error } = await supabase
       .from("tuitions")
-      .select("id, amount, final_amount, due_date, contract_id, status")
+      .select("id, amount, final_amount, penalty_amount, due_date, contract_id, status")
       .eq("student_id", studentId)
       .eq("school_id", schoolId)
       .in("status", ["pending", "overdue"])
@@ -69,10 +71,8 @@ export function RenegotiationModal({
       toast({ title: "Erro", description: "Não foi possível carregar mensalidades em atraso.", variant: "destructive" });
     } else {
       // Inclui status='overdue' E pending com due_date < hoje
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
       const overdue = (data || []).filter(
-        (t) => t.status === "overdue" || parseLocalDate(t.due_date) < todayStart
+        (t) => t.status === "overdue" || t.due_date < today
       );
       setOverdueTuitions(overdue);
     }
@@ -84,20 +84,14 @@ export function RenegotiationModal({
     0
   );
 
-  const parsedInstallmentAmount = parseFloat(newInstallmentAmount.replace(",", ".")) || 0;
-  const parsedInstallments = Math.max(1, parseInt(installments) || 1);
+  const { amount: parsedInstallmentAmount, installments: parsedInstallments } = parseRenegotiation(newInstallmentAmount, installments);
   const totalRenegotiated = parsedInstallmentAmount * parsedInstallments;
+  const penalties = sumPenalties(overdueTuitions);
 
   const formatCurrency = (v: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number.isFinite(Number(v)) ? v : 0);
 
-  const errors: string[] = [];
-  if (parsedInstallmentAmount <= 0) errors.push("Informe o valor por parcela.");
-  if (totalRenegotiated < originalAmount)
-    errors.push(
-      `Total renegociado (${formatCurrency(totalRenegotiated)}) deve ser ≥ valor em atraso (${formatCurrency(originalAmount)}).`
-    );
-  if (firstDueDate < today) errors.push("Data da primeira parcela deve ser hoje ou futura.");
+  const errors = renegotiationErrors({ amount: newInstallmentAmount, installments, firstDueDate, debt: originalAmount, today });
 
   const handleSubmit = async () => {
     if (errors.length > 0 || overdueTuitions.length === 0) return;
@@ -156,6 +150,11 @@ export function RenegotiationModal({
                 mais antiga em{" "}
                 {format(new Date(overdueTuitions[0].due_date + "T12:00:00"), "MMM yyyy", { locale: ptBR })}
               </p>
+              {penalties > 0 && (
+                <p className="text-xs font-medium text-red-700" data-testid="penalty-excluded">
+                  Multa já aplicada: {formatCurrency(penalties)} — não entra no acordo.
+                </p>
+              )}
             </div>
 
             {/* Form */}
@@ -166,6 +165,7 @@ export function RenegotiationModal({
                   id="installment-amount"
                   type="number"
                   min="0.01"
+                  max={MAX_INSTALLMENT_AMOUNT}
                   step="0.01"
                   placeholder="0,00"
                   value={newInstallmentAmount}
@@ -178,6 +178,7 @@ export function RenegotiationModal({
                   id="installments"
                   type="number"
                   min="1"
+                  max={MAX_INSTALLMENTS}
                   step="1"
                   value={installments}
                   onChange={(e) => setInstallments(e.target.value)}
@@ -197,7 +198,7 @@ export function RenegotiationModal({
             </div>
 
             {/* Preview */}
-            {parsedInstallmentAmount > 0 && (
+            {parsedInstallmentAmount > 0 && parsedInstallments >= 1 && parsedInstallments <= MAX_INSTALLMENTS && (
               <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-800">
                 <span className="font-medium">
                   {parsedInstallments}x de {formatCurrency(parsedInstallmentAmount)}
