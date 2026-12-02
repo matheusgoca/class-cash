@@ -4,8 +4,9 @@
 -- deixar o contrato cancelado com cobranças futuras abertas. Aqui os dois acontecem na mesma transação: tudo ou nada.
 --
 -- Mensalidades canceladas: as do contrato, da escola, com status 'pending' e vencimento DEPOIS de hoje (America/Sao_Paulo).
--- É o mesmo critério que a tela já usava. Atrasadas, a que vence hoje, pagas, bolsa (já quitada) e canceladas não mudam.
--- Parcelas de renegociação com vencimento futuro e contract_id preenchido seguem o mesmo critério.
+-- Atrasadas, a que vence hoje, pagas, bolsa (já quitada) e canceladas não mudam.
+-- Mensalidades vindas de renegociação (renegotiation_id preenchido) NUNCA são canceladas aqui: são um acordo sobre dívida já
+-- existente e seguem abertas.
 -- Só admin e financeiro da escola (ou master), assert_mfa_gate primeiro, auditoria pela trigger genérica.
 
 create or replace function public.cancel_contract(p_school_id uuid, p_contract_id uuid)
@@ -43,7 +44,8 @@ begin
   update public.contracts set status = 'cancelled' where id = p_contract_id and school_id = p_school_id;
 
   update public.tuitions set status = 'cancelled'
-   where contract_id = p_contract_id and school_id = p_school_id and status = 'pending' and due_date > v_today;
+   where contract_id = p_contract_id and school_id = p_school_id and status = 'pending' and due_date > v_today
+     and renegotiation_id is null; -- parcelas de acordo permanecem
   get diagnostics n_cancelled = row_count;
 
   return jsonb_build_object('cancelled_tuitions', n_cancelled);
@@ -54,4 +56,4 @@ revoke all on function public.cancel_contract(uuid, uuid) from public, anon;
 grant execute on function public.cancel_contract(uuid, uuid) to authenticated;
 
 comment on function public.cancel_contract(uuid, uuid) is
-  'Cancela o contrato e, na mesma transação, as mensalidades pendentes dele com vencimento futuro (America/Sao_Paulo).';
+  'Cancela o contrato e, na mesma transação, as mensalidades pendentes dele com vencimento futuro (America/Sao_Paulo). Parcelas de renegociação permanecem.';

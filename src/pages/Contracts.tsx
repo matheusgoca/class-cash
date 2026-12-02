@@ -11,6 +11,8 @@ import { ContractTable } from "@/components/contracts/ContractTable";
 import { useToast } from "@/hooks/use-toast";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { parseISO } from "date-fns";
+import { summarizeContracts } from "@/lib/contractVigency";
+import { todaySaoPaulo } from "@/lib/dateUtils";
 import { Link } from "react-router-dom";
 
 // Janela de "pendente de rematrícula": contratos ativos vencendo dentro
@@ -25,6 +27,7 @@ interface ContractData {
   end_date: string;
   monthly_amount: number;
   discount: number;
+  final_amount: number | null;
   status: "active" | "suspended" | "cancelled";
   created_at: string;
   updated_at: string;
@@ -36,15 +39,6 @@ interface ContractData {
   classes: {
     name: string;
   } | null;
-}
-
-interface ContractSummary {
-  total: number;
-  active: number;
-  suspended: number;
-  cancelled: number;
-  totalRevenue: number;
-  activeRevenue: number;
 }
 
 const Contracts = () => {
@@ -73,6 +67,7 @@ const Contracts = () => {
           end_date,
           monthly_amount,
           discount,
+          final_amount,
           status,
           created_at,
           updated_at,
@@ -130,36 +125,10 @@ const Contracts = () => {
     setEditingContract(null);
   };
 
-  const calculateSummary = (): ContractSummary => {
-    return contracts.reduce(
-      (acc, contract) => {
-        acc.total += 1;
-        const monthlyValue = contract.monthly_amount * (1 - contract.discount / 100);
-        // Contrato cancelado não representa receita nenhuma — mesma convenção
-        // já usada em Tuitions.tsx (exclui cancelled do total).
-        if (contract.status !== "cancelled") acc.totalRevenue += monthlyValue;
-        switch (contract.status) {
-          case "active":
-            acc.active += 1;
-            acc.activeRevenue += monthlyValue;
-            break;
-          case "suspended":
-            acc.suspended += 1;
-            break;
-          case "cancelled":
-            acc.cancelled += 1;
-            break;
-        }
-        return acc;
-      },
-      { total: 0, active: 0, suspended: 0, cancelled: 0, totalRevenue: 0, activeRevenue: 0 }
-    );
-  };
-
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number.isFinite(Number(value)) ? value : 0);
 
-  const summary = calculateSummary();
+  const summary = summarizeContracts(contracts, todaySaoPaulo());
 
   // Contratos ativos vencendo dentro da janela de rematrícula — "já
   // renovado" significa que algum outro contrato aponta pra ele via
@@ -188,17 +157,16 @@ const Contracts = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-card border rounded-2xl shadow">
+        <Card className="bg-card border rounded-2xl shadow" data-testid="contracts-card-total">
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm">Total</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-card-foreground">{summary.total}</div>
-            <p className="text-muted-foreground text-sm">{formatCurrency(summary.totalRevenue)} mensais</p>
           </CardContent>
         </Card>
 
-        <Card className="bg-card border rounded-2xl shadow">
+        <Card className="bg-card border rounded-2xl shadow" data-testid="contracts-card-active">
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Ativos
@@ -208,6 +176,9 @@ const Contracts = () => {
           <CardContent>
             <div className="text-2xl font-bold text-card-foreground">{formatCurrency(summary.activeRevenue)}</div>
             <p className="text-muted-foreground text-sm">receita mensal</p>
+            <p className="text-muted-foreground text-xs mt-1">
+              Agendados: {summary.scheduled} {summary.scheduled === 1 ? "contrato" : "contratos"} (início futuro)
+            </p>
           </CardContent>
         </Card>
 

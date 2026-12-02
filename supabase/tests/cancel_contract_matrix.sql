@@ -71,7 +71,7 @@ do $$
 declare
   u_master uuid; u_admin uuid; u_fin uuid; s_orig uuid;
   s_x uuid; s_y uuid; s_z uuid; st uuid;
-  k uuid; k_outro uuid; k_bolsa uuid; k_susp uuid; k_vazio uuid; k_fin uuid; k_y uuid; k_z uuid; k_perm uuid; k_falha uuid;
+  k uuid; k_outro uuid; k_bolsa uuid; k_susp uuid; k_vazio uuid; k_fin uuid; k_y uuid; k_z uuid; k_perm uuid; k_falha uuid; k_acordo uuid;
   a uuid; b uuid; hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   antes text; v text;
 begin
@@ -106,23 +106,29 @@ begin
   perform pg_temp.mkt(s_x, k, st, hoje + 130,'cancelled', 1000, 'c1-cancelada');
   a := pg_temp.mkt(s_x, k, st, hoje - 100, 'overdue', 1000, 'r-original-1');
   b := pg_temp.mkt(s_x, k, st, hoje - 130, 'overdue', 1000, 'r-original-2');
-  v := pg_temp.run_as(u_admin, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, array[%L, %L]::uuid[], 1000::numeric, 2, %L::date, 'matriz', %L)::text$q$,
+  v := pg_temp.run_as(u_admin, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, array[%L, %L]::uuid[], 500::numeric, 4, %L::date, 'matriz', %L)::text$q$,
          st, s_x, a, b, hoje + 20, u_admin));
-  update public.tuitions set description = 'r-parcela-' || case when due_date = hoje + 20 then '1' else '2' end
-   where contract_id = k and renegotiation_id is not null and status = 'pending';
+  -- parcelas do acordo em quatro situações: duas a vencer, uma paga e uma atrasada
+  update public.tuitions t set description = (array['r-parcela-aberta-1', 'r-parcela-aberta-2', 'r-parcela-atrasada', 'r-parcela-paga'])[z.i]
+    from (select id, row_number() over (order by due_date) i from public.tuitions where contract_id = k and renegotiation_id is not null and status = 'pending') z
+   where t.id = z.id;
+  update public.tuitions set status = 'overdue', due_date = hoje - 5 where contract_id = k and description = 'r-parcela-atrasada';
+  update public.tuitions set status = 'paid', paid_date = hoje, final_amount = amount, payment_method = 'pix' where contract_id = k and description = 'r-parcela-paga';
 
   -- outro contrato (de outro aluno): não pode ser tocado
   k_outro := pg_temp.mkk(s_x);
   select student_id into st from public.contracts where id = k_outro;
   perform pg_temp.mkt(s_x, k_outro, st, hoje + 40, 'pending', 1000, 'outro-futura');
 
-  perform pg_temp.rec('0 setup: 2 originais renegociadas canceladas e 2 parcelas futuras pendentes no contrato',
-    (select count(*) filter (where description like 'r-original%' and status = 'cancelled')::text || '/' || count(*) filter (where description like 'r-parcela%' and status = 'pending' and due_date > hoje)::text
-       from public.tuitions where contract_id = k), '2/2');
+  perform pg_temp.rec('0 setup: 2 originais renegociadas canceladas; parcelas: 2 a vencer, 1 atrasada, 1 paga',
+    (select count(*) filter (where description like 'r-original%' and status = 'cancelled')::text || '/' || count(*) filter (where description like 'r-parcela-aberta%' and status = 'pending' and due_date > hoje)::text
+            || '/' || count(*) filter (where description = 'r-parcela-atrasada' and status = 'overdue')::text || '/' || count(*) filter (where description = 'r-parcela-paga' and status = 'paid')::text
+       from public.tuitions where contract_id = k), '2/2/1/1');
+  create temp table t_parcelas as select id, to_jsonb(t) as linha from public.tuitions t where contract_id = k and description like 'r-parcela%';
 
   -- 1. cancelamento --------------------------------------------------------------------------------------------
   v := pg_temp.cancela(u_admin, s_x, k);
-  perform pg_temp.rec('1a retorno: 5 canceladas (3 futuras + 2 parcelas renegociadas futuras)', v::jsonb->>'cancelled_tuitions', '5');
+  perform pg_temp.rec('1a retorno: 3 canceladas (só as futuras do contrato; parcelas de acordo não contam)', v::jsonb->>'cancelled_tuitions', '3');
   perform pg_temp.rec('1b contrato cancelado', (select status::text from public.contracts where id = k), 'cancelled');
   perform pg_temp.rec('1c futuras (inclusive amanhã) canceladas',
     (select string_agg(description || '=' || status, ' ' order by description) from public.tuitions where contract_id = k and description like 'f%'),
@@ -133,21 +139,34 @@ begin
   perform pg_temp.rec('1e pagas (inclusive adiantada com vencimento futuro) e cancelada intactas',
     (select string_agg(description || '=' || status, ' ' order by description) from public.tuitions where contract_id = k and (description like 'p%' or description like 'c%')),
     'c1-cancelada=cancelled p1-paga=paid p2-paga-adiantada=paid');
-  perform pg_temp.rec('1f renegociadas: originais seguem canceladas; parcelas futuras canceladas',
+  perform pg_temp.rec('1f renegociadas: originais seguem canceladas; parcelas abertas, atrasada e paga permanecem',
     (select string_agg(description || '=' || status, ' ' order by description) from public.tuitions where contract_id = k and description like 'r-%'),
-    'r-original-1=cancelled r-original-2=cancelled r-parcela-1=cancelled r-parcela-2=cancelled');
+    'r-original-1=cancelled r-original-2=cancelled r-parcela-aberta-1=pending r-parcela-aberta-2=pending r-parcela-atrasada=overdue r-parcela-paga=paid');
+  perform pg_temp.rec('1f2 as 4 parcelas do acordo ficam idênticas (nenhum campo muda)',
+    (select count(*)::text from t_parcelas p join public.tuitions t on t.id = p.id where to_jsonb(t) = p.linha), '4');
   perform pg_temp.rec('1g contrato de outro aluno e sua mensalidade intactos',
     (select status::text from public.contracts where id = k_outro) || ' ' || pg_temp.estado(k_outro), 'active outro-futura=pending');
-  perform pg_temp.rec('1h auditoria: 1 update no contrato e 5 nas mensalidades, origem manual, ator = admin',
+  perform pg_temp.rec('1h auditoria: 1 update no contrato e 3 nas mensalidades, origem manual, ator = admin',
     (select count(*) filter (where table_name = 'contracts' and record_id = k)::text || '/' ||
             count(*) filter (where table_name = 'tuitions' and new_data->>'status' = 'cancelled' and old_data->>'status' = 'pending' and record_id in (select id from public.tuitions where contract_id = k))::text
             || '/' || string_agg(distinct source::text, ',') || '/' || bool_and(actor_user_id = u_admin)::text
        from public.audit_logs where action = 'update' and actor_user_id = u_admin and school_id = s_x
         and ((table_name = 'contracts' and record_id = k) or (table_name = 'tuitions' and new_data->>'status' = 'cancelled' and old_data->>'status' = 'pending'))),
-    '1/5/manual/true');
+    '1/3/manual/true');
   antes := pg_temp.estado(k);
   perform pg_temp.rec('1i cancelar de novo: CONTRACT_ALREADY_CANCELLED', pg_temp.cancela(u_admin, s_x, k), 'ERR:22023:CONTRACT_ALREADY_CANCELLED');
   perform pg_temp.rec('1j ...e nada muda', (pg_temp.estado(k) = antes)::text, 'true');
+
+  -- 1k. contrato cujas únicas abertas são parcelas de acordo: cancela o contrato e nenhuma mensalidade
+  k_acordo := pg_temp.mkk(s_x);
+  select student_id into st from public.contracts where id = k_acordo;
+  a := pg_temp.mkt(s_x, k_acordo, st, hoje - 60, 'overdue', 600, 'so-original');
+  v := pg_temp.run_as(u_admin, 'aal1', format($q$select public.renegotiate_tuitions(%L, %L, array[%L]::uuid[], 300::numeric, 2, %L::date, 'matriz', %L)::text$q$,
+         st, s_x, a, hoje + 15, u_admin));
+  v := pg_temp.cancela(u_admin, s_x, k_acordo);
+  perform pg_temp.rec('1k só parcelas de acordo abertas: contrato cancelado, 0 mensalidades canceladas, 2 seguem abertas',
+    (v::jsonb->>'cancelled_tuitions') || '/' || (select status::text from public.contracts where id = k_acordo) || '/' ||
+    (select count(*)::text from public.tuitions where contract_id = k_acordo and renegotiation_id is not null and status = 'pending'), '0/cancelled/2');
 
   -- 2. bolsa 100% -------------------------------------------------------------------------------------------------
   k_bolsa := pg_temp.mkk(s_x, 100);

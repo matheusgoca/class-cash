@@ -77,7 +77,7 @@ interface ContractTableProps {
 const CONFIRMATIONS = {
   cancelled: {
     title: "Cancelar contrato?",
-    effect: "As mensalidades pendentes com vencimento futuro deste contrato serão canceladas. As atrasadas permanecem.",
+    effect: "As mensalidades pendentes com vencimento futuro deste contrato serão canceladas. As atrasadas e as parcelas de renegociação permanecem.",
     action: "Cancelar contrato",
   },
   suspended: {

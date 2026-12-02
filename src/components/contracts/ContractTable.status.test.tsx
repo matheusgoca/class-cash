@@ -51,7 +51,7 @@ describe('ContractTable: cancelar pede confirmação e usa a RPC transacional', 
     await abrir('Cancelar');
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toContain('mensalidades pendentes com vencimento futuro');
-    expect(dialog.textContent).toContain('atrasadas permanecem');
+    expect(dialog.textContent).toContain('As atrasadas e as parcelas de renegociação permanecem');
     expect(rpc).not.toHaveBeenCalled();
     expect(writes).toEqual([]);
   });

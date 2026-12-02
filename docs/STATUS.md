@@ -2,12 +2,11 @@
 
 **Atualizado em:** 2026-12-02 (`main` com o PR #88 mergeado: SEO da landing e noindex do app, em produção).
 
-## 02/12 (tarde): cancelar e suspender contrato com segurança (PR aberto, NÃO mergeado)
+## 02/12 (tarde): cancelar e suspender contrato com segurança
 
-- **Ordem obrigatória:** aplicar a migration `20261202190000_cancel_contract.sql` (só com autorização do PM; `--dry-run` conferido: só ela) e **depois** mergear o PR. Mergear antes quebra o botão Cancelar em produção. Pelo mesmo motivo, no preview da Vercel o Cancelar falha enquanto a migration não for aplicada.
-- Matriz `supabase/tests/cancel_contract_matrix.sql`: 32/32 em `BEGIN … ROLLBACK`, nada persistiu.
-- **Personagens das matrizes:** a escola de teste não tem mais usuário com papel financeiro; as matrizes que escolhem o financeiro por consulta vão parar em "personagens nao encontrados". A de cancelamento transforma um segundo admin em financeiro dentro da transação.
-- Em aberto para o PM: parcelas de renegociação com vencimento futuro são canceladas junto com o contrato (comportamento que já existia).
+- Cancelar contrato passa pela RPC `cancel_contract` (migration `20261202190000`, aplicada antes do merge). Parcelas de renegociação permanecem abertas (decisão do PM).
+- Matriz `supabase/tests/cancel_contract_matrix.sql` em `BEGIN … ROLLBACK`.
+- As matrizes que escolhem um usuário financeiro por consulta dependem de ele existir; a de cancelamento prepara o papel dentro da própria transação.
 
 ## 02/12: SEO da landing e noindex do app (em produção)
 
