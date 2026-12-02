@@ -11,11 +11,24 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useSchool } from '@/contexts/SchoolContext';
 import { getGradeGroupsForSegments } from '@/lib/segments';
 
+const CAPACITY_LIMIT = 50;
+
+// Texto no formulário; vazio = capacidade não definida (grava null, sem valor inventado).
+const capacityField = z.string().superRefine((raw, ctx) => {
+  const v = raw.trim();
+  if (v === '') return;
+  if (!/^[0-9]+$/.test(v) || Number(v) === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A capacidade precisa ser um número inteiro maior que zero.' });
+  } else if (Number(v) > CAPACITY_LIMIT) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `A capacidade máxima é ${CAPACITY_LIMIT}. Deixe em branco se não houver limite definido.` });
+  }
+});
+
 const classSchema = z.object({
   name:                 z.string().min(2, 'Nome da turma deve ter pelo menos 2 caracteres'),
   grade:                z.string().nullable(),
   description:          z.string().optional(),
-  max_capacity:         z.number().min(1).max(50),
+  max_capacity:         capacityField,
   monthly_fee:          z.number().min(0).optional(),
   monthly_fee_integral: z.number().min(0).optional(),
   color:                z.string().min(1, 'Cor é obrigatória'),
@@ -24,10 +37,11 @@ const classSchema = z.object({
 });
 
 type ClassFormData = z.infer<typeof classSchema>;
+export type ClassSubmitData = Omit<ClassFormData, 'max_capacity'> & { max_capacity: number | null };
 
 interface ClassFormProps {
   classData?: any;
-  onSubmit: (data: ClassFormData) => Promise<void>;
+  onSubmit: (data: ClassSubmitData) => Promise<void>;
   onCancel: () => void;
   teachers: any[];
   isLoading?: boolean;
@@ -65,7 +79,7 @@ export const ClassForm: React.FC<ClassFormProps> = ({
       name:         classData?.name        ?? '',
       grade:        classData?.grade       ?? null,
       description:  classData?.description ?? '',
-      max_capacity: classData?.max_capacity ?? 30,
+      max_capacity: String(classData?.max_capacity ?? ''),
       monthly_fee:  classData?.monthly_fee  ?? undefined,
       monthly_fee_integral: classData?.monthly_fee_integral ?? undefined,
       color:        classData?.color        ?? '#3B82F6',
@@ -89,7 +103,7 @@ export const ClassForm: React.FC<ClassFormProps> = ({
         name:         classData.name        ?? '',
         grade:        classData.grade       ?? null,
         description:  classData.description ?? '',
-        max_capacity: classData.max_capacity ?? 30,
+        max_capacity: String(classData.max_capacity ?? ''),
         monthly_fee:  classData.monthly_fee  ?? undefined,
         monthly_fee_integral: classData.monthly_fee_integral ?? undefined,
         color:        classData.color        ?? '#3B82F6',
@@ -126,7 +140,7 @@ export const ClassForm: React.FC<ClassFormProps> = ({
       </DialogHeader>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={form.handleSubmit((data) => onSubmit({ ...data, max_capacity: data.max_capacity.trim() === '' ? null : Number(data.max_capacity) }))} className="space-y-4">
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField control={form.control} name="name" render={({ field }) => (
@@ -226,22 +240,8 @@ export const ClassForm: React.FC<ClassFormProps> = ({
               <FormItem>
                 <FormLabel>Capacidade máxima</FormLabel>
                 <FormControl>
-                  {/* `parseInt(...) || 30` used to snap the field to 30 the
-                      instant it went empty mid-typing (e.g. selecting all to
-                      type a fresh value), which made it feel like only the
-                      up/down arrows worked (QA #7). Keep the field empty
-                      while the user is typing and only fall back to 30 if
-                      it's left empty on blur. */}
-                  <Input type="number" min="1" max="50"
-                    value={field.value ?? ''}
-                    onChange={e => {
-                      const val = e.target.value;
-                      field.onChange(val === '' ? undefined : parseInt(val, 10));
-                    }}
-                    onBlur={() => {
-                      if (!field.value) field.onChange(30);
-                      field.onBlur();
-                    }} />
+                  {/* Texto, não number: o campo number devolve vazio para entrada inválida, que viraria null em silêncio. */}
+                  <Input type="text" inputMode="numeric" placeholder="Não definida" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
