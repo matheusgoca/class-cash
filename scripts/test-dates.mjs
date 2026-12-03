@@ -6,24 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildVitestCommand, classifyRun, finalMessage, relativeTestFile } from "./test-dates-lib.mjs";
-
-// UTC. "02:30Z" = 23:30 do dia anterior em São Paulo (UTC já virou o dia, São Paulo não).
-export const EDGE_DATES = [
-  "2026-11-15T15:00:00Z", // meio do mês (controle)
-  "2026-12-01T12:00:00Z", // dia 1º
-  "2026-12-01T02:30:00Z", // virada de UTC, ainda dia 30/11 em São Paulo
-  "2026-11-30T12:00:00Z", // fim de mês de 30 dias
-  "2027-01-31T12:00:00Z", // dia 31 (setMonth(-1) em dia 31 é armadilha clássica)
-  "2027-03-31T12:00:00Z", // dia 31 depois de fevereiro
-  "2027-02-28T12:00:00Z", // fim de fevereiro em ano comum
-  "2027-03-01T12:00:00Z", // dia 1º depois de fevereiro
-  "2028-02-29T12:00:00Z", // 29/02 de ano bissexto
-  "2026-12-31T12:00:00Z", // 31/12
-  "2026-12-31T23:30:00Z", // 31/12 à noite (20:30 em São Paulo)
-  "2027-01-01T02:30:00Z", // virada de ano em UTC, ainda 31/12 em São Paulo
-  "2027-01-01T12:00:00Z", // 01/01
-];
+import { EDGE_DATES, buildVitestCommand, classifyRun, finalMessage, relativeTestFile } from "./test-dates-lib.mjs";
 
 const dates = process.argv.slice(2).length ? process.argv.slice(2) : EDGE_DATES;
 const dir = mkdtempSync(join(tmpdir(), "test-dates-"));

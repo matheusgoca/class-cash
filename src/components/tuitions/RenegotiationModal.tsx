@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { todaySaoPaulo } from "@/lib/dateUtils";
+import { isTuitionLate } from "@/lib/delinquency";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { getTuitionValue } from "@/lib/calculations";
 
@@ -70,10 +71,8 @@ export function RenegotiationModal({
     if (error) {
       toast({ title: "Erro", description: "Não foi possível carregar mensalidades em atraso.", variant: "destructive" });
     } else {
-      // Inclui status='overdue' E pending com due_date < hoje
-      const overdue = (data || []).filter(
-        (t) => t.status === "overdue" || t.due_date < today
-      );
+      // Mesma regra de "mensalidade atrasada" das outras telas.
+      const overdue = (data || []).filter((t) => isTuitionLate(t, today));
       setOverdueTuitions(overdue);
     }
     setLoadingTuitions(false);

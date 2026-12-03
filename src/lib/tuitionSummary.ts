@@ -1,4 +1,5 @@
-import { getTuitionValue, isTuitionOverdue } from "@/lib/calculations";
+import { getTuitionValue } from "@/lib/calculations";
+import { isTuitionLate } from "@/lib/delinquency";
 import { isScholarshipTuition } from "@/lib/scholarship";
 
 export interface TuitionSummary {
@@ -27,7 +28,7 @@ interface SummarizableTuition {
 export function summarizeTuitions(tuitions: SummarizableTuition[]): TuitionSummary {
   return tuitions.reduce<TuitionSummary>(
     (acc, tuition) => {
-      const status = isTuitionOverdue(tuition.due_date, tuition.status) ? "overdue" : tuition.status;
+      const status = isTuitionLate(tuition) ? "overdue" : tuition.status;
       // Total (quantidade e valor) = não canceladas; canceladas (ex.: substituídas por renegociação) não são receita.
       // Bolsa 100% conta na quantidade e vale R$ 0 (final_amount 0).
       if (status !== "cancelled") {

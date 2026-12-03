@@ -11,7 +11,8 @@ import { TuitionForm } from "@/components/tuitions/TuitionForm";
 import { TuitionTable } from "@/components/tuitions/TuitionTable";
 import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
 import { useToast } from "@/hooks/use-toast";
-import { isTuitionOverdue, getTuitionValue } from "@/lib/calculations";
+import { getTuitionValue } from "@/lib/calculations";
+import { isTuitionLate } from "@/lib/delinquency";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { summarizeTuitions } from "@/lib/tuitionSummary";
@@ -117,7 +118,7 @@ const Tuitions = () => {
       });
 
       const typedData: TuitionData[] = (data || []).map(item => {
-        const isOverdue = isTuitionOverdue(item.due_date, item.status);
+        const isOverdue = isTuitionLate(item);
         return {
           ...item,
           status: (isOverdue ? "overdue" : item.status) as "pending" | "paid" | "overdue" | "cancelled",
