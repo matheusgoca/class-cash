@@ -46,6 +46,6 @@ describe("Faixa de cobrança", () => {
     expect(screen.getByTestId("billing-paid").textContent).toBe("1 mensalidade");
     expect(screen.getByText("Pagas em maio")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Abrir quadro de cobrança" });
-    expect(link.getAttribute("href")).toBe("/mensalidades");
+    expect(link.getAttribute("href")).toBe("/mensalidades?aba=atraso");
   });
 });

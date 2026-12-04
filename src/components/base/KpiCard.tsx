@@ -21,10 +21,14 @@ function Comparison({ current, previous, higherIsBetter }: { current: number; pr
  * Em erro ou carregando não mostra valor nem comparação. O aviso e o "Tentar de novo" são um só, da tela (LoadError).
  * Dentro de KpiGrid, valor longo ocupa a linha inteira no celular em vez de cortar.
  */
-export function KpiCard({ label, value, comparison, higherIsBetter = true, onClick, pressed = false, error = false, loading = false }: {
+export function KpiCard({ label, value, hint, comparison, comparisonNote, higherIsBetter = true, onClick, pressed = false, error = false, loading = false }: {
   label: string;
   value: string;
+  /** Legenda curta abaixo do valor. */
+  hint?: string;
   comparison?: { current: number; previous: number };
+  /** Texto neutro no lugar da comparação, quando o percentual enganaria. */
+  comparisonNote?: string;
   /** false para despesa e inadimplência, em que subir é ruim. */
   higherIsBetter?: boolean;
   onClick?: () => void;
@@ -54,7 +58,10 @@ export function KpiCard({ label, value, comparison, higherIsBetter = true, onCli
     <>
       <span className="block text-sm text-muted-foreground">{label}</span>
       <span className="mt-1 block text-xl font-bold tabular-nums sm:text-2xl">{value}</span>
-      {comparison && (
+      {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
+      {comparisonNote ? (
+        <span className="mt-1 block text-xs text-muted-foreground">{comparisonNote}</span>
+      ) : comparison && (
         <span className="mt-1 block text-xs">
           <Comparison {...comparison} higherIsBetter={higherIsBetter} />
         </span>

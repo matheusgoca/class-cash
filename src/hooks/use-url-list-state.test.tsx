@@ -54,6 +54,12 @@ describe("useUrlListState", () => {
     expect(result.current.s).toMatchObject({ filters: {}, tab: "resumo", page: 1, sort: { column: "nome", dir: "asc" } });
   });
 
+  it("open: vai para a aba só com os filtros dados, sem ordenação nem página da anterior", () => {
+    const { result } = setup("/x?situacao=paga&turma=t1&ordem=nome&dir=asc&pagina=2&outro=1");
+    act(() => result.current.s.open("resumo", { turma: "t2" }));
+    expect(result.current.loc.search).toBe("?outro=1&turma=t2&aba=resumo");
+  });
+
   it("página, aba e ordenação", () => {
     const { result } = setup();
     act(() => result.current.s.setPage(2));

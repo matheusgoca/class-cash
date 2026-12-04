@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Download, FileText, FileSpreadsheet, ArrowUpDown, AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
+import { Download, FileText, FileSpreadsheet, ArrowUpDown, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import Papa from "papaparse";
@@ -17,7 +18,6 @@ import * as XLSX from "xlsx";
 import { ClassProfitability } from "@/components/reports/ClassProfitability";
 import { PaginationCompact } from "@/components/ui/pagination-compact";
 import { useSchool } from "@/contexts/SchoolContext";
-import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
 import { getTuitionValue } from "@/lib/calculations";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { summarizeTuitions } from "@/lib/tuitionSummary";
@@ -28,6 +28,8 @@ import { MonthSelect } from "@/components/common/MonthSelect";
 import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { parseLocalDate } from "@/lib/dateUtils";
+import { overdueByStudent } from "@/lib/tuitionList";
+import { formatInteger, formatMoney, formatQuantity } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
 
 interface TuitionReport {
@@ -62,37 +64,20 @@ interface ReportFilters {
   status: string;
 }
 
-interface DefaulterRow {
-  student_id: string;
-  student_name: string;
-  class_name: string | null;
-  parcelas: number;
-  valor_aberto: number;
-  mais_antiga: string; // YYYY-MM-DD
-}
-
-interface RenegotiationTarget {
-  studentId: string;
-  studentName: string;
-}
-
 const Reports = () => {
-  const navigate = useNavigate();
   const { toast } = useToast();
   const { schoolId } = useSchool();
   const [data, setData] = useState<TuitionReport[]>([]);
-  const [renegotiationTarget, setRenegotiationTarget] = useState<RenegotiationTarget | null>(null);
   const [filteredData, setFilteredData] = useState<TuitionReport[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(() => currentMonthSaoPaulo());
   const [incomplete, setIncomplete] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [sortField, setSortField] = useState<keyof TuitionReport>("due_date");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(20);
-  const [defaultersPage, setDefaultersPage] = useState(1);
-  const defaultersPerPage = 15;
 
   const [filters, setFilters] = useState<ReportFilters>({
     startDate: "",
@@ -109,30 +94,9 @@ const Reports = () => {
   }, [selectedMonth]);
   const today = todaySaoPaulo();
 
-  const defaulters = useMemo((): DefaulterRow[] => {
-    const map = new Map<string, DefaulterRow>();
-    for (const item of data) {
-      if (!isDelinquent(item, delinquencyWindow, today)) continue;
-      const value = getTuitionValue(item);
-      const existing = map.get(item.student_id);
-      if (existing) {
-        existing.parcelas += 1;
-        existing.valor_aberto += value;
-        if (item.due_date < existing.mais_antiga) existing.mais_antiga = item.due_date;
-        if (!existing.class_name && item.class_name) existing.class_name = item.class_name;
-      } else {
-        map.set(item.student_id, {
-          student_id: item.student_id,
-          student_name: item.student_name,
-          class_name: item.class_name,
-          parcelas: 1,
-          valor_aberto: value,
-          mais_antiga: item.due_date,
-        });
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.valor_aberto - a.valor_aberto);
-  }, [data, delinquencyWindow, today]);
+  // Alunos em atraso: todo o vencido (a mesma conta da aba Em atraso de Mensalidades), sem janela.
+  const overdueStudents = useMemo(() => overdueByStudent(data, today), [data, today]);
+  const overdueTotal = overdueStudents.reduce((sum, s) => sum + s.value, 0);
 
   const inadimplenciaSummary = useMemo(() => {
     const result = computeDelinquency(data, delinquencyWindow, today);
@@ -144,9 +108,10 @@ const Reports = () => {
       const [y, m] = item.due_date.split('-').map(Number);
       totalMonths += Math.max(0, (ty - y) * 12 + (tm - m));
     }
-    const mediaAtraso = overdueItems.length > 0 ? totalMonths / overdueItems.length : 0;
-    return { totalOverdue: result.overdue, alunosCount: defaulters.length, mediaAtraso, rate: result.rate };
-  }, [data, defaulters, delinquencyWindow, today]);
+    const mediaAtraso = overdueItems.length > 0 ? Math.round((totalMonths / overdueItems.length) * 10) / 10 : 0;
+    const alunosCount = new Set(overdueItems.map((d) => d.student_id)).size;
+    return { totalOverdue: result.overdue, alunosCount, mediaAtraso, rate: result.rate };
+  }, [data, delinquencyWindow, today]);
 
   useEffect(() => {
     if (schoolId) {
@@ -164,6 +129,7 @@ const Reports = () => {
       setLoading(true);
 
       setIncomplete(false);
+      setLoadFailed(false);
       // Histórico inteiro (a aba de inadimplência usa todo ele), paginado com fetchAllRows: sem o corte de 1.000 linhas.
       const [tuitionRows, studentRows, contractRows] = await Promise.all([
         fetchAllRows(
@@ -217,6 +183,7 @@ const Reports = () => {
       setData(formattedData);
     } catch (error) {
       console.error('Error fetching tuitions:', error);
+      setLoadFailed(true);
       if (isIncompleteDataError(error)) {
         setIncomplete(true);
         setData([]);
@@ -822,8 +789,8 @@ const Reports = () => {
               <CardTitle className="text-sm font-medium text-muted-foreground">Média de atraso</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">
-                {inadimplenciaSummary.mediaAtraso.toFixed(1)} <span className="text-base font-normal text-muted-foreground">meses</span>
+              <div className="text-2xl font-bold" data-testid="average-delay">
+                {formatQuantity(inadimplenciaSummary.mediaAtraso, "mês", "meses")}
               </div>
             </CardContent>
           </Card>
@@ -837,86 +804,26 @@ const Reports = () => {
           </Card>
         </div>
 
-        {/* Defaulters table */}
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              Alunos em atraso ({defaulters.length} {defaulters.length === 1 ? 'aluno' : 'alunos'})
-            </CardTitle>
+        {/* Resumo só de leitura: a cobrança e a renegociação ficam em Mensalidades, aba Em atraso */}
+        <Card data-testid="overdue-summary">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Alunos em atraso (todos os meses)</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
             {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-              </div>
-            ) : defaulters.length === 0 ? (
-              <p className="text-center py-8 text-muted-foreground">Nenhum aluno inadimplente. 🎉</p>
+              <Skeleton className="h-6 w-56" />
+            ) : loadFailed ? (
+              <p className="text-sm font-medium text-destructive">Não carregou</p>
+            ) : overdueStudents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum aluno em atraso.</p>
             ) : (
-              <>
-              <div className="rounded-md border overflow-x-auto">
-                <Table className="min-w-[700px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Aluno</TableHead>
-                      <TableHead>Turma</TableHead>
-                      <TableHead>Parcelas em atraso</TableHead>
-                      <TableHead>Valor em aberto</TableHead>
-                      <TableHead>Mês mais antigo</TableHead>
-                      <TableHead></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {defaulters.slice((defaultersPage - 1) * defaultersPerPage, defaultersPage * defaultersPerPage).map((row) => {
-                      const [y, m] = row.mais_antiga.split('-').map(Number);
-                      const mesLabel = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
-                      return (
-                        <TableRow key={row.student_id}>
-                          <TableCell className="font-medium">{row.student_name}</TableCell>
-                          <TableCell>{row.class_name || '—'}</TableCell>
-                          <TableCell>
-                            <Badge className="bg-red-100 text-red-700 border-red-200">
-                              {row.parcelas} {row.parcelas === 1 ? 'parcela' : 'parcelas'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="font-semibold text-red-600">{formatCurrency(row.valor_aberto)}</TableCell>
-                          <TableCell className="capitalize">{mesLabel}</TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => navigate(`/mensalidades?search=${encodeURIComponent(row.student_name)}`)}
-                                className="gap-1"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                Ver mensalidades
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setRenegotiationTarget({ studentId: row.student_id, studentName: row.student_name })}
-                                className="gap-1 text-purple-600 hover:text-purple-700"
-                              >
-                                <RefreshCw className="h-3 w-3" />
-                                Renegociar
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-              <PaginationCompact
-                currentPage={defaultersPage}
-                totalPages={Math.max(1, Math.ceil(defaulters.length / defaultersPerPage))}
-                onPageChange={setDefaultersPage}
-                totalItems={defaulters.length}
-                itemsPerPage={defaultersPerPage}
-              />
-              </>
+              <p className="text-lg font-semibold tabular-nums">
+                {formatInteger(overdueStudents.length)} {overdueStudents.length === 1 ? "aluno" : "alunos"} · {formatMoney(overdueTotal)}
+              </p>
             )}
+            <Button asChild variant="outline" className="h-11">
+              <Link to="/mensalidades?aba=atraso">Ver alunos em atraso</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -1025,15 +932,6 @@ const Reports = () => {
           )}
         </CardContent>
       </Card>
-      {renegotiationTarget && schoolId && (
-        <RenegotiationModal
-          studentId={renegotiationTarget.studentId}
-          studentName={renegotiationTarget.studentName}
-          schoolId={schoolId}
-          onSuccess={() => { setRenegotiationTarget(null); fetchData(); }}
-          onClose={() => setRenegotiationTarget(null)}
-        />
-      )}
       </>
       )}
     </div>
