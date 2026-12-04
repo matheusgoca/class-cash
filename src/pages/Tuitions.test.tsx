@@ -391,7 +391,9 @@ describe("Mensalidades: acabamento visual", () => {
     open();
     await loaded();
     expect(card("Previsto").className).toContain("border-t-status-previsto");
-    expect(card("Previsto").textContent).toContain("4 mensalidades");
+    expect(card("Previsto").textContent).toContain("3 mensalidades"); // Ana, Bia, Caio: a bolsa de Duda não conta
+    expect(screen.getByRole("button", { name: "Bolsa 100% (1)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Todas (6)" })).toBeTruthy(); // a lista mostra todas
     expect(card("Pagas").className).toContain("border-t-status-pago");
     expect(card("Pagas").textContent).toContain("1 mensalidade que vence no mês");
     expect(card("A vencer").className).toContain("border-t-status-a-vencer");
@@ -461,5 +463,55 @@ describe("Mensalidades: acabamento visual", () => {
     open("/mensalidades?aba=atraso");
     const tab = await screen.findByRole("tab", { name: "Em atraso (0 alunos)" });
     expect(tab.className).not.toContain("text-tone-alerta");
+  });
+});
+
+describe("Mensalidades: selos, variação do Previsto e Em atraso no celular", () => {
+  const badge = (student: string, label: string) => within(rowOf(student)).getByText(label).className;
+
+  it.each([
+    ["Ana", "Atrasada", "atrasada"],
+    ["Bia", "A vencer", "a-vencer"],
+    ["Caio", "Paga", "paga"],
+    ["Fabi", "Renegociada", "renegociada"],
+    ["Duda", "Bolsa 100%", "bolsa"],
+  ])("selo de %s (%s) é claro, em pill, com tokens", async (student, label, token) => {
+    open();
+    await loaded();
+    const classes = within(rowOf(student)).getAllByText(label)[0].className;
+    expect(classes).toContain(`bg-selo-${token} `);
+    expect(classes).toContain(`text-selo-${token}-texto`);
+    for (const part of ["rounded-full", "text-xs", "font-semibold"]) expect(classes).toContain(part);
+    expect(classes).not.toMatch(/bg-(primary|paid|overdue|pending|sky|purple)/);
+  });
+
+  it("mesmo selo nos cartões do celular", async () => {
+    mocks.narrow = true;
+    open();
+    await loaded();
+    const li = screen.getByRole("heading", { level: 3, name: "Ana" }).closest("li")!;
+    expect(within(li).getByText("Atrasada").className).toContain("bg-selo-atrasada");
+  });
+
+  it.each([
+    ["alta", 100, "+300,0% vs mês anterior"],
+    ["queda", 500, "−20,0% vs mês anterior"],
+  ])("variação do Previsto em tom neutro na %s; os outros cartões seguem coloridos", async (_nome, marco, texto) => {
+    // abril tem 400 de Previsto e de Pagas
+    mocks.tables.tuitions.push(row("mar-paga", "Caio", { status: "paid", paid_date: "2026-03-02", amount: marco, final_amount: marco, due_date: "2026-03-01" }));
+    open("/mensalidades?mes=2026-04");
+    await loaded();
+    expect(within(card("Previsto")).getByText(texto).className).toBe("text-kpi-label");
+    expect(within(card("Pagas")).getByText(texto).className).toMatch(/text-(green|red)-/);
+  });
+
+  it("Em atraso: no celular, um cartão por linha", async () => {
+    open("/mensalidades?aba=atraso");
+    await loaded();
+    const grid = card("Alunos em atraso").parentElement!;
+    expect(grid.className).toContain("flex-col");
+    expect(grid.className).toContain("sm:grid-cols-3");
+    expect(grid.className).not.toContain("grid-cols-2");
+    expect(grid.children).toHaveLength(3);
   });
 });

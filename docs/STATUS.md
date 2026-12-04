@@ -14,11 +14,12 @@
 
 ## 04/12: acabamento visual de Mensalidades (PR aberto, aguardando aprovação do PM)
 
-Só visual, sem migration: cartões com borda de destaque (`KpiCard` com `accent`), texto relativo sob o Vencimento (`dueHint`), Renegociar em roxo (token `acao-renegociar`) e chip do mês ("Encerrado"). Fora por falta de dado ou por contradizer o código, aguardando decisão: botão Receber na aba "Em atraso" (a linha é por aluno), sublinhado na aba ativa (as abas não têm), "N alunos há mais de 30 dias" e "X% dos alunos ativos".
+Só visual, sem migration: cartões com borda de destaque (`KpiCard` com `accent`), texto relativo sob o Vencimento (`dueHint`), Renegociar em roxo (token `acao-renegociar`), chip do mês ("Encerrado"), selos de situação claros (tokens `selo-*`), variação do Previsto em tom neutro e cartões da aba "Em atraso" um por linha no celular. Contagens dos cartões sem bolsa 100% (a bolsa aparece só no chip). Fora por falta de dado ou por contradizer o código, aguardando decisão: botão Receber na aba "Em atraso" (a linha é por aluno), sublinhado na aba ativa (as abas não têm), "N alunos há mais de 30 dias" e "X% dos alunos ativos".
 
 Dívidas vistas e não tratadas:
-- Selo "Paga": texto branco sobre o verde `--paid` fica bem abaixo de 4,5:1 (o selo "Atrasada" também fica um pouco abaixo).
-- Os selos "Renegociada" e "Bolsa 100%" usam cores soltas do Tailwind, fora dos tokens.
+- Relatórios, Despesas e Serviços têm selos próprios, sólidos, com o mesmo problema de contraste que Mensalidades tinha (texto branco sobre o verde fica perto de 2,3:1); Contratos e Rematrícula usam cor solta no selo de bolsa. Os tokens `selo-*` já servem para eles.
+- Aba Mensalidades no celular: cartão com valor curto (ex.: "R$ 0,00") ocupa meia linha enquanto os outros ocupam a linha inteira.
+- O cartão "A vencer" colore a variação (alta em verde), embora, como o Previsto, não seja bom nem ruim por si só.
 
 ## 04/12: decisões do PM na tela Mensalidades (#102)
 

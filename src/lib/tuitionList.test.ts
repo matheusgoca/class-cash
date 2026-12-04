@@ -206,8 +206,27 @@ describe("contagens dos cartões e fração paga", () => {
     t({ status: "cancelled", due_date: "2026-04-05" }),
   ];
 
-  it("contagens vêm de summarizeTuitions", () => {
-    expect(monthTotals(rows).counts).toEqual({ forecast: 3, paid: 1, upcoming: 0 });
+  it("bolsa 100% fica fora das contagens dos cartões, sem mudar os valores", () => {
+    const m = monthTotals(rows);
+    expect(m.counts).toEqual({ forecast: 2, paid: 1, upcoming: 0 });
+    expect(m.overdue.count).toBe(1);
+    expect(m.forecast).toBe(400);
+  });
+
+  it("contagem: Previsto = Pagas + A vencer + Em atraso, em cada mês e em todos, com 1 parcela de bolsa 100%", () => {
+    const all = [
+      ...rows,
+      t({ amount: 100, due_date: "2026-05-28" }),
+      t({ status: "paid", amount: 100, final_amount: 100, due_date: "2026-05-01" }),
+      t({ amount: 100, due_date: "2026-06-05" }),
+    ];
+    expect(all.filter((r) => r.payment_method === "bolsa")).toHaveLength(1);
+    for (const month of ["2026-04", "2026-05", "2026-06", ALL_MONTHS]) {
+      const m = monthTotals(all.filter((r) => inMonth(r, month)));
+      expect(m.counts.forecast).toBe(m.counts.paid + m.counts.upcoming + m.overdue.count);
+      expect(m.forecast).toBeCloseTo(m.paid + m.upcoming + m.overdue.value, 2);
+    }
+    expect(monthTotals(all).counts.forecast).toBe(5);
   });
 
   it("fração paga só em mês encerrado e com previsto", () => {

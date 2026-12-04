@@ -51,7 +51,7 @@ export function OverdueStudentsList({ students, list, loading, failed, onRenegot
 
   return (
     <div className="space-y-4">
-      <KpiGrid>
+      <KpiGrid stacked>
         <KpiCard {...kpi} accent="atraso" label="Alunos em atraso" value={formatInteger(students.length)} />
         <KpiCard {...kpi} accent="atraso" label="Total em atraso" value={formatMoney(total)} hintTone="alerta"
           hint={`${formatInteger(parcels)} ${parcels === 1 ? "parcela vencida" : "parcelas vencidas"} · sem multa`} />

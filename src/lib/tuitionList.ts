@@ -122,15 +122,20 @@ export function monthRange(rows: { due_date: string }[], current: string, select
   return { first, last };
 }
 
-/** Os quatro cartões, sempre a partir de summarizeTuitions: forecast = paid + upcoming + overdue.value. */
+/**
+ * Os quatro cartões, sempre a partir de summarizeTuitions: forecast = paid + upcoming + overdue, em valor e em contagem.
+ * Bolsa 100% vale R$ 0 e fica fora das contagens (aparece só no chip "Bolsa 100%"). summarizeTuitions().total continua
+ * contando a bolsa, porque Relatórios e a exportação usam essa quantidade.
+ */
 export function monthTotals(rows: ListTuition[]) {
   const s = summarizeTuitions(rows);
+  const counted = summarizeTuitions(rows.filter((t) => !isScholarshipTuition(t)));
   return {
     forecast: s.totalAmount,
     paid: s.paidAmount,
     upcoming: s.pendingAmount,
-    overdue: { value: s.overdueAmount, count: s.overdue },
-    counts: { forecast: s.total, paid: s.paid, upcoming: s.pending },
+    overdue: { value: s.overdueAmount, count: counted.overdue },
+    counts: { forecast: counted.total, paid: counted.paid, upcoming: counted.pending },
   };
 }
 

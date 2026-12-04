@@ -55,12 +55,13 @@ const CHIPS = [
   { value: "scholarship", label: SCHOLARSHIP_LABEL },
 ];
 
+// Selos claros (todos acima de 4,5:1 nos dois temas). Sem a variante default do Badge, que pintaria o hover de verde.
 const BADGE: Record<TuitionKind, string> = {
-  overdue: "bg-overdue text-danger-foreground",
-  upcoming: "bg-pending text-primary-foreground",
-  paid: "bg-paid text-success-foreground",
-  scholarship: "bg-sky-700 text-white",
-  renegotiated: "bg-purple-700 text-white",
+  overdue: "border-transparent bg-selo-atrasada text-selo-atrasada-texto",
+  upcoming: "border-transparent bg-selo-a-vencer text-selo-a-vencer-texto",
+  paid: "border-transparent bg-selo-paga text-selo-paga-texto",
+  scholarship: "border-transparent bg-selo-bolsa text-selo-bolsa-texto",
+  renegotiated: "border-transparent bg-selo-renegociada text-selo-renegociada-texto",
   cancelled: "",
 };
 
@@ -85,7 +86,7 @@ function DueDate({ tuition, today }: { tuition: TuitionData; today: string }) {
 function StatusBadge({ tuition, today }: { tuition: TuitionData; today: string }) {
   const kind = tuitionKind(tuition, today);
   const badge = (
-    <Badge variant={kind === "cancelled" ? "secondary" : "default"} className={BADGE[kind]}>
+    <Badge variant={kind === "cancelled" ? "secondary" : "outline"} className={BADGE[kind]}>
       {KIND_LABEL[kind]}
     </Badge>
   );
@@ -260,7 +261,7 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
       <KpiGrid columns={4}>
         <KpiCard {...kpi} accent="previsto" label="Previsto" value={formatMoney(totals.forecast)}
           hint={mensalidades(totals.counts.forecast) + (all ? " · todos os meses" : "")}
-          comparison={compare(totals.forecast, previous?.forecast)} comparisonNote={future} onClick={pick("")} />
+          comparison={compare(totals.forecast, previous?.forecast)} comparisonNote={future} higherIsBetter={null} onClick={pick("")} />
         <KpiCard {...kpi} accent="pago" label="Pagas" value={formatMoney(totals.paid)}
           hint={mensalidades(totals.counts.paid) + (all ? " · todos os meses" : totals.counts.paid === 1 ? " que vence no mês" : " que vencem no mês")}
           progress={paidShare(totals, month, today) ?? undefined}

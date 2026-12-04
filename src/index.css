@@ -80,6 +80,18 @@ All colors MUST be HSL.
     --chip-andamento: 41.8 89.2% 92.7%;
     --chip-neutro: 160 9.7% 93.9%;
 
+    /* Selos de situação (contraste medido: 5,25 a 7,94) */
+    --selo-atrasada: 8.6 72.4% 94.3%;
+    --selo-atrasada-texto: 8.1 70.5% 41.2%;
+    --selo-a-vencer: 217.1 72.4% 94.3%;
+    --selo-a-vencer-texto: 217.2 69% 36.7%;
+    --selo-paga: 131.3 40% 92.2%;
+    --selo-paga-texto: 160.7 48.8% 23.7%;
+    --selo-renegociada: 261.4 50% 94.5%;
+    --selo-renegociada-texto: 257.1 37.6% 36.5%;
+    --selo-bolsa: 152.7 24.4% 91.2%;
+    --selo-bolsa-texto: 162.7 32.4% 27.3%;
+
     /* Ação de renegociar (texto branco: 6,46:1; no hover 8,23:1) */
     --acao-renegociar: 260.7 33.9% 46.9%;
     --acao-renegociar-hover: 260.8 35.6% 39.6%;
@@ -166,6 +178,18 @@ All colors MUST be HSL.
     --tone-hoje: 39.9 83.8% 63.7%;
     --chip-andamento: 39.1 100% 14%;
     --chip-neutro: 215 25% 27%;
+
+    /* Selos de situação no escuro (contraste medido: 8,54 a 9,36) */
+    --selo-atrasada: 7.7 44.8% 17.1%;
+    --selo-atrasada-texto: 9.4 100% 82.5%;
+    --selo-a-vencer: 217.8 54% 19.6%;
+    --selo-a-vencer-texto: 217.1 88.4% 83.1%;
+    --selo-paga: 138.6 39.7% 14.3%;
+    --selo-paga-texto: 137.7 52.1% 77.1%;
+    --selo-renegociada: 257.1 32.7% 21%;
+    --selo-renegociada-texto: 258.4 71% 86.5%;
+    --selo-bolsa: 165 37.8% 14.5%;
+    --selo-bolsa-texto: 160 38.7% 75.7%;
 
     --sidebar-background: 222 47% 11%;
     --sidebar-foreground: 210 40% 98%;

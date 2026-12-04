@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
 const GOOD = "text-green-800 dark:text-green-400";
 const BAD = "text-red-700 dark:text-red-400";
 
-function Comparison({ current, previous, higherIsBetter }: { current: number; previous: number; higherIsBetter: boolean }) {
+function Comparison({ current, previous, higherIsBetter }: { current: number; previous: number; higherIsBetter: boolean | null }) {
   const pct = percentChange(current, previous);
   if (pct === null) return <span className="text-muted-foreground">Sem base de comparação</span>;
   const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
-  const color = pct === 0 ? "text-muted-foreground" : pct > 0 === higherIsBetter ? GOOD : BAD;
+  const color = higherIsBetter === null ? "text-kpi-label" : pct === 0 ? "text-muted-foreground" : pct > 0 === higherIsBetter ? GOOD : BAD;
   return <span className={color}>{`${sign}${formatDecimal(Math.abs(pct))}% vs mês anterior`}</span>;
 }
 
@@ -44,8 +44,8 @@ export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progr
   comparison?: { current: number; previous: number };
   /** Texto neutro no lugar da comparação, quando o percentual enganaria. */
   comparisonNote?: string;
-  /** false para despesa e inadimplência, em que subir é ruim. */
-  higherIsBetter?: boolean;
+  /** false para despesa e inadimplência, em que subir é ruim; null quando não é bom nem ruim (Previsto). */
+  higherIsBetter?: boolean | null;
   onClick?: () => void;
   pressed?: boolean;
   error?: boolean;
