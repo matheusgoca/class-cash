@@ -15,6 +15,10 @@
  *         professor de matéria dá um nº diferente de aulas por turma.
  *       Preenchimento parcial (só algumas turmas com horas) cai no split
  *       igual, pra não fazer conta com dado incompleto.
+ *     Só professor com status 'active' gera custo (mesma regra da folha do
+ *     Dashboard, RPC get_active_teachers_salary_sum). Não há data de inativação,
+ *     então o inativo não conta em mês nenhum. A parte da folha que não chega a
+ *     turma nenhuma é calculada por `unassignedSalary`.
  *  2. Despesas — uma despesa com `class_id` preenchido é custo direto
  *     daquela turma. Uma despesa geral (class_id nulo) é rateada conforme
  *     `allocation_method` da categoria:
@@ -32,6 +36,8 @@ export interface ClassCostTeacherAssignment {
   classId: string;
   teacherId: string;
   salary: number;
+  /** teachers.status; só 'active' gera custo. Obrigatório para nenhuma tela esquecer o filtro. */
+  teacherStatus: string | null;
   weeklyHours?: number | null;
 }
 
@@ -66,6 +72,7 @@ export function computeClassCosts(
   // 1. Salário — cada professor divide seu salário entre as turmas em que dá aula
   const assignmentsByTeacher: Record<string, ClassCostTeacherAssignment[]> = {};
   for (const a of teacherAssignments) {
+    if (a.teacherStatus !== 'active') continue;
     (assignmentsByTeacher[a.teacherId] ??= []).push(a);
   }
 
@@ -116,4 +123,15 @@ export function computeClassCosts(
   }
 
   return { salaryCost, expenseCost, totalCost, unallocatedSchoolCost };
+}
+
+/**
+ * "Salários sem turma": folha total dos professores ativos (RPC get_active_teachers_salary_sum, a mesma do Dashboard)
+ * menos o salário já rateado nas turmas exibidas. Entra aqui o professor ativo sem vínculo com turma e qualquer salário
+ * ativo não alocado a uma turma da tabela. Por ser a diferença, turmas + esta linha fecham com a folha do Dashboard.
+ * Arredondado em centavos (o rateio gera dízima) e nunca negativo.
+ */
+export function unassignedSalary(payroll: number, salaryCost: Record<string, number>, classIds: string[]): number {
+  const allocated = classIds.reduce((s, id) => s + (salaryCost[id] || 0), 0);
+  return Math.max(0, Math.round((payroll - allocated) * 100) / 100);
 }

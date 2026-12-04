@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { formatCurrency } from "@/lib/calculations";
-import { computeClassCosts } from "@/lib/classCost";
+import { computeClassCosts, unassignedSalary } from "@/lib/classCost";
+import { formatDecimal, formatMoney } from "@/lib/format";
+import { useMediaQuery, NARROW_QUERY } from "@/hooks/use-media-query";
 import { computeClassReceivedRevenue, monthBounds, type ReceivedTuition } from "@/lib/classRevenue";
 import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
@@ -31,6 +32,8 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
   const { schoolId } = useSchool();
   const [rows, setRows] = useState<ClassRow[]>([]);
   const [unallocatedCost, setUnallocatedCost] = useState(0);
+  const [unassignedSalaries, setUnassignedSalaries] = useState(0);
+  const narrow = useMediaQuery(NARROW_QUERY);
   const [loading, setLoading] = useState(true);
   const [incomplete, setIncomplete] = useState(false);
   // Link "Ver relatório da turma" do card Saúde das Turmas: /relatorios?turma=<id> destaca e rola até a linha.
@@ -62,11 +65,12 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
         studentRows,
         expensesData,
         serviceCharges,
+        { data: payroll, error: payrollErr },
       ] = await Promise.all([
         // Classes with embedded teacher salary info
         (supabase as any)
           .from("classes")
-          .select(`id, name, level, class_teachers ( teacher_id, weekly_hours, teachers ( salary ) )`)
+          .select(`id, name, level, class_teachers ( teacher_id, weekly_hours, teachers ( salary, status ) )`)
           .eq("school_id", schoolId),
         // Paid tuitions joined to class via contracts — só o mês corrente,
         // pra bater com o salário (mensal) usado no custo. Listas paginadas (fetchAllRows): sem o corte de 1.000 linhas.
@@ -117,9 +121,12 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
               .lte("paid_date", monthEnd),
           { label: "serviços pagos no mês" },
         ),
+        // Folha dos professores ativos: a mesma função que o Dashboard desconta.
+        supabase.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId! }),
       ]);
 
       if (classErr) throw classErr;
+      if (payrollErr) throw payrollErr;
       if (checkRowCap("turmas", classes)) {
         setIncomplete(true);
         return;
@@ -152,6 +159,7 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
             classId: cls.id,
             teacherId: ct.teacher_id,
             salary: Number(ct.teachers?.salary || 0),
+            teacherStatus: ct.teachers?.status ?? null,
             weeklyHours: ct.weekly_hours ?? null,
           }))
       );
@@ -173,6 +181,9 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
         expenseInputs
       );
       setUnallocatedCost(unallocatedSchoolCost);
+      setUnassignedSalaries(
+        unassignedSalary(Number(payroll || 0), salaryCost, classInputs.map((c: { id: string }) => c.id)),
+      );
 
       const result: ClassRow[] = (classes || []).map((cls: any) => {
         const revenue = revenueByClass[cls.id] || 0;
@@ -210,10 +221,10 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
 
   const totRevenue  = rows.reduce((s, r) => s + r.revenue, 0);
   const totClassCost = rows.reduce((s, r) => s + r.cost, 0);
-  // Custo total real da escola: custo por turma + despesas allocation_method
-  // 'school', que por desenho não entram em nenhuma turma (ver classCost.ts).
-  // Sem essa linha, o total da tabela por turma não fecha com o gasto real.
-  const totCost     = totClassCost + unallocatedCost;
+  // Custo total da escola: custo por turma + salários sem turma + despesas
+  // allocation_method 'school', que não entram em nenhuma turma (ver classCost.ts).
+  // Sem essas duas linhas, o total da tabela por turma não fecha com o gasto real.
+  const totCost     = totClassCost + unassignedSalaries + unallocatedCost;
   const totProfit   = totRevenue - totCost;
   const maxProfit   = Math.max(...rows.map(r => Math.abs(r.profit)), 1);
 
@@ -229,24 +240,33 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
 
   if (incomplete) return <IncompleteDataNotice area="Rentabilidade por turma" />;
 
+  const unassignedLabel = (
+    <>
+      <span className="font-medium text-foreground">Salários sem turma</span>
+      <span className="block text-xs text-muted-foreground">
+        Professores ativos que ainda não estão vinculados a uma turma.
+      </span>
+    </>
+  );
+
   return (
     <div className="space-y-4">
       {/* Totals */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-sm font-medium text-muted-foreground">Receita do Mês (paga)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-success">{formatCurrency(totRevenue)}</p>
+            <p className="text-2xl font-bold text-success">{formatMoney(totRevenue)}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Custo Total (turmas + gerais não rateados)</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Custo Total (turmas + não rateados)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-warning">{formatCurrency(totCost)}</p>
+            <p className="text-2xl font-bold text-warning" data-testid="total-cost">{formatMoney(totCost)}</p>
           </CardContent>
         </Card>
         <Card>
@@ -255,7 +275,7 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
           </CardHeader>
           <CardContent>
             <p className={`text-2xl font-bold ${totProfit >= 0 ? "text-success" : "text-destructive"}`}>
-              {formatCurrency(totProfit)}
+              {formatMoney(totProfit)}
             </p>
           </CardContent>
         </Card>
@@ -297,17 +317,17 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
                       <Badge variant="outline" className="text-xs">{row.level}</Badge>
                     </TableCell>
                     <TableCell className="text-right">{row.studentCount}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(row.revenue)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(row.revenue)}</TableCell>
                     <TableCell className="text-right">
-                      <div>{formatCurrency(row.cost)}</div>
+                      <div>{formatMoney(row.cost)}</div>
                       <p className="text-xs text-muted-foreground">
-                        {formatCurrency(row.salaryCost)} salário + {formatCurrency(row.expenseCost)} despesas
+                        {formatMoney(row.salaryCost)} salário + {formatMoney(row.expenseCost)} despesas
                       </p>
                     </TableCell>
                     <TableCell className="text-right">
                       <span className={`flex items-center justify-end gap-1 font-semibold ${positive ? "text-success" : "text-destructive"}`}>
                         <Icon className="h-3.5 w-3.5" />
-                        {formatCurrency(row.profit)}
+                        {formatMoney(row.profit)}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -317,26 +337,46 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
                           className={`h-2 ${positive ? "[&>div]:bg-green-500" : "[&>div]:bg-red-500"}`}
                         />
                         <p className={`text-xs ${positive ? "text-success" : "text-destructive"}`}>
-                          {row.margin.toFixed(1)}%
+                          {formatDecimal(row.margin)}%
                         </p>
                       </div>
                     </TableCell>
                   </TableRow>
                 );
               })}
-              {unallocatedCost > 0 && (
-                <TableRow className="bg-muted/30 hover:bg-muted/30">
+              {unassignedSalaries > 0 && !narrow && (
+                <TableRow className="border-l-4 border-l-warning bg-muted/30 hover:bg-muted/30" data-testid="unassigned-salaries">
+                  <TableCell colSpan={4}>{unassignedLabel}</TableCell>
+                  <TableCell className="text-right">{formatMoney(unassignedSalaries)}</TableCell>
+                  <TableCell colSpan={2} />
+                </TableRow>
+              )}
+              {unallocatedCost > 0 && !narrow && (
+                <TableRow className="bg-muted/30 hover:bg-muted/30" data-testid="unallocated-costs">
                   <TableCell colSpan={4} className="text-muted-foreground italic">
                     Custos gerais da escola (não rateados)
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground italic">
-                    {formatCurrency(unallocatedCost)}
+                    {formatMoney(unallocatedCost)}
                   </TableCell>
-                  <TableCell />
+                  <TableCell colSpan={2} />
                 </TableRow>
               )}
             </TableBody>
           </Table>
+          {/* Tela estreita: as duas linhas ficam fora da tabela, que rola na horizontal e esconderia o valor. */}
+          {unassignedSalaries > 0 && narrow && (
+            <div className="flex items-start justify-between gap-3 border-l-4 border-t border-l-warning bg-muted/30 p-4 text-sm" data-testid="unassigned-salaries">
+              <div className="min-w-0">{unassignedLabel}</div>
+              <span className="shrink-0 tabular-nums">{formatMoney(unassignedSalaries)}</span>
+            </div>
+          )}
+          {unallocatedCost > 0 && narrow && (
+            <div className="flex items-start justify-between gap-3 border-t bg-muted/30 p-4 text-sm italic text-muted-foreground" data-testid="unallocated-costs">
+              <span className="min-w-0">Custos gerais da escola (não rateados)</span>
+              <span className="shrink-0 tabular-nums">{formatMoney(unallocatedCost)}</span>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
