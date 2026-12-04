@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-02 (`main` com os PRs #92 a #99 mergeados; baseline do CI em 987 testes, `tsc` 6 e `eslint` 221: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99 e o #101 mergeados; baseline do CI em 1005 testes, `tsc` 6 e `eslint` 221: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -9,15 +9,7 @@
 - **#96** exclusões seguras de aluno e turma, e status de lotação igual ao do Dashboard (sem migration). Baseline: 903.
 - **#98** base do padrão das telas (sem migration): formatadores pt-BR (`format.ts`), `PageHeader`, `KpiCard`, `FilterChips`, `DataTable` com modo cartão em largura estreita, `Pager`, hook de filtros na URL (`useUrlListState`) e função única de mensalidade atrasada (`isTuitionLate`). Nenhuma tela usa os componentes ainda; exemplo local em `/dev/base.html`. Baseline: 987.
 - **#99** capacidade vazia: o formulário de turma deixa o campo vazio e grava sem valor (sem migration). Mergeado antes do #98.
-
-## Fim de 02/12: PR #101 aberto, aguardando aprovação visual do PM
-
-**Não fazer merge do [#101](https://github.com/matheusgoca/class-cash/pull/101) sem a aprovação.** Branch `feat/rentabilidade-salarios-sem-turma`, CI e Vercel verdes, sem migration. Baseline na branch: 1002 testes, `tsc` 6, `eslint` 221 (no `main`: 987).
-
-- Rentabilidade ganha a linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), e professor que não está `active` deixa de gerar custo por turma.
-- Aguardando decisão do PM, para entrar no mesmo PR ou não: os três cartões do topo cortam os valores em 375 px (grade fixa de 3 colunas, já era assim) e a margem aparece com ponto decimal.
-- Observado e não alterado: a Rentabilidade só soma receita atribuída a turma, e despesa rateada por turma sem turma (ou por aluno sem aluno ativo) fica fora do total. Por isso o resultado dela pode não bater com o saldo do Dashboard.
-- As capturas ficaram só na pasta temporária da máquina; se precisar, refazer com dados sintéticos.
+- **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
 
 ## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
 
@@ -34,6 +26,9 @@
 - O formulário de turma mantém o limite de 50 de capacidade.
 - O chip cortado na borda da linha rolável, em tela estreita, é intencional (indica que há mais para o lado).
 - A largura de celular da base do padrão só foi conferida por emulação no navegador, não em aparelho.
+- Rentabilidade (#101): só soma receita atribuída a turma, e despesa rateada por turma sem turma (ou por aluno sem aluno ativo) fica fora do total; o resultado pode não bater com o saldo do Dashboard.
+- Rentabilidade: a tabela rola na horizontal em tela estreita; entre 640 px e telas médias os três cartões ficam apertados, e valores muito grandes passam da borda do cartão.
+- Relatórios, aba Inadimplência: "Média de atraso" ainda sai com ponto decimal.
 
 ## 02/12 (tarde): renegociação validada no servidor
 

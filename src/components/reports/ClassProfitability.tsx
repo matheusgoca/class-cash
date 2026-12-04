@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { computeClassCosts, unassignedSalary } from "@/lib/classCost";
-import { formatMoney } from "@/lib/format";
+import { formatDecimal, formatMoney } from "@/lib/format";
 import { useMediaQuery, NARROW_QUERY } from "@/hooks/use-media-query";
 import { computeClassReceivedRevenue, monthBounds, type ReceivedTuition } from "@/lib/classRevenue";
 import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
@@ -252,7 +252,7 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
   return (
     <div className="space-y-4">
       {/* Totals */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-sm font-medium text-muted-foreground">Receita do Mês (paga)</CardTitle>
@@ -337,7 +337,7 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
                           className={`h-2 ${positive ? "[&>div]:bg-green-500" : "[&>div]:bg-red-500"}`}
                         />
                         <p className={`text-xs ${positive ? "text-success" : "text-destructive"}`}>
-                          {row.margin.toFixed(1)}%
+                          {formatDecimal(row.margin)}%
                         </p>
                       </div>
                     </TableCell>
@@ -351,24 +351,30 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
                   <TableCell colSpan={2} />
                 </TableRow>
               )}
-              {unallocatedCost > 0 && (
-                <TableRow className="bg-muted/30 hover:bg-muted/30">
+              {unallocatedCost > 0 && !narrow && (
+                <TableRow className="bg-muted/30 hover:bg-muted/30" data-testid="unallocated-costs">
                   <TableCell colSpan={4} className="text-muted-foreground italic">
                     Custos gerais da escola (não rateados)
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground italic">
                     {formatMoney(unallocatedCost)}
                   </TableCell>
-                  <TableCell />
+                  <TableCell colSpan={2} />
                 </TableRow>
               )}
             </TableBody>
           </Table>
-          {/* Tela estreita: fora da tabela, que rola na horizontal e esconderia o valor. */}
+          {/* Tela estreita: as duas linhas ficam fora da tabela, que rola na horizontal e esconderia o valor. */}
           {unassignedSalaries > 0 && narrow && (
             <div className="flex items-start justify-between gap-3 border-l-4 border-t border-l-warning bg-muted/30 p-4 text-sm" data-testid="unassigned-salaries">
               <div className="min-w-0">{unassignedLabel}</div>
               <span className="shrink-0 tabular-nums">{formatMoney(unassignedSalaries)}</span>
+            </div>
+          )}
+          {unallocatedCost > 0 && narrow && (
+            <div className="flex items-start justify-between gap-3 border-t bg-muted/30 p-4 text-sm italic text-muted-foreground" data-testid="unallocated-costs">
+              <span className="min-w-0">Custos gerais da escola (não rateados)</span>
+              <span className="shrink-0 tabular-nums">{formatMoney(unallocatedCost)}</span>
             </div>
           )}
         </CardContent>

@@ -113,6 +113,36 @@ describe("Rentabilidade: salários sem turma", () => {
     expect(screen.queryByTestId("unassigned-salaries")).toBeNull();
   });
 
+  it.each([false, true])("Salários sem turma vem antes de Custos gerais (tela estreita: %s)", async (narrow) => {
+    seed();
+    mocks.narrow = narrow;
+    mocks.payroll = 900;
+    mocks.tables.expenses = [
+      { id: "x1", school_id: S, amount: 300, class_id: null, status: "paid", paid_date: "2026-11-05", expense_categories: { allocation_method: "school" } },
+    ];
+    await open();
+    const salaries = screen.getByTestId("unassigned-salaries");
+    const general = screen.getByTestId("unallocated-costs");
+    expect(salaries.compareDocumentPosition(general) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text(general)).toContain("Custos gerais da escola (não rateados)");
+    expect(text(general)).toContain("R$ 300,00");
+    // No celular as duas linhas saem da tabela, que rola na horizontal.
+    expect(general.closest("table") === null).toBe(narrow);
+    if (!narrow) {
+      const columns = screen.getAllByRole("columnheader").length;
+      const covered = Array.from(general.querySelectorAll("td")).reduce((s, td) => s + td.colSpan, 0);
+      expect(covered).toBe(columns);
+    }
+  });
+
+  it("margem em pt-BR, com vírgula", async () => {
+    seed();
+    mocks.tables.classes[0].class_teachers = [link("p1", 235, "active")];
+    mocks.payroll = 235;
+    await open();
+    expect(rowText()[6]).toBe("66,4%");
+  });
+
   it("sem nenhum professor vinculado, a folha inteira aparece", async () => {
     seed();
     mocks.payroll = 4321.5;
