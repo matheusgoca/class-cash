@@ -3,6 +3,7 @@ import {
   actionsFor,
   ALL_MONTHS,
   inMonth,
+  installmentLabel,
   matchesChip,
   monthRange,
   monthTotals,
@@ -70,6 +71,22 @@ describe("tipo e ações por status", () => {
     expect(ids("paid")).toEqual(["paga"]);
     expect(ids("renegotiated")).toEqual(["reneg"]);
     expect(ids("scholarship")).toEqual(["bolsa"]);
+  });
+});
+
+describe("etiqueta de parcela de acordo", () => {
+  const p = (o: Record<string, unknown>) => t({ renegotiation_id: "r1", description: "Parcela renegociada 2/12", ...o });
+  it("parcela gerada pelo acordo mostra i/n, em aberto ou paga", () => {
+    expect(installmentLabel(p({}))).toBe("Parcela renegociada 2/12");
+    expect(installmentLabel(p({ status: "paid" }))).toBe("Parcela renegociada 2/12");
+  });
+  it("mensalidade comum e a original cancelada pelo acordo não têm etiqueta", () => {
+    expect(installmentLabel(t({ description: "Mensalidade maio 2026" }))).toBeNull();
+    expect(installmentLabel(t({ description: "Parcela renegociada 1/3" }))).toBeNull(); // sem acordo vinculado
+    expect(installmentLabel(p({ status: "cancelled" }))).toBeNull();
+  });
+  it("descrição editada: diz que é parcela, sem inventar o número", () => {
+    expect(installmentLabel(p({ description: "Acordo com a família" }))).toBe("Parcela renegociada");
   });
 });
 

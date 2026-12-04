@@ -22,7 +22,7 @@ import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { isScholarshipTuition, SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { paginate, sortRows } from "@/lib/tableState";
 import {
-  actionsFor, ALL_MONTHS, inMonth, KIND_LABEL, matchesChip, monthTotals, NO_CLASS, sortDefault, tuitionKind,
+  actionsFor, ALL_MONTHS, inMonth, installmentLabel, KIND_LABEL, matchesChip, monthTotals, NO_CLASS, sortDefault, tuitionKind,
   type ListTuition, type TuitionKind, type UrlList,
 } from "@/lib/tuitionList";
 import { parseStatusParam } from "@/lib/tuitionStatusParam";
@@ -151,7 +151,19 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
         </>
       ),
     },
-    { key: "situacao", header: "Situação", card: "status", cell: (t) => <StatusBadge tuition={t} today={today} />, sortValue: (t) => KIND_LABEL[tuitionKind(t, today)] },
+    {
+      key: "situacao", header: "Situação", card: "status", sortValue: (t) => KIND_LABEL[tuitionKind(t, today)],
+      cell: (t) => {
+        const installment = installmentLabel(t);
+        if (!installment) return <StatusBadge tuition={t} today={today} />;
+        return (
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <StatusBadge tuition={t} today={today} />
+            <Badge variant="outline">{installment}</Badge>
+          </span>
+        );
+      },
+    },
     {
       key: "pagamento", header: "Pagamento", sortValue: (t) => t.paid_date,
       cell: (t) =>
@@ -220,19 +232,20 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
   const previous = all ? null : monthTotals(rows.filter((t) => inMonth(t, shiftMonth(month, -1))));
   const compare = (current: number, before: number | undefined) => (before === undefined ? undefined : { current, previous: before });
   const kpi = { loading, error: failed };
-  // Mês pela metade contra mês inteiro: o percentual de Pagas e de Em atraso enganaria.
-  const partial = month === today.slice(0, 7) ? "mês em andamento" : undefined;
+  // Percentual que enganaria: mês futuro não compara nada; mês pela metade não compara Pagas nem Em atraso.
+  const future = !all && month > today.slice(0, 7) ? "mês futuro" : undefined;
+  const partial = future ?? (month === today.slice(0, 7) ? "mês em andamento" : undefined);
   const pick = (value: string) => () => setFilters({ status: value });
 
   return (
     <div className="space-y-4">
       <KpiGrid columns={4}>
         <KpiCard {...kpi} label="Previsto" value={formatMoney(totals.forecast)} hint={all ? "todos os meses" : undefined}
-          comparison={compare(totals.forecast, previous?.forecast)} onClick={pick("")} />
+          comparison={compare(totals.forecast, previous?.forecast)} comparisonNote={future} onClick={pick("")} />
         <KpiCard {...kpi} label="Pagas" value={formatMoney(totals.paid)} hint={all ? "todos os meses" : "mensalidades que vencem no mês"}
           comparison={compare(totals.paid, previous?.paid)} comparisonNote={partial} onClick={pick("paid")} pressed={chip === "paid"} />
         <KpiCard {...kpi} label="A vencer" value={formatMoney(totals.upcoming)}
-          comparison={compare(totals.upcoming, previous?.upcoming)} onClick={pick("pending")} pressed={chip === "pending"} />
+          comparison={compare(totals.upcoming, previous?.upcoming)} comparisonNote={future} onClick={pick("pending")} pressed={chip === "pending"} />
         <KpiCard {...kpi} label={all ? "Em atraso (todos os meses)" : "Em atraso (vencidas no mês)"} value={formatMoney(totals.overdue.value)}
           hint={`${formatInteger(totals.overdue.count)} ${totals.overdue.count === 1 ? "mensalidade" : "mensalidades"}`}
           comparison={compare(totals.overdue.value, previous?.overdue.value)} comparisonNote={partial} higherIsBetter={false}

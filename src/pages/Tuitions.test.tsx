@@ -128,6 +128,35 @@ describe("Mensalidades: cabeçalho e cartões", () => {
     expect(screen.queryByText("mês em andamento")).toBeNull();
   });
 
+  it("mês futuro: nenhum cartão compara; Pagas zerada não vira −100%", async () => {
+    mocks.tables.tuitions.push(row("jun-nada", "Bia", { due_date: "2026-06-20" }));
+    // maio tem Pagas > 0 e junho não: sem a regra, o cartão diria −100%.
+    open("/mensalidades?mes=2026-06");
+    await loaded();
+    for (const label of ["Previsto", "Pagas", "A vencer", "Em atraso (vencidas no mês)"]) {
+      expect(card(label).textContent).toContain("mês futuro");
+      expect(card(label).textContent).not.toMatch(/%|Sem base de comparação|mês em andamento/);
+    }
+    expect(plain(card("Pagas").textContent)).toContain("R$ 0,00");
+    cleanup();
+    open("/mensalidades?mes=todos");
+    await loaded();
+    expect(screen.queryByText("mês futuro")).toBeNull();
+  });
+
+  it.each([false, true])("parcela de acordo tem a etiqueta i/n; mensalidade comum não (estreito: %s)", async (narrow) => {
+    mocks.narrow = narrow;
+    mocks.tables.tuitions.push(row("parcela", "Hugo", { renegotiation_id: "r9", description: "Parcela renegociada 1/3" }));
+    open();
+    await loaded();
+    const holder = (student: string) =>
+      narrow ? screen.getByRole("heading", { level: 3, name: student }).closest("li")! : rowOf(student);
+    expect(within(holder("Hugo")).getByText("Parcela renegociada 1/3")).toBeTruthy();
+    expect(holder("Hugo").textContent).toContain("A vencer");
+    expect(holder("Bia").textContent).not.toContain("Parcela renegociada");
+    expect(holder("Fabi").textContent).not.toContain("Parcela renegociada"); // original cancelada: só o selo "Renegociada"
+  });
+
   it("Receber é sólido só na atrasada; na a vencer é contornado", async () => {
     open();
     await loaded();

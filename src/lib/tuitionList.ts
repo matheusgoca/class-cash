@@ -41,6 +41,16 @@ export function tuitionKind(t: StatusRow, today: string): TuitionKind {
   return isTuitionLate(t, today) || t.status === "overdue" ? "overdue" : "upcoming";
 }
 
+/**
+ * Etiqueta da parcela gerada por um acordo (a original cancelada já tem o selo "Renegociada"). O i/n vem da descrição
+ * gravada pela RPC renegotiate_tuitions; se a descrição foi editada, não se inventa número.
+ */
+export function installmentLabel(t: { status: string; renegotiation_id?: string | null; description?: string | null }): string | null {
+  if (!t.renegotiation_id || t.status === "cancelled") return null;
+  const n = /^Parcela renegociada ([0-9]+[/][0-9]+)/.exec(t.description ?? "");
+  return n ? `Parcela renegociada ${n[1]}` : "Parcela renegociada";
+}
+
 export type TuitionAction = "receive" | "edit" | "reverse";
 
 export function actionsFor(t: StatusRow, today: string): TuitionAction[] {
