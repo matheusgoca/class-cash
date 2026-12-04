@@ -22,6 +22,8 @@ export interface RowAction {
   onClick: () => void;
   destructive?: boolean;
   disabled?: boolean;
+  /** Ação principal da linha. */
+  primary?: boolean;
 }
 
 /**
@@ -35,7 +37,8 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
   rowName?: (row: Row) => string;
   actions?: (row: Row) => RowAction[];
   sort?: SortState | null;
-  onSortChange?: (sort: SortState) => void;
+  /** null = ordem padrão (só pelo seletor do modo cartão). */
+  onSortChange?: (sort: SortState | null) => void;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
@@ -98,7 +101,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       {actions(row).map((a) => (
-                        <Button key={a.label} type="button" variant="ghost" disabled={a.disabled} onClick={a.onClick}
+                        <Button key={a.label} type="button" variant={a.primary ? "default" : "ghost"} disabled={a.disabled} onClick={a.onClick}
                           aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
                           className={cn("min-h-11 min-w-11", a.destructive && "text-destructive hover:text-destructive")}>
                           {a.label}

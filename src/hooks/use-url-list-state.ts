@@ -51,6 +51,13 @@ export function useUrlListState<Key extends string>({ filterKeys, defaultTab = "
       }),
     clearFilters: () => update((n) => filterKeys.forEach((k) => n.delete(k))),
     setTab: (tab: string) => update((n) => put(n, TAB, tab === defaultTab ? "" : tab)),
+    /** Vai para outra aba só com os filtros dados: nada da aba anterior (filtro, ordenação, página) vem junto. */
+    open: (tab: string, values: Partial<Record<Key, string>> = {}) =>
+      update((n) => {
+        for (const k of [...filterKeys, SORT, DIR, TAB]) n.delete(k);
+        for (const [k, v] of Object.entries(values)) put(n, k, v as string);
+        put(n, TAB, tab === defaultTab ? "" : tab);
+      }),
     setPage: (p: number) => update((n) => put(n, PAGE, p > 1 ? String(p) : ""), true),
     setSort: (s: SortState | null) =>
       update((n) => {

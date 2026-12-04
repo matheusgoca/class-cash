@@ -81,7 +81,7 @@ export function BillingStrip({ selectedMonth }: { selectedMonth: string }) {
           </dl>
         )}
         <Button asChild variant="outline" className="h-11">
-          <Link to="/mensalidades">Abrir quadro de cobrança</Link>
+          <Link to="/mensalidades?aba=atraso">Abrir quadro de cobrança</Link>
         </Button>
         <p className="text-xs text-muted-foreground">
           Vencidas, hoje e próximos dias: situação de hoje, de qualquer mês. Pagas: pela data do pagamento no mês do seletor.

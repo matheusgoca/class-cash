@@ -31,6 +31,22 @@ describe("PageHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: /Mês anterior/ }));
     expect(onMonthChange).toHaveBeenCalledWith("2026-09");
   });
+  it("com intervalo próprio: vai a meses futuros e oferece 'Todos os meses'", () => {
+    const onMonthChange = vi.fn();
+    const range = { first: "2025-01", last: "2027-03" };
+    const { rerender } = render(<PageHeader title="x" selectedMonth="2026-12" onMonthChange={onMonthChange} monthRange={range} allMonthsValue="todos" />);
+    fireEvent.click(screen.getByRole("button", { name: /Próximo mês/ }));
+    expect(onMonthChange).toHaveBeenCalledWith("2027-01");
+    rerender(<PageHeader title="x" selectedMonth="todos" onMonthChange={onMonthChange} monthRange={range} allMonthsValue="todos" />);
+    expect(screen.getByText("Todos os meses", { selector: "span.rounded-full" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mês anterior" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Próximo mês" })).toHaveProperty("disabled", true);
+  });
+  it("estado fixo, sem seletor", () => {
+    render(<PageHeader title="x" stateLabel="Todos os meses" />);
+    expect(screen.getByText("Todos os meses")).toBeTruthy();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
   it("sem mês: só o título", () => {
     render(<PageHeader title="Equipe" />);
     expect(screen.queryByRole("group")).toBeNull();
@@ -44,6 +60,10 @@ describe("KpiCard", () => {
     expect(screen.getByText("R$ 150,00")).toBeTruthy();
     expect(screen.getByText("+50,0% vs mês anterior")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("legenda abaixo do valor", () => {
+    render(<KpiCard label="Pagas" value="1" hint="mensalidades que vencem no mês" />);
+    expect(screen.getByText("mensalidades que vencem no mês")).toBeTruthy();
   });
   it("sem base de comparação", () => {
     render(<KpiCard label="x" value="1" comparison={{ current: 5, previous: 0 }} />);
@@ -200,9 +220,20 @@ describe("DataTable em largura estreita: lista de cartões", () => {
     renderCards({ onSortChange, sort: { column: "valor", dir: "desc" } });
     const select = screen.getByLabelText("Ordenar por") as HTMLSelectElement;
     expect(select.value).toBe("valor:desc");
-    expect(select.querySelectorAll("option:not([disabled])")).toHaveLength(6);
+    expect(select.querySelectorAll("option")).toHaveLength(7); // "Padrão" + 3 colunas × 2
     fireEvent.change(select, { target: { value: "venc:asc" } });
     expect(onSortChange).toHaveBeenCalledWith({ column: "venc", dir: "asc" });
+  });
+
+  it("sem ordenação escolhida mostra 'Padrão', e dá para voltar a ele", () => {
+    narrow();
+    const onSortChange = vi.fn();
+    const { rerender } = renderCards({ onSortChange, sort: null });
+    const select = screen.getByLabelText("Ordenar por") as HTMLSelectElement;
+    expect(select.options[select.selectedIndex].textContent).toBe("Padrão");
+    rerender(<DataTable columns={columns} rows={rows} rowKey={(r) => r.id} onSortChange={onSortChange} sort={{ column: "valor", dir: "asc" }} />);
+    fireEvent.change(screen.getByLabelText("Ordenar por"), { target: { value: "" } });
+    expect(onSortChange).toHaveBeenCalledWith(null);
   });
 
   it("acima de 640 px continua tabela, sem o seletor", () => {

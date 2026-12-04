@@ -10,7 +10,7 @@ const WRAP = "min-w-0 [overflow-wrap:anywhere]";
 function SortSelect<Row>({ columns, sort, onSortChange }: {
   columns: DataColumn<Row>[];
   sort: SortState | null;
-  onSortChange: (sort: SortState) => void;
+  onSortChange: (sort: SortState | null) => void;
 }) {
   const id = useId();
   const sortable = columns.filter((c) => c.sortValue);
@@ -24,10 +24,10 @@ function SortSelect<Row>({ columns, sort, onSortChange }: {
         value={sort ? `${sort.column}:${sort.dir}` : ""}
         onChange={(e) => {
           const [column, dir] = e.target.value.split(":");
-          onSortChange({ column, dir: dir === "desc" ? "desc" : "asc" });
+          onSortChange(column ? { column, dir: dir === "desc" ? "desc" : "asc" } : null);
         }}
       >
-        <option value="" disabled>Escolha…</option>
+        <option value="">Padrão</option>
         {sortable.flatMap((c) => [
           <option key={`${c.key}:asc`} value={`${c.key}:asc`}>{`${c.header} (crescente)`}</option>,
           <option key={`${c.key}:desc`} value={`${c.key}:desc`}>{`${c.header} (decrescente)`}</option>,
@@ -45,7 +45,7 @@ export function DataCards<Row>({ columns, rows, rowKey, rowName, actions, sort, 
   rowName?: (row: Row) => string;
   actions?: (row: Row) => RowAction[];
   sort: SortState | null;
-  onSortChange?: (sort: SortState) => void;
+  onSortChange?: (sort: SortState | null) => void;
   emptyMessage: string;
 }) {
   // Sem coluna marcada como título, a primeira faz esse papel.
@@ -83,7 +83,7 @@ export function DataCards<Row>({ columns, rows, rowKey, rowName, actions, sort, 
               {actions && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {actions(row).map((a) => (
-                    <Button key={a.label} type="button" variant="outline" disabled={a.disabled} onClick={a.onClick}
+                    <Button key={a.label} type="button" variant={a.primary ? "default" : "outline"} disabled={a.disabled} onClick={a.onClick}
                       aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
                       className={cn("min-h-11 min-w-11 flex-1", a.destructive && "text-destructive hover:text-destructive")}>
                       {a.label}

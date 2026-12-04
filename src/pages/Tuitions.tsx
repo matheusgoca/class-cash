@@ -1,82 +1,58 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { parseStatusParam } from "@/lib/tuitionStatusParam";
-import { supabase } from "@/integrations/supabase/client";
-import { useSchool } from "@/contexts/SchoolContext";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Plus } from "lucide-react";
-import { TuitionForm } from "@/components/tuitions/TuitionForm";
-import { TuitionTable } from "@/components/tuitions/TuitionTable";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LoadError } from "@/components/base/LoadError";
+import { PageHeader } from "@/components/base/PageHeader";
+import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
+import { OverdueStudentsList } from "@/components/tuitions/OverdueStudentsList";
 import { RenegotiationModal } from "@/components/tuitions/RenegotiationModal";
-import { useToast } from "@/hooks/use-toast";
-import { getTuitionValue } from "@/lib/calculations";
+import { TuitionForm } from "@/components/tuitions/TuitionForm";
+import { TuitionsList, type TuitionData } from "@/components/tuitions/TuitionsList";
+import { useSchool } from "@/contexts/SchoolContext";
+import { useUrlListState } from "@/hooks/use-url-list-state";
+import { supabase } from "@/integrations/supabase/client";
+import { currentMonthSaoPaulo, todaySaoPaulo } from "@/lib/dateUtils";
 import { isTuitionLate } from "@/lib/delinquency";
-import { getFriendlyErrorMessage } from "@/lib/friendlyError";
-import { fetchAllRows } from "@/lib/fetchAllRows";
-import { summarizeTuitions } from "@/lib/tuitionSummary";
-import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
-
-interface TuitionData {
-  id: string;
-  amount: number;
-  due_date: string;
-  paid_date: string | null;
-  description: string;
-  status: "pending" | "paid" | "overdue" | "cancelled";
-  payment_method: string | null;
-  student_id: string;
-  contract_id: string | null;
-  discount_applied: number;
-  penalty_amount: number;
-  final_amount: number;
-  renegotiation_id: string | null;
-  renegotiations?: {
-    created_at: string;
-    new_installment_amount: number;
-    installments: number;
-    total_renegotiated: number;
-    notes: string | null;
-  } | null;
-  students: {
-    name: string | null;
-    full_name?: string | null;
-  } | null;
-  contracts: {
-    monthly_amount: number;
-    discount: number;
-    classes?: { name: string } | null;
-  } | null;
-}
+import { fetchAllRows, isIncompleteDataError } from "@/lib/fetchAllRows";
+import { formatInteger } from "@/lib/format";
+import { ALL_MONTHS, FILTER_KEYS, monthRange, overdueByStudent, parseMonthParam, type OverdueStudent } from "@/lib/tuitionList";
 
 const Tuitions = () => {
-  const { toast } = useToast();
   const { schoolId } = useSchool();
-  const [searchParams] = useSearchParams();
-  const initialSearch = searchParams.get("search") ?? "";
-  const initialStatus = parseStatusParam(searchParams.get("status"));
+  const [params] = useSearchParams();
+  const list = useUrlListState({ filterKeys: FILTER_KEYS, defaultTab: "mensalidades" });
   const [tuitions, setTuitions] = useState<TuitionData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"loading" | "ready" | "error" | "incomplete">("loading");
   const [showForm, setShowForm] = useState(false);
   const [editingTuition, setEditingTuition] = useState<TuitionData | null>(null);
-  const [renegotiatingTuition, setRenegotiatingTuition] = useState<TuitionData | null>(null);
+  const [renegotiating, setRenegotiating] = useState<OverdueStudent | null>(null);
+  const request = useRef(0);
+
+  const today = todaySaoPaulo();
+  const month = parseMonthParam(params, currentMonthSaoPaulo());
+  const tab = list.tab === "atraso" ? "atraso" : "mensalidades";
 
   useEffect(() => {
-    if (schoolId) fetchTuitions();
+    if (!schoolId) return;
+    setStatus("loading");
+    fetchTuitions();
   }, [schoolId]);
 
+  // Recarregar depois de uma ação não volta ao esqueleto; só a primeira carga e o "Tentar de novo".
   const fetchTuitions = async () => {
+    const id = ++request.current;
     try {
-      setLoading(true);
       // Turma vem de contracts.class_id, não de students — students.class_id
       // foi removida (enrollments é a fonte real de turma do aluno); um embed
       // direto de classes sob students não acha mais relação nenhuma e
       // quebra a query inteira.
       const buildQuery = () =>
         supabase
-        .from('tuitions')
-        .select(`
+          .from("tuitions")
+          .select(`
           id,
           student_id,
           contract_id,
@@ -105,168 +81,126 @@ const Tuitions = () => {
             monthly_amount,
             discount,
             classes (
+              id,
               name
             )
           )
         `)
-        .eq('school_id', schoolId);
-      type TuitionRow = NonNullable<Awaited<ReturnType<typeof buildQuery>>['data']>[number];
+          .eq("school_id", schoolId!);
+      type Row = NonNullable<Awaited<ReturnType<typeof buildQuery>>["data"]>[number];
       // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API, que escondia mensalidades na lista.
-      const data = await fetchAllRows<TuitionRow>(buildQuery, {
-        label: 'mensalidades',
-        order: [{ column: 'due_date', ascending: false }],
-      });
+      const data = await fetchAllRows<Row>(buildQuery, { label: "mensalidades", order: [{ column: "due_date", ascending: false }] });
+      if (id !== request.current) return;
 
-      const typedData: TuitionData[] = (data || []).map(item => {
-        const isOverdue = isTuitionLate(item);
-        return {
-          ...item,
-          status: (isOverdue ? "overdue" : item.status) as "pending" | "paid" | "overdue" | "cancelled",
-          renegotiation_id: item.renegotiation_id ?? null,
-          renegotiations: Array.isArray(item.renegotiations) ? item.renegotiations[0] || null : (item.renegotiations ?? null),
-          students: Array.isArray(item.students) ? item.students[0] || null : item.students,
-          contracts: Array.isArray(item.contracts) ? item.contracts[0] || null : item.contracts,
-        };
-      });
-
-      setTuitions(typedData);
+      const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+      setTuitions(
+        data.map((item) => {
+          const student = one(item.students) as { name?: string | null; full_name?: string | null } | null;
+          const contract = one(item.contracts) as { classes?: { id: string; name: string } | null } | null;
+          return {
+            ...item,
+            status: isTuitionLate(item, today) ? "overdue" : item.status,
+            renegotiation_id: item.renegotiation_id ?? null,
+            renegotiations: one(item.renegotiations),
+            student_name: student?.full_name ?? student?.name ?? "Aluno sem nome",
+            class_id: contract?.classes?.id ?? null,
+            class_name: contract?.classes?.name ?? null,
+          } as unknown as TuitionData;
+        }),
+      );
+      setStatus("ready");
     } catch (error) {
-      console.error('Error fetching tuitions:', error);
-      toast({
-        title: "Erro",
-        description: getFriendlyErrorMessage(error, "Erro ao carregar mensalidades"),
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
+      if (id !== request.current) return;
+      console.error("Error fetching tuitions:", error);
+      setStatus(isIncompleteDataError(error) ? "incomplete" : "error");
     }
   };
 
-  const handleNew = () => {
-    setEditingTuition(null);
-    setShowForm(true);
+  const retry = () => {
+    setStatus("loading");
+    fetchTuitions();
   };
 
-  const handleEdit = (tuition: TuitionData) => {
+  const openForm = (tuition: TuitionData | null) => {
     setEditingTuition(tuition);
     setShowForm(true);
   };
 
-  const handleFormSubmit = () => {
-    setShowForm(false);
-    setEditingTuition(null);
-    fetchTuitions();
-  };
-
-  const handleFormCancel = () => {
+  const closeForm = () => {
     setShowForm(false);
     setEditingTuition(null);
   };
 
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number.isFinite(Number(value)) ? value : 0);
+  const loading = status === "loading";
+  const failed = status === "error" || status === "incomplete";
+  const overdue = overdueByStudent(tuitions, today);
 
-  const summary = summarizeTuitions(tuitions);
+  const newButton = (
+    <Button className="h-11" onClick={() => openForm(null)}>
+      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+      Nova Mensalidade
+    </Button>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Gestão de Mensalidades</h1>
-          <p className="text-muted-foreground">
-            Mensalidades geradas pelos contratos, mais lançamentos avulsos
-          </p>
-        </div>
-        <Dialog open={showForm} onOpenChange={setShowForm}>
-          <DialogTrigger asChild>
-            <Button onClick={handleNew}>
-              <Plus className="h-4 w-4 mr-2" />
-              Nova Mensalidade
-            </Button>
-          </DialogTrigger>
-          {showForm && (
-            <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>{editingTuition ? 'Editar Mensalidade' : 'Nova Mensalidade'}</DialogTitle>
-              </DialogHeader>
-              <TuitionForm
-                tuition={editingTuition}
-                onSubmit={handleFormSubmit}
-                onCancel={handleFormCancel}
-              />
-            </DialogContent>
-          )}
-        </Dialog>
-      </div>
+      {tab === "atraso" ? (
+        <PageHeader title="Mensalidades" stateLabel="Todos os meses" actions={newButton} />
+      ) : (
+        <PageHeader title="Mensalidades" actions={newButton} selectedMonth={month} allMonthsValue={ALL_MONTHS}
+          monthRange={monthRange(tuitions, currentMonthSaoPaulo(), month)}
+          onMonthChange={(mes) => list.setFilters({ mes })} />
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-card border rounded-2xl shadow">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-card-foreground font-medium text-sm">Total</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-card-foreground">{summary.total}</div>
-            <p className="text-muted-foreground text-sm">{formatCurrency(summary.totalAmount)}</p>
-          </CardContent>
-        </Card>
+      {status === "error" && <LoadError onRetry={retry} />}
+      {status === "incomplete" && <IncompleteDataNotice area="Mensalidades" />}
 
-        <Card className="bg-card border rounded-2xl shadow">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
-              Pendentes
-              <span className="bg-pending text-primary-foreground text-xs px-2 py-1 rounded-full">{summary.pending}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-card-foreground">{formatCurrency(summary.pendingAmount)}</div>
-          </CardContent>
-        </Card>
+      <Tabs value={tab} onValueChange={(next) => list.open(next, { mes: params.get("mes") ?? "" })}>
+        <TabsList className="h-auto">
+          <TabsTrigger value="mensalidades" className="h-11">Mensalidades</TabsTrigger>
+          <TabsTrigger value="atraso" className="h-11">
+            {status === "ready"
+              ? `Em atraso (${formatInteger(overdue.length)} ${overdue.length === 1 ? "aluno" : "alunos"})`
+              : "Em atraso"}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="mensalidades" className="mt-4">
+          <TuitionsList rows={tuitions} month={month} today={today} list={list} loading={loading} failed={failed}
+            onEdit={openForm} onRefresh={fetchTuitions} />
+        </TabsContent>
+        <TabsContent value="atraso" className="mt-4">
+          <OverdueStudentsList students={overdue} list={list} loading={loading} failed={failed} onRenegotiate={setRenegotiating} />
+        </TabsContent>
+      </Tabs>
 
-        <Card className="bg-card border rounded-2xl shadow">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
-              Pagos
-              <span className="bg-paid text-success-foreground text-xs px-2 py-1 rounded-full">{summary.paid}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-card-foreground">{formatCurrency(summary.paidAmount)}</div>
-            <p className="text-muted-foreground text-xs mt-1" data-testid="scholarship-count">
-              {SCHOLARSHIP_LABEL}: {summary.scholarship} {summary.scholarship === 1 ? 'mensalidade' : 'mensalidades'} (fora dos pagos)
-            </p>
-          </CardContent>
-        </Card>
+      <Dialog open={showForm} onOpenChange={(open) => (open ? setShowForm(true) : closeForm())}>
+        {showForm && (
+          <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editingTuition ? "Editar Mensalidade" : "Nova Mensalidade"}</DialogTitle>
+            </DialogHeader>
+            <TuitionForm
+              tuition={editingTuition}
+              onSubmit={() => {
+                closeForm();
+                fetchTuitions();
+              }}
+              onCancel={closeForm}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
 
-        <Card className="bg-card border rounded-2xl shadow">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
-              Atrasados
-              <span className="bg-overdue text-danger-foreground text-xs px-2 py-1 rounded-full">{summary.overdue}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-card-foreground">{formatCurrency(summary.overdueAmount)}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <TuitionTable
-        data={tuitions}
-        loading={loading}
-        onEdit={handleEdit}
-        onRefresh={fetchTuitions}
-        onRenegotiate={(t) => setRenegotiatingTuition(t)}
-        initialSearch={initialSearch}
-        initialStatus={initialStatus}
-      />
-
-      {renegotiatingTuition && schoolId && (
+      {renegotiating && schoolId && (
         <RenegotiationModal
-          studentId={renegotiatingTuition.student_id}
-          studentName={renegotiatingTuition.students?.full_name ?? renegotiatingTuition.students?.name ?? "Aluno"}
+          studentId={renegotiating.studentId}
+          studentName={renegotiating.studentName}
           schoolId={schoolId}
-          onSuccess={() => { setRenegotiatingTuition(null); fetchTuitions(); }}
-          onClose={() => setRenegotiatingTuition(null)}
+          onSuccess={() => {
+            setRenegotiating(null);
+            fetchTuitions();
+          }}
+          onClose={() => setRenegotiating(null)}
         />
       )}
     </div>
