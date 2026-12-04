@@ -61,6 +61,30 @@ All colors MUST be HSL.
     --overdue: 0 73% 57%;
     --overdue-light: 0 73% 95%;
 
+    /* Cores de status dos indicadores (borda de destaque) */
+    --status-previsto: 168 39% 30.2%;
+    --status-pago: 132.1 38.5% 54.7%;
+    --status-a-vencer: 154.9 23.2% 63.7%;
+    --status-atraso: 6.6 66.5% 52%;
+    --status-atencao: 38.2 73.9% 53.3%;
+
+    /* Texto e borda do indicador com destaque */
+    --kpi-border: 144 9.1% 89.2%;
+    --kpi-label: 156.9 7.1% 35.9%;
+    --kpi-value: 160 23.1% 10.2%;
+    --tone-alerta: 8.1 70.5% 41.2%;
+    --tone-positivo: 160.7 48.8% 23.7%;
+    --tone-hoje: 39.1 100% 27.1%;
+
+    /* Estado do mês no cabeçalho */
+    --chip-andamento: 41.8 89.2% 92.7%;
+    --chip-neutro: 160 9.7% 93.9%;
+
+    /* Ação de renegociar (texto branco: 6,46:1; no hover 8,23:1) */
+    --acao-renegociar: 260.7 33.9% 46.9%;
+    --acao-renegociar-hover: 260.8 35.6% 39.6%;
+    --acao-renegociar-foreground: 0 0% 100%;
+
     /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(173 64% 26%), hsl(173 64% 36%));
     --gradient-success: linear-gradient(135deg, hsl(142 71% 45%), hsl(142 71% 55%));
@@ -132,6 +156,16 @@ All colors MUST be HSL.
     --paid-light: 142 71% 15%;
     --overdue: 0 73% 57%;
     --overdue-light: 0 73% 15%;
+
+    /* Indicadores e estado do mês no escuro: texto claro sobre o cartão */
+    --kpi-border: 215 25% 27%;
+    --kpi-label: 155 7.3% 67.8%;
+    --kpi-value: 150 16.7% 95.3%;
+    --tone-alerta: 9.1 100% 72.9%;
+    --tone-positivo: 159.5 47.1% 65.9%;
+    --tone-hoje: 39.9 83.8% 63.7%;
+    --chip-andamento: 39.1 100% 14%;
+    --chip-neutro: 215 25% 27%;
 
     --sidebar-background: 222 47% 11%;
     --sidebar-foreground: 210 40% 98%;

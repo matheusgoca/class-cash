@@ -98,7 +98,7 @@ describe("Mensalidades: cabeçalho e cartões", () => {
     expect(screen.getByText("Em andamento · dia 10 de 31")).toBeTruthy();
     expect(plain(card("Previsto").textContent)).toContain("R$ 908,00"); // 300 + 200 + 408 + 0
     expect(plain(card("Pagas").textContent)).toContain("R$ 408,00");
-    expect(card("Pagas").textContent).toContain("mensalidades que vencem no mês");
+    expect(card("Pagas").textContent).toContain("1 mensalidade que vence no mês");
     expect(plain(card("A vencer").textContent)).toContain("R$ 200,00");
     expect(plain(card("Em atraso (vencidas no mês)").textContent)).toContain("R$ 300,00");
     expect(card("Em atraso (vencidas no mês)").textContent).toContain("1 mensalidade");
@@ -381,5 +381,85 @@ describe("Mensalidades: carregando, erro e celular", () => {
     const sort = screen.getByLabelText("Ordenar por") as HTMLSelectElement;
     expect(sort.options[sort.selectedIndex].textContent).toBe("Padrão");
     expect(screen.getByRole("button", { name: "Receber Ana, vencimento 05/05/2026" })).toBeTruthy();
+  });
+});
+
+describe("Mensalidades: acabamento visual", () => {
+  const cell = (student: string) => within(rowOf(student)).getAllByRole("cell")[2];
+
+  it("cartões do mês com cor de destaque e contagem; mês em andamento sem barra", async () => {
+    open();
+    await loaded();
+    expect(card("Previsto").className).toContain("border-t-status-previsto");
+    expect(card("Previsto").textContent).toContain("4 mensalidades");
+    expect(card("Pagas").className).toContain("border-t-status-pago");
+    expect(card("Pagas").textContent).toContain("1 mensalidade que vence no mês");
+    expect(card("A vencer").className).toContain("border-t-status-a-vencer");
+    expect(card("A vencer").textContent).toContain("1 mensalidade");
+    expect(card("Em atraso (vencidas no mês)").className).toContain("border-t-status-atraso");
+    expect(within(card("Em atraso (vencidas no mês)")).getByText("1 mensalidade").className).toContain("text-tone-alerta");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("barra '% do previsto' só no mês encerrado", async () => {
+    open("/mensalidades?mes=2026-04");
+    await loaded();
+    expect(within(card("Pagas")).getByRole("progressbar", { name: "100% do previsto" })).toBeTruthy();
+    cleanup();
+    for (const mes of ["2026-06", "todos"]) {
+      open(`/mensalidades?mes=${mes}`);
+      await loaded();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("Vencimento com texto relativo na tabela; paga sem a linha", async () => {
+    open();
+    await loaded();
+    expect(cell("Ana").textContent).toBe("05/05/2026há 5 dias");
+    expect(within(cell("Ana")).getByText("há 5 dias").className).toContain("text-tone-alerta");
+    expect(within(cell("Ana")).getByText("há 5 dias").className).toContain("font-bold");
+    expect(within(cell("Bia")).getByText("em 10 dias").className).toContain("text-kpi-label");
+    expect(cell("Caio").textContent).toBe("01/05/2026");
+  });
+
+  it("Vencimento com texto relativo também nos cartões do celular", async () => {
+    mocks.narrow = true;
+    mocks.tables.tuitions.push(row("hoje", "Hugo", { due_date: "2026-05-10" }));
+    open();
+    await loaded();
+    const li = (student: string) => screen.getByRole("heading", { level: 3, name: student }).closest("li")!;
+    expect(within(li("Hugo")).getByText("hoje").className).toContain("text-tone-hoje");
+    expect(within(li("Ana")).getByText("há 5 dias")).toBeTruthy();
+    expect(li("Caio").textContent).not.toMatch(/há |em \d/);
+  });
+
+  it("aba Em atraso: cartões, rótulo em alerta e Renegociar roxo", async () => {
+    open("/mensalidades?aba=atraso");
+    await loaded();
+    expect(screen.getByRole("tab", { name: /Em atraso/ }).className).toContain("text-tone-alerta");
+    expect(card("Alunos em atraso").className).toContain("border-t-status-atraso");
+    expect(card("Total em atraso").className).toContain("border-t-status-atraso");
+    expect(within(card("Total em atraso")).getByText("2 parcelas vencidas · sem multa").className).toContain("text-tone-alerta");
+    expect(card("Atraso mais antigo").className).toContain("border-t-status-atencao");
+    expect(card("Atraso mais antigo").textContent).toContain("desde 10/01/2025");
+    const button = (name: RegExp) => within(rowOf("Gil")).getByRole("button", { name }).className;
+    expect(button(/^Renegociar/)).toContain("bg-acao-renegociar");
+    expect(button(/^Renegociar/)).toContain("min-h-11");
+    expect(button(/^Ver mensalidades/)).toContain("border-primary");
+    cleanup();
+    mocks.narrow = true;
+    open("/mensalidades?aba=atraso");
+    await loaded();
+    expect(screen.getByRole("button", { name: "Renegociar Gil" }).className).toContain("bg-acao-renegociar");
+    expect(screen.getByRole("button", { name: "Ver mensalidades Gil" }).className).toContain("border-primary");
+  });
+
+  it("sem ninguém em atraso, o rótulo da aba não fica em alerta", async () => {
+    mocks.tables.tuitions = [row("ok", "Ana", {})];
+    open("/mensalidades?aba=atraso");
+    const tab = await screen.findByRole("tab", { name: "Em atraso (0 alunos)" });
+    expect(tab.className).not.toContain("text-tone-alerta");
   });
 });

@@ -22,8 +22,8 @@ import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { isScholarshipTuition, SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { paginate, sortRows } from "@/lib/tableState";
 import {
-  actionsFor, ALL_MONTHS, inMonth, installmentLabel, KIND_LABEL, matchesChip, monthTotals, NO_CLASS, sortDefault, tuitionKind,
-  type ListTuition, type TuitionKind, type UrlList,
+  actionsFor, ALL_MONTHS, dueHint, inMonth, installmentLabel, KIND_LABEL, matchesChip, monthTotals, NO_CLASS, paidShare, sortDefault, tuitionKind,
+  type DueHint, type ListTuition, type TuitionKind, type UrlList,
 } from "@/lib/tuitionList";
 import { parseStatusParam } from "@/lib/tuitionStatusParam";
 
@@ -63,6 +63,24 @@ const BADGE: Record<TuitionKind, string> = {
   renegotiated: "bg-purple-700 text-white",
   cancelled: "",
 };
+
+const DUE_HINT: Record<DueHint["tone"], string> = {
+  late: "font-bold text-tone-alerta",
+  today: "text-tone-hoje",
+  ahead: "text-kpi-label",
+};
+
+const mensalidades = (n: number) => `${formatInteger(n)} ${n === 1 ? "mensalidade" : "mensalidades"}`;
+
+function DueDate({ tuition, today }: { tuition: TuitionData; today: string }) {
+  const hint = dueHint(tuition, today);
+  return (
+    <>
+      <span className="block">{formatDate(tuition.due_date)}</span>
+      {hint && <span className={`block text-xs ${DUE_HINT[hint.tone]}`}>{hint.text}</span>}
+    </>
+  );
+}
 
 function StatusBadge({ tuition, today }: { tuition: TuitionData; today: string }) {
   const kind = tuitionKind(tuition, today);
@@ -134,7 +152,7 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
   const columns: DataColumn<TuitionData>[] = [
     { key: "aluno", header: "Aluno", card: "title", cell: (t) => t.student_name, sortValue: (t) => t.student_name },
     { key: "turma", header: "Turma", cell: (t) => t.class_name ?? "—", sortValue: (t) => t.class_name },
-    { key: "vencimento", header: "Vencimento", cell: (t) => formatDate(t.due_date), sortValue: (t) => t.due_date },
+    { key: "vencimento", header: "Vencimento", cell: (t) => <DueDate tuition={t} today={today} />, sortValue: (t) => t.due_date },
     {
       key: "valor", header: "Valor", card: "value", align: "right", sortValue: (t) => getTuitionValue(t),
       cell: (t) => (
@@ -240,14 +258,17 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
   return (
     <div className="space-y-4">
       <KpiGrid columns={4}>
-        <KpiCard {...kpi} label="Previsto" value={formatMoney(totals.forecast)} hint={all ? "todos os meses" : undefined}
+        <KpiCard {...kpi} accent="previsto" label="Previsto" value={formatMoney(totals.forecast)}
+          hint={mensalidades(totals.counts.forecast) + (all ? " · todos os meses" : "")}
           comparison={compare(totals.forecast, previous?.forecast)} comparisonNote={future} onClick={pick("")} />
-        <KpiCard {...kpi} label="Pagas" value={formatMoney(totals.paid)} hint={all ? "todos os meses" : "mensalidades que vencem no mês"}
+        <KpiCard {...kpi} accent="pago" label="Pagas" value={formatMoney(totals.paid)}
+          hint={mensalidades(totals.counts.paid) + (all ? " · todos os meses" : totals.counts.paid === 1 ? " que vence no mês" : " que vencem no mês")}
+          progress={paidShare(totals, month, today) ?? undefined}
           comparison={compare(totals.paid, previous?.paid)} comparisonNote={partial} onClick={pick("paid")} pressed={chip === "paid"} />
-        <KpiCard {...kpi} label="A vencer" value={formatMoney(totals.upcoming)}
+        <KpiCard {...kpi} accent="a-vencer" label="A vencer" value={formatMoney(totals.upcoming)} hint={mensalidades(totals.counts.upcoming)}
           comparison={compare(totals.upcoming, previous?.upcoming)} comparisonNote={future} onClick={pick("pending")} pressed={chip === "pending"} />
-        <KpiCard {...kpi} label={all ? "Em atraso (todos os meses)" : "Em atraso (vencidas no mês)"} value={formatMoney(totals.overdue.value)}
-          hint={`${formatInteger(totals.overdue.count)} ${totals.overdue.count === 1 ? "mensalidade" : "mensalidades"}`}
+        <KpiCard {...kpi} accent="atraso" label={all ? "Em atraso (todos os meses)" : "Em atraso (vencidas no mês)"} value={formatMoney(totals.overdue.value)}
+          hint={mensalidades(totals.overdue.count)} hintTone="alerta"
           comparison={compare(totals.overdue.value, previous?.overdue.value)} comparisonNote={partial} higherIsBetter={false}
           onClick={pick("overdue")} pressed={chip === "overdue"} />
       </KpiGrid>

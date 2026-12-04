@@ -12,6 +12,14 @@
 - **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 
+## 04/12: acabamento visual de Mensalidades (PR aberto, aguardando aprovação do PM)
+
+Só visual, sem migration: cartões com borda de destaque (`KpiCard` com `accent`), texto relativo sob o Vencimento (`dueHint`), Renegociar em roxo (token `acao-renegociar`) e chip do mês ("Encerrado"). Fora por falta de dado ou por contradizer o código, aguardando decisão: botão Receber na aba "Em atraso" (a linha é por aluno), sublinhado na aba ativa (as abas não têm), "N alunos há mais de 30 dias" e "X% dos alunos ativos".
+
+Dívidas vistas e não tratadas:
+- Selo "Paga": texto branco sobre o verde `--paid` fica bem abaixo de 4,5:1 (o selo "Atrasada" também fica um pouco abaixo).
+- Os selos "Renegociada" e "Bolsa 100%" usam cores soltas do Tailwind, fora dos tokens.
+
 ## 04/12: decisões do PM na tela Mensalidades (#102)
 
 - "Pagas" é por **vencimento** (não por data de pagamento, que é o "Recebido" da home); a tela não usa a palavra "Recebido".

@@ -89,6 +89,12 @@ describe('RenegotiationModal', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('confirmar usa o roxo da ação de renegociar', async () => {
+    await abrir();
+    expect(confirmar().className).toContain('bg-acao-renegociar');
+    expect(confirmar().className).toContain('focus-visible:ring-acao-renegociar');
+  });
+
   it('o botão de fechar tem alvo de 44 px', async () => {
     await abrir();
     const close = screen.getByRole('button', { name: 'Close' });

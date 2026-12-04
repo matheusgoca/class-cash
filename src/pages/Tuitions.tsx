@@ -158,7 +158,8 @@ const Tuitions = () => {
       <Tabs value={tab} onValueChange={(next) => list.open(next, { mes: params.get("mes") ?? "" })}>
         <TabsList className="h-auto">
           <TabsTrigger value="mensalidades" className="h-11">Mensalidades</TabsTrigger>
-          <TabsTrigger value="atraso" className="h-11">
+          <TabsTrigger value="atraso"
+            className={status === "ready" && overdue.length > 0 ? "h-11 text-tone-alerta data-[state=active]:text-tone-alerta" : "h-11"}>
             {status === "ready"
               ? `Em atraso (${formatInteger(overdue.length)} ${overdue.length === 1 ? "aluno" : "alunos"})`
               : "Em atraso"}

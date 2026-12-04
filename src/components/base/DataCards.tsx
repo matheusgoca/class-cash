@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
+import { ROW_ACTION_TONE } from "@/lib/actionStyles";
 import type { SortState } from "@/lib/tableState";
 import { cn } from "@/lib/utils";
 import type { DataColumn, RowAction } from "./DataTable";
@@ -85,7 +86,7 @@ export function DataCards<Row>({ columns, rows, rowKey, rowName, actions, sort, 
                   {actions(row).map((a) => (
                     <Button key={a.label} type="button" variant={a.primary ? "default" : "outline"} disabled={a.disabled} onClick={a.onClick}
                       aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
-                      className={cn("min-h-11 min-w-11 flex-1", a.destructive && "text-destructive hover:text-destructive")}>
+                      className={cn("min-h-11 min-w-11 flex-1", a.destructive && "text-destructive hover:text-destructive", a.tone && ROW_ACTION_TONE[a.tone])}>
                       {a.label}
                     </Button>
                   ))}

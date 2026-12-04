@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NARROW_QUERY, useMediaQuery } from "@/hooks/use-media-query";
+import { ROW_ACTION_TONE } from "@/lib/actionStyles";
 import type { SortableColumn, SortState } from "@/lib/tableState";
 import { cn } from "@/lib/utils";
 import { DataCards } from "./DataCards";
@@ -26,6 +27,8 @@ export interface RowAction {
   primary?: boolean;
   /** Contornada também na tabela (nos cartões, toda ação não principal já é). */
   outlined?: boolean;
+  /** Cor própria da ação; vale na tabela e no cartão. */
+  tone?: keyof typeof ROW_ACTION_TONE;
 }
 
 /**
@@ -105,7 +108,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
                       {actions(row).map((a) => (
                         <Button key={a.label} type="button" variant={a.primary ? "default" : a.outlined ? "outline" : "ghost"} disabled={a.disabled} onClick={a.onClick}
                           aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
-                          className={cn("min-h-11 min-w-11", a.destructive && "text-destructive hover:text-destructive")}>
+                          className={cn("min-h-11 min-w-11", a.destructive && "text-destructive hover:text-destructive", a.tone && ROW_ACTION_TONE[a.tone])}>
                           {a.label}
                         </Button>
                       ))}

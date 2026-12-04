@@ -13,10 +13,10 @@ const monthsBetween = (first: string, last: string) => {
   return (ly - fy) * 12 + (lm - fm) + 1;
 };
 
-/** "Em andamento · dia X de N", "Mês fechado" ou "Mês futuro". */
+/** "Em andamento · dia X de N", "Encerrado" ou "Mês futuro". */
 function monthStateLabel(month: string, today: string): string {
   const kind = monthKind(month, today);
-  if (kind === "closed") return "Mês fechado";
+  if (kind === "closed") return "Encerrado";
   if (kind === "future") return "Mês futuro";
   const { day, days } = monthProgress(month, today);
   return `Em andamento · dia ${day} de ${days}`;
@@ -44,13 +44,14 @@ export function PageHeader({ title, description, actions, stateLabel, selectedMo
   const state =
     stateLabel ??
     (selectedMonth ? (selectedMonth === allMonthsValue ? ALL_LABEL : monthStateLabel(selectedMonth, todaySaoPaulo())) : null);
+  const inProgress = !stateLabel && !!selectedMonth && selectedMonth !== allMonthsValue && monthKind(selectedMonth, todaySaoPaulo()) === "current";
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
         {state && (
-          <span className="mt-1 inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium text-foreground">
+          <span className={`mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${inProgress ? "bg-chip-andamento text-tone-hoje" : "bg-chip-neutro text-kpi-label"}`}>
             {state}
           </span>
         )}
