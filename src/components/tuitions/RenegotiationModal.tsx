@@ -51,6 +51,8 @@ export function RenegotiationModal({
   const [installments, setInstallments] = useState("1");
   const [firstDueDate, setFirstDueDate] = useState(today);
   const [notes, setNotes] = useState("");
+  // Os erros só aparecem depois que a pessoa mexe no acordo ou tenta confirmar.
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     fetchOverdueTuitions();
@@ -92,7 +94,10 @@ export function RenegotiationModal({
 
   const errors = renegotiationErrors({ amount: newInstallmentAmount, installments, firstDueDate, debt: originalAmount, today });
 
+  const showErrors = touched && errors.length > 0;
+
   const handleSubmit = async () => {
+    setTouched(true);
     if (errors.length > 0 || overdueTuitions.length === 0) return;
     setSubmitting(true);
 
@@ -125,7 +130,8 @@ export function RenegotiationModal({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg">
+      {/* [&>button] é o X de fechar do Dialog: alvo de toque de 44 px. */}
+      <DialogContent className="max-w-lg [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center">
         <DialogHeader>
           <DialogTitle>Renegociar mensalidades — {studentName}</DialogTitle>
         </DialogHeader>
@@ -168,8 +174,12 @@ export function RenegotiationModal({
                   step="0.01"
                   placeholder="0,00"
                   value={newInstallmentAmount}
-                  onChange={(e) => setNewInstallmentAmount(e.target.value)}
+                  onChange={(e) => {
+                    setTouched(true);
+                    setNewInstallmentAmount(e.target.value);
+                  }}
                 />
+                {!showErrors && <p className="text-xs text-muted-foreground">Informe o valor de cada parcela.</p>}
               </div>
               <div className="space-y-1">
                 <Label htmlFor="installments">Número de parcelas</Label>
@@ -180,7 +190,10 @@ export function RenegotiationModal({
                   max={MAX_INSTALLMENTS}
                   step="1"
                   value={installments}
-                  onChange={(e) => setInstallments(e.target.value)}
+                  onChange={(e) => {
+                    setTouched(true);
+                    setInstallments(e.target.value);
+                  }}
                 />
               </div>
             </div>
@@ -192,7 +205,10 @@ export function RenegotiationModal({
                 type="date"
                 min={today}
                 value={firstDueDate}
-                onChange={(e) => setFirstDueDate(e.target.value)}
+                onChange={(e) => {
+                  setTouched(true);
+                  setFirstDueDate(e.target.value);
+                }}
               />
             </div>
 
@@ -223,7 +239,7 @@ export function RenegotiationModal({
             </div>
 
             {/* Validation errors */}
-            {errors.length > 0 && (
+            {showErrors && (
               <ul className="text-sm text-red-600 space-y-0.5">
                 {errors.map((e, i) => (
                   <li key={i}>• {e}</li>
@@ -237,7 +253,7 @@ export function RenegotiationModal({
               </Button>
               <Button
                 onClick={handleSubmit}
-                disabled={submitting || errors.length > 0}
+                disabled={submitting || showErrors}
               >
                 {submitting ? "Registrando..." : "Confirmar renegociação"}
               </Button>

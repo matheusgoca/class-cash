@@ -63,6 +63,40 @@ describe('RenegotiationModal', () => {
     expect((screen.getByLabelText('Número de parcelas') as HTMLInputElement).max).toBe('12');
   });
 
+  const apoio = 'Informe o valor de cada parcela.';
+  const erroValor = /valor por parcela deve ser maior que zero/i;
+
+  it('ao abrir: texto de apoio neutro, sem erro em vermelho', async () => {
+    await abrir();
+    expect(screen.getByText(apoio).className).toContain('text-muted-foreground');
+    expect(screen.queryByText(erroValor)).toBeNull();
+    expect(confirmar().disabled).toBe(false);
+  });
+
+  it('o erro aparece depois de mexer no campo, no lugar do texto de apoio', async () => {
+    await abrir();
+    preencher('Valor por parcela (R$)', '0');
+    expect(screen.getByText(erroValor)).toBeTruthy();
+    expect(screen.queryByText(apoio)).toBeNull();
+    expect(confirmar().disabled).toBe(true);
+  });
+
+  it('tentar confirmar sem mexer mostra o erro e não chama o servidor', async () => {
+    await abrir();
+    fireEvent.click(confirmar());
+    expect(screen.getByText(erroValor)).toBeTruthy();
+    expect(confirmar().disabled).toBe(true);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('o botão de fechar tem alvo de 44 px', async () => {
+    await abrir();
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.parentElement!.className).toContain('[&>button]:h-11');
+    expect(close.parentElement!.className).toContain('[&>button]:w-11');
+    expect(close.parentElement).toBe(screen.getByRole('dialog'));
+  });
+
   it('a primeira data padrão é o hoje de São Paulo', async () => {
     await abrir();
     expect((screen.getByLabelText('Data da primeira parcela') as HTMLInputElement).value).toBe('2026-12-01');

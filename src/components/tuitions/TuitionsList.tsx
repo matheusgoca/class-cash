@@ -164,7 +164,8 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
   const actions = (t: TuitionData): RowAction[] =>
     actionsFor(t, today).map((a) =>
       a === "receive"
-        ? { label: "Receber", primary: true, onClick: () => setReceiving(t) }
+        ? // Sólido só no que está atrasado.
+          { label: "Receber", primary: tuitionKind(t, today) === "overdue", outlined: true, onClick: () => setReceiving(t) }
         : a === "reverse"
           ? { label: "Estornar", onClick: () => setReversing(t) }
           : { label: "Editar", onClick: () => onEdit(t) },
@@ -219,6 +220,8 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
   const previous = all ? null : monthTotals(rows.filter((t) => inMonth(t, shiftMonth(month, -1))));
   const compare = (current: number, before: number | undefined) => (before === undefined ? undefined : { current, previous: before });
   const kpi = { loading, error: failed };
+  // Mês pela metade contra mês inteiro: o percentual de Pagas e de Em atraso enganaria.
+  const partial = month === today.slice(0, 7) ? "mês em andamento" : undefined;
   const pick = (value: string) => () => setFilters({ status: value });
 
   return (
@@ -227,12 +230,12 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
         <KpiCard {...kpi} label="Previsto" value={formatMoney(totals.forecast)} hint={all ? "todos os meses" : undefined}
           comparison={compare(totals.forecast, previous?.forecast)} onClick={pick("")} />
         <KpiCard {...kpi} label="Pagas" value={formatMoney(totals.paid)} hint={all ? "todos os meses" : "mensalidades que vencem no mês"}
-          comparison={compare(totals.paid, previous?.paid)} onClick={pick("paid")} pressed={chip === "paid"} />
+          comparison={compare(totals.paid, previous?.paid)} comparisonNote={partial} onClick={pick("paid")} pressed={chip === "paid"} />
         <KpiCard {...kpi} label="A vencer" value={formatMoney(totals.upcoming)}
           comparison={compare(totals.upcoming, previous?.upcoming)} onClick={pick("pending")} pressed={chip === "pending"} />
         <KpiCard {...kpi} label={all ? "Em atraso (todos os meses)" : "Em atraso (vencidas no mês)"} value={formatMoney(totals.overdue.value)}
           hint={`${formatInteger(totals.overdue.count)} ${totals.overdue.count === 1 ? "mensalidade" : "mensalidades"}`}
-          comparison={compare(totals.overdue.value, previous?.overdue.value)} higherIsBetter={false}
+          comparison={compare(totals.overdue.value, previous?.overdue.value)} comparisonNote={partial} higherIsBetter={false}
           onClick={pick("overdue")} pressed={chip === "overdue"} />
       </KpiGrid>
 

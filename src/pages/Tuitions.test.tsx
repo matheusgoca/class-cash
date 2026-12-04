@@ -102,9 +102,46 @@ describe("Mensalidades: cabeçalho e cartões", () => {
     expect(plain(card("A vencer").textContent)).toContain("R$ 200,00");
     expect(plain(card("Em atraso (vencidas no mês)").textContent)).toContain("R$ 300,00");
     expect(card("Em atraso (vencidas no mês)").textContent).toContain("1 mensalidade");
-    expect(card("Pagas").textContent).toContain("+2,0% vs mês anterior"); // abril: 400
     expect(screen.queryByText(/Recebid/)).toBeNull();
     expect(screen.getByRole("button", { name: "Nova Mensalidade" })).toBeTruthy();
+  });
+
+  it("mês em andamento: Pagas e Em atraso dizem 'mês em andamento' no lugar do percentual", async () => {
+    open();
+    await loaded();
+    for (const label of ["Pagas", "Em atraso (vencidas no mês)"]) {
+      expect(card(label).textContent).toContain("mês em andamento");
+      expect(card(label).textContent).not.toMatch(/%|Sem base de comparação/);
+    }
+    for (const label of ["Previsto", "A vencer"]) {
+      expect(card(label).textContent).toMatch(/% vs mês anterior|Sem base de comparação/);
+      expect(card(label).textContent).not.toContain("mês em andamento");
+    }
+  });
+
+  it("mês fechado: os quatro cartões comparam com o mês anterior, como antes", async () => {
+    mocks.tables.tuitions.push(row("mar-paga", "Caio", { status: "paid", paid_date: "2026-03-02", amount: 500, final_amount: 500, due_date: "2026-03-01" }));
+    open("/mensalidades?mes=2026-04");
+    await loaded();
+    expect(card("Pagas").textContent).toContain("−20,0% vs mês anterior"); // 400 contra 500
+    expect(card("Em atraso (vencidas no mês)").textContent).toContain("Sem base de comparação");
+    expect(screen.queryByText("mês em andamento")).toBeNull();
+  });
+
+  it("Receber é sólido só na atrasada; na a vencer é contornado", async () => {
+    open();
+    await loaded();
+    const receive = (student: string) => within(rowOf(student)).getByRole("button", { name: /^Receber/ }).className;
+    expect(receive("Ana")).toContain("bg-primary");
+    expect(receive("Bia")).not.toContain("bg-primary");
+    expect(receive("Bia")).toContain("border-input");
+    cleanup();
+    mocks.narrow = true;
+    open();
+    await loaded();
+    const card = (student: string) => screen.getByRole("button", { name: new RegExp(`^Receber ${student},`) }).className;
+    expect(card("Ana")).toContain("bg-primary");
+    expect(card("Bia")).toContain("border-input");
   });
 
   it("os cartões não mudam com chip nem busca; clicar num cartão aplica o chip e mantém o mês", async () => {

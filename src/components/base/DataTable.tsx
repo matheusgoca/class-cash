@@ -24,6 +24,8 @@ export interface RowAction {
   disabled?: boolean;
   /** Ação principal da linha. */
   primary?: boolean;
+  /** Contornada também na tabela (nos cartões, toda ação não principal já é). */
+  outlined?: boolean;
 }
 
 /**
@@ -101,7 +103,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       {actions(row).map((a) => (
-                        <Button key={a.label} type="button" variant={a.primary ? "default" : "ghost"} disabled={a.disabled} onClick={a.onClick}
+                        <Button key={a.label} type="button" variant={a.primary ? "default" : a.outlined ? "outline" : "ghost"} disabled={a.disabled} onClick={a.onClick}
                           aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
                           className={cn("min-h-11 min-w-11", a.destructive && "text-destructive hover:text-destructive")}>
                           {a.label}

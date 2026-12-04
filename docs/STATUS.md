@@ -13,7 +13,7 @@
 
 ## 04/12: PR "Mensalidades no padrão" aberto, **não fazer merge sem aprovação do PM**
 
-Branch `feat/mensalidades-no-padrao`, sem migration; baseline na branch: 1044 testes, `tsc` 5, `eslint` 219. Tela de Mensalidades refeita sobre a base do #98 (abas "Mensalidades" e "Em atraso"), bloco de renegociação sai de Relatórios (fica um resumo com link) e o botão de cobrança do Dashboard abre a aba Em atraso. Decisões do PM no PR: "Em atraso" é todo o vencido; lista e cartões seguem o mês do vencimento, com meses futuros e "Todos os meses"; o cartão chama-se "Pagas".
+Branch `feat/mensalidades-no-padrao`, sem migration; baseline na branch: 1051 testes, `tsc` 5, `eslint` 219. Tela de Mensalidades refeita sobre a base do #98 (abas "Mensalidades" e "Em atraso"), bloco de renegociação sai de Relatórios (fica um resumo com link) e o botão de cobrança do Dashboard abre a aba Em atraso. Decisões do PM no PR: "Em atraso" é todo o vencido; lista e cartões seguem o mês do vencimento, com meses futuros e "Todos os meses"; o cartão chama-se "Pagas".
 - Anotado e não mexido: a tabela rola dentro da própria caixa em larguras intermediárias (640 a 1024 px); o modal de renegociação não tem rolagem interna; o título "Mensalidades" aparece no topo do app e na página.
 
 ## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
