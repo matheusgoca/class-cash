@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99 e o #101 mergeados; baseline do CI em 1005 testes, `tsc` 6 e `eslint` 221: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99, o #101 e o #102 mergeados; baseline do CI em 1057 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -10,11 +10,24 @@
 - **#98** base do padrão das telas (sem migration): formatadores pt-BR (`format.ts`), `PageHeader`, `KpiCard`, `FilterChips`, `DataTable` com modo cartão em largura estreita, `Pager`, hook de filtros na URL (`useUrlListState`) e função única de mensalidade atrasada (`isTuitionLate`). Nenhuma tela usa os componentes ainda; exemplo local em `/dev/base.html`. Baseline: 987.
 - **#99** capacidade vazia: o formulário de turma deixa o campo vazio e grava sem valor (sem migration). Mergeado antes do #98.
 - **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
+- **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 
-## 04/12: PR "Mensalidades no padrão" aberto, **não fazer merge sem aprovação do PM**
+## 04/12: decisões do PM na tela Mensalidades (#102)
 
-Branch `feat/mensalidades-no-padrao`, sem migration; baseline na branch: 1051 testes, `tsc` 5, `eslint` 219. Tela de Mensalidades refeita sobre a base do #98 (abas "Mensalidades" e "Em atraso"), bloco de renegociação sai de Relatórios (fica um resumo com link) e o botão de cobrança do Dashboard abre a aba Em atraso. Decisões do PM no PR: "Em atraso" é todo o vencido; lista e cartões seguem o mês do vencimento, com meses futuros e "Todos os meses"; o cartão chama-se "Pagas".
-- Anotado e não mexido: a tabela rola dentro da própria caixa em larguras intermediárias (640 a 1024 px); o modal de renegociação não tem rolagem interna; o título "Mensalidades" aparece no topo do app e na página.
+- "Pagas" é por **vencimento** (não por data de pagamento, que é o "Recebido" da home); a tela não usa a palavra "Recebido".
+- O cartão da aba Mensalidades chama-se "Em atraso (vencidas no mês)"; a aba "Em atraso" é de todos os meses.
+- "Mês em andamento": "Pagas" e "Em atraso" sem comparação com o mês anterior. "Mês futuro": nenhum dos quatro cartões compara.
+- Lista, chips e cartões seguem o mês; o seletor aceita meses futuros e "Todos os meses".
+
+## Dívidas abertas em 04/12 (#102, registradas, não implementar sem decisão do PM)
+
+- O título "Mensalidades" aparece duplicado: no topo do app e na página.
+- Relatórios: quando a carga falha, os outros cartões mostram zeros (só o resumo de alunos em atraso diz "Não carregou"). Fica para o PR 10.
+- As tabelas de Mensalidades rolam dentro da própria caixa em 640 e 1024 px.
+- A aba "Em atraso" passou a listar dívida antiga que o bloco de 3 meses de Relatórios escondia.
+- Depois de "Ver mensalidades", o botão voltar do navegador pula a aba "Em atraso" (os filtros na URL substituem o histórico).
+- O modal de renegociação não tem rolagem interna.
+
 
 ## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
 
