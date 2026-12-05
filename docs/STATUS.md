@@ -13,6 +13,21 @@
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 - **#104** acabamento visual de Mensalidades (sem migration): cartões com borda de destaque, texto relativo sob o Vencimento, Renegociar em roxo, chip do mês, selos de situação claros e um cartão por linha no celular nas duas abas. Baseline: 1103.
 
+## 05/12: StatusBadge compartilhado (PR aberto, aguardando aprovação do PM)
+
+Só visual, sem migration: um componente para os selos de situação (`StatusBadge`), aplicado em Mensalidades (sem mudar os cinco selos do #104), Relatórios, Despesas, Serviços, Contratos, Rematrícula, Alunos, Professores, Painel Master ("Ativa") e 2FA. "Cancelada"/"Cancelado" e "Inativo" passam ao tom neutro.
+
+Selos que ficaram locais, aguardando decisão de tom:
+- "Suspenso" e a contagem "Suspensos" em Contratos (continuam sólidos, texto branco sobre laranja, cerca de 2,1:1).
+- "Suspensa" no Painel Master.
+- Lotação na lista de Turmas ("Quase Lotada", "Moderada", "Disponível", "Capacidade não definida").
+- Saúde das Turmas no Dashboard ("Excelente", "Bom", "Atenção", "Crítico", "Sem dados") e as etiquetas de alerta: cinco níveis com cores do mockup aprovado.
+- "Aberto" e "Resolvido" nos relatos de erro do Painel Master.
+
+Dívidas vistas e não tratadas:
+- Serviços no cadastro do aluno mostra "Pendente" para cobrança já vencida; a tela Serviços mostra "Atrasada" para a mesma cobrança.
+- Etiquetas de papel em Equipe são sólidas e sem tokens ("Financeiro" cerca de 3,8:1 e "Professor" cerca de 2,8:1). Não são situação.
+
 ## 04/12: decisões do PM no acabamento visual de Mensalidades (#104)
 
 - Bolsa 100% fica fora das contagens dos cartões de Mensalidades; a lista "Todas (N)" continua mostrando essas parcelas.
@@ -24,7 +39,6 @@
 ## Dívidas abertas em 04/12 (#104, registradas, não implementar sem decisão do PM)
 
 - O "Total" de Relatórios e a exportação ainda contam bolsa 100% na quantidade, então diferem do "Previsto" de Mensalidades onde há bolsa (o valor em R$ é igual). Resolver na PR 10, de Relatórios.
-- Selos sólidos e sem tokens em Relatórios, Despesas e Serviços (texto branco sobre o verde fica perto de 2,3:1), e selo de bolsa próprio, com cor solta, em Contratos e Rematrícula. Resolver no PR do StatusBadge compartilhado; os tokens `selo-*` já servem.
 
 ## 04/12: decisões do PM na tela Mensalidades (#102)
 

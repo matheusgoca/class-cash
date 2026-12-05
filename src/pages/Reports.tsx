@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Download, FileText, FileSpreadsheet, ArrowUpDown, AlertTriangle } from "lucide-react";
@@ -281,15 +281,15 @@ const Reports = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "pending":
-        return <Badge className="bg-pending text-primary-foreground">Pendente</Badge>;
+        return <StatusBadge tone="atencao">Pendente</StatusBadge>;
       case "paid":
-        return <Badge className="bg-paid text-success-foreground">Pago</Badge>;
+        return <StatusBadge tone="sucesso">Pago</StatusBadge>;
       case "overdue":
-        return <Badge className="bg-overdue text-danger-foreground">Atrasado</Badge>;
+        return <StatusBadge tone="perigo">Atrasado</StatusBadge>;
       case "cancelled":
-        return <Badge variant="secondary">Cancelada</Badge>;
+        return <StatusBadge tone="neutro">Cancelada</StatusBadge>;
       default:
-        return <Badge variant="secondary">{status}</Badge>;
+        return <StatusBadge tone="neutro">{status}</StatusBadge>;
     }
   };
 
@@ -639,7 +639,7 @@ const Reports = () => {
           <CardHeader className="pb-3">
             <CardTitle className="font-medium text-sm text-muted-foreground flex items-center justify-between">
               Pendentes
-              <Badge className="bg-pending text-primary-foreground text-xs">{summary.pending}</Badge>
+              <StatusBadge tone="atencao">{summary.pending}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -651,7 +651,7 @@ const Reports = () => {
           <CardHeader className="pb-3">
             <CardTitle className="font-medium text-sm text-muted-foreground flex items-center justify-between">
               Pagos
-              <Badge className="bg-paid text-success-foreground text-xs">{summary.paid}</Badge>
+              <StatusBadge tone="sucesso">{summary.paid}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -664,7 +664,7 @@ const Reports = () => {
           <CardHeader className="pb-3">
             <CardTitle className="font-medium text-sm text-muted-foreground flex items-center justify-between">
               Atrasados
-              <Badge className="bg-overdue text-danger-foreground text-xs">{summary.overdue}</Badge>
+              <StatusBadge tone="perigo">{summary.overdue}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>

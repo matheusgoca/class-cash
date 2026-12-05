@@ -498,6 +498,18 @@ describe("Mensalidades: selos, variação do Previsto e Em atraso no celular", (
     expect(classes).not.toMatch(/bg-(primary|paid|overdue|pending|sky|purple)/);
   });
 
+  it("os selos vêm do StatusBadge; Cancelada em tom neutro", async () => {
+    open();
+    await loaded();
+    const tone = (student: string, label: string) => within(rowOf(student)).getAllByText(label)[0].getAttribute("data-tone");
+    expect(tone("Ana", "Atrasada")).toBe("perigo");
+    expect(tone("Bia", "A vencer")).toBe("informativo");
+    expect(tone("Caio", "Paga")).toBe("sucesso");
+    expect(tone("Fabi", "Renegociada")).toBe("renegociado");
+    expect(tone("Duda", "Bolsa 100%")).toBe("bolsa");
+    expect(tone("Eli", "Cancelada")).toBe("neutro");
+  });
+
   it("mesmo selo nos cartões do celular", async () => {
     mocks.narrow = true;
     open();

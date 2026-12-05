@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { fetchOverlappingContract, overlapMessage } from "@/lib/contractOverlap";
@@ -111,13 +112,13 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
-        return <Badge className="bg-success text-success-foreground">Ativo</Badge>;
+        return <StatusBadge tone="sucesso">Ativo</StatusBadge>;
       case "suspended":
         return <Badge className="bg-warning text-warning-foreground">Suspenso</Badge>;
       case "cancelled":
-        return <Badge className="bg-danger text-danger-foreground">Cancelado</Badge>;
+        return <StatusBadge tone="neutro">Cancelado</StatusBadge>;
       default:
-        return <Badge variant="secondary">{status}</Badge>;
+        return <StatusBadge tone="neutro">{status}</StatusBadge>;
     }
   };
 
@@ -278,7 +279,7 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
                 <TableCell>
                   {contract.discount}%
                   {contract.discount >= 100 && (
-                    <Badge className="ml-2 bg-sky-600 text-white">{SCHOLARSHIP_LABEL}</Badge>
+                    <StatusBadge tone="bolsa" className="ml-2">{SCHOLARSHIP_LABEL}</StatusBadge>
                   )}
                 </TableCell>
                 <TableCell className="font-medium">

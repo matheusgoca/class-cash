@@ -62,6 +62,12 @@ describe('BatchRenewalDialog', () => {
     expect(screen.getByRole('button', { name: 'Renovar 2 contratos' })).toBeTruthy();
   });
 
+  it('prévia: o selo de bolsa usa o tom bolsa', async () => {
+    render(<BatchRenewalDialog {...props({ sources: [c('a', 'Ana', { discount: 100 })] })} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver prévia' }));
+    expect((await screen.findByText('Bolsa 100%')).getAttribute('data-tone')).toBe('bolsa');
+  });
+
   it('prévia: totais no singular com 1 contrato', async () => {
     render(<BatchRenewalDialog {...props({ sources: [c('a', 'Ana')] })} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Ver prévia' }));

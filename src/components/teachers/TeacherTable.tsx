@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Edit2, Trash2, Search, Mail, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -41,10 +41,6 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
   // matches exist on an earlier page.
   const currentPage = Math.min(page, totalPages);
   const paginated = teachers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-
-  const getStatusColor = (status: string) => {
-    return status === 'active' ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground';
-  };
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat("pt-BR", {
@@ -111,9 +107,9 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                     {formatCurrency(teacher.salary)}
                   </TableCell>
                   <TableCell>
-                    <Badge className={getStatusColor(teacher.status)}>
+                    <StatusBadge tone={teacher.status === 'active' ? 'sucesso' : 'neutro'}>
                       {teacher.status === 'active' ? 'Ativo' : 'Inativo'}
-                    </Badge>
+                    </StatusBadge>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">

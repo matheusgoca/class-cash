@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { ShieldCheck, ShieldOff } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -96,7 +96,7 @@ export function TwoFactorCard() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
           <CardTitle>Verificação em duas etapas (2FA)</CardTitle>
-          {factor.status === 'active' && <Badge>Ativa</Badge>}
+          {factor.status === 'active' && <StatusBadge tone="sucesso">Ativa</StatusBadge>}
         </div>
         <CardDescription>
           Além da senha, pede um código de 6 dígitos gerado no seu celular. Protege a conta mesmo que a senha vaze.

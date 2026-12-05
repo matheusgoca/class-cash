@@ -134,6 +134,14 @@ export default {
 					'bolsa': {
 						DEFAULT: 'hsl(var(--selo-bolsa))',
 						texto: 'hsl(var(--selo-bolsa-texto))'
+					},
+					'atencao': {
+						DEFAULT: 'hsl(var(--selo-atencao))',
+						texto: 'hsl(var(--selo-atencao-texto))'
+					},
+					'neutro': {
+						DEFAULT: 'hsl(var(--selo-neutro))',
+						texto: 'hsl(var(--selo-neutro-texto))'
 					}
 				},
 				'acao-renegociar': {

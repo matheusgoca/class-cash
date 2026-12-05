@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useSchool } from "@/contexts/SchoolContext";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -170,7 +171,7 @@ const Contracts = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Ativos
-              <span className="bg-success text-success-foreground text-xs px-2 py-1 rounded-full">{summary.active}</span>
+              <StatusBadge tone="sucesso">{summary.active}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -199,7 +200,7 @@ const Contracts = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Cancelados
-              <span className="bg-danger text-danger-foreground text-xs px-2 py-1 rounded-full">{summary.cancelled}</span>
+              <StatusBadge tone="neutro">{summary.cancelled}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>

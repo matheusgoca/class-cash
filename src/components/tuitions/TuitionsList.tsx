@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/base/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -55,14 +56,13 @@ const CHIPS = [
   { value: "scholarship", label: SCHOLARSHIP_LABEL },
 ];
 
-// Selos claros (todos acima de 4,5:1 nos dois temas). Sem a variante default do Badge, que pintaria o hover de verde.
-const BADGE: Record<TuitionKind, string> = {
-  overdue: "border-transparent bg-selo-atrasada text-selo-atrasada-texto",
-  upcoming: "border-transparent bg-selo-a-vencer text-selo-a-vencer-texto",
-  paid: "border-transparent bg-selo-paga text-selo-paga-texto",
-  scholarship: "border-transparent bg-selo-bolsa text-selo-bolsa-texto",
-  renegotiated: "border-transparent bg-selo-renegociada text-selo-renegociada-texto",
-  cancelled: "",
+const TONE: Record<TuitionKind, StatusTone> = {
+  overdue: "perigo",
+  upcoming: "informativo",
+  paid: "sucesso",
+  scholarship: "bolsa",
+  renegotiated: "renegociado",
+  cancelled: "neutro",
 };
 
 const DUE_HINT: Record<DueHint["tone"], string> = {
@@ -83,13 +83,9 @@ function DueDate({ tuition, today }: { tuition: TuitionData; today: string }) {
   );
 }
 
-function StatusBadge({ tuition, today }: { tuition: TuitionData; today: string }) {
+function TuitionStatus({ tuition, today }: { tuition: TuitionData; today: string }) {
   const kind = tuitionKind(tuition, today);
-  const badge = (
-    <Badge variant={kind === "cancelled" ? "secondary" : "outline"} className={BADGE[kind]}>
-      {KIND_LABEL[kind]}
-    </Badge>
-  );
+  const badge = <StatusBadge tone={TONE[kind]}>{KIND_LABEL[kind]}</StatusBadge>;
   const r = tuition.renegotiations;
   if (kind !== "renegotiated" || !r) return badge;
   return (
@@ -174,10 +170,10 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
       key: "situacao", header: "Situação", card: "status", sortValue: (t) => KIND_LABEL[tuitionKind(t, today)],
       cell: (t) => {
         const installment = installmentLabel(t);
-        if (!installment) return <StatusBadge tuition={t} today={today} />;
+        if (!installment) return <TuitionStatus tuition={t} today={today} />;
         return (
           <span className="inline-flex flex-wrap items-center gap-1">
-            <StatusBadge tuition={t} today={today} />
+            <TuitionStatus tuition={t} today={today} />
             <Badge variant="outline">{installment}</Badge>
           </span>
         );
