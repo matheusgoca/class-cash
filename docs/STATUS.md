@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99, o #101 e o #102 mergeados; baseline do CI em 1057 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99, o #101, o #102 e o #104 mergeados; baseline do CI em 1103 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -11,15 +11,20 @@
 - **#99** capacidade vazia: o formulário de turma deixa o campo vazio e grava sem valor (sem migration). Mergeado antes do #98.
 - **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
+- **#104** acabamento visual de Mensalidades (sem migration): cartões com borda de destaque, texto relativo sob o Vencimento, Renegociar em roxo, chip do mês, selos de situação claros e um cartão por linha no celular nas duas abas. Baseline: 1103.
 
-## 04/12: acabamento visual de Mensalidades (PR aberto, aguardando aprovação do PM)
+## 04/12: decisões do PM no acabamento visual de Mensalidades (#104)
 
-Só visual, sem migration: cartões com borda de destaque (`KpiCard` com `accent`), texto relativo sob o Vencimento (`dueHint`), Renegociar em roxo (token `acao-renegociar`), chip do mês ("Encerrado"), selos de situação claros (tokens `selo-*`), variação do Previsto em tom neutro e cartões da aba "Em atraso" um por linha no celular. Contagens dos cartões sem bolsa 100% (a bolsa aparece só no chip). Fora por falta de dado ou por contradizer o código, aguardando decisão: botão Receber na aba "Em atraso" (a linha é por aluno), sublinhado na aba ativa (as abas não têm), "N alunos há mais de 30 dias" e "X% dos alunos ativos".
+- Bolsa 100% fica fora das contagens dos cartões de Mensalidades; a lista "Todas (N)" continua mostrando essas parcelas.
+- Aba "Em atraso" só com "Renegociar" e "Ver mensalidades" (sem "Receber").
+- A aba ativa é um bloco branco, sem sublinhado.
+- As variações do "Previsto" e do "A vencer" são sempre em tom neutro.
+- A etiqueta "Parcela renegociada i/n" vem da descrição da parcela.
 
-Dívidas vistas e não tratadas:
-- Relatórios, Despesas e Serviços têm selos próprios, sólidos, com o mesmo problema de contraste que Mensalidades tinha (texto branco sobre o verde fica perto de 2,3:1); Contratos e Rematrícula usam cor solta no selo de bolsa. Os tokens `selo-*` já servem para eles.
-- Aba Mensalidades no celular: cartão com valor curto (ex.: "R$ 0,00") ocupa meia linha enquanto os outros ocupam a linha inteira.
-- O cartão "A vencer" colore a variação (alta em verde), embora, como o Previsto, não seja bom nem ruim por si só.
+## Dívidas abertas em 04/12 (#104, registradas, não implementar sem decisão do PM)
+
+- O "Total" de Relatórios e a exportação ainda contam bolsa 100% na quantidade, então diferem do "Previsto" de Mensalidades onde há bolsa (o valor em R$ é igual). Resolver na PR 10, de Relatórios.
+- Selos sólidos e sem tokens em Relatórios, Despesas e Serviços (texto branco sobre o verde fica perto de 2,3:1), e selo de bolsa próprio, com cor solta, em Contratos e Rematrícula. Resolver no PR do StatusBadge compartilhado; os tokens `selo-*` já servem.
 
 ## 04/12: decisões do PM na tela Mensalidades (#102)
 
