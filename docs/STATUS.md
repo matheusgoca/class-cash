@@ -12,6 +12,15 @@
 - **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 
+## 04/12: acabamento visual de Mensalidades (PR aberto, aguardando aprovação do PM)
+
+Só visual, sem migration: cartões com borda de destaque (`KpiCard` com `accent`), texto relativo sob o Vencimento (`dueHint`), Renegociar em roxo (token `acao-renegociar`), chip do mês ("Encerrado"), selos de situação claros (tokens `selo-*`), variação do Previsto em tom neutro e cartões da aba "Em atraso" um por linha no celular. Contagens dos cartões sem bolsa 100% (a bolsa aparece só no chip). Fora por falta de dado ou por contradizer o código, aguardando decisão: botão Receber na aba "Em atraso" (a linha é por aluno), sublinhado na aba ativa (as abas não têm), "N alunos há mais de 30 dias" e "X% dos alunos ativos".
+
+Dívidas vistas e não tratadas:
+- Relatórios, Despesas e Serviços têm selos próprios, sólidos, com o mesmo problema de contraste que Mensalidades tinha (texto branco sobre o verde fica perto de 2,3:1); Contratos e Rematrícula usam cor solta no selo de bolsa. Os tokens `selo-*` já servem para eles.
+- Aba Mensalidades no celular: cartão com valor curto (ex.: "R$ 0,00") ocupa meia linha enquanto os outros ocupam a linha inteira.
+- O cartão "A vencer" colore a variação (alta em verde), embora, como o Previsto, não seja bom nem ruim por si só.
+
 ## 04/12: decisões do PM na tela Mensalidades (#102)
 
 - "Pagas" é por **vencimento** (não por data de pagamento, que é o "Recebido" da home); a tela não usa a palavra "Recebido".

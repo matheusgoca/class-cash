@@ -14,6 +14,7 @@ import { todaySaoPaulo } from "@/lib/dateUtils";
 import { isTuitionLate } from "@/lib/delinquency";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { getTuitionValue } from "@/lib/calculations";
+import { RENEGOTIATE_BUTTON } from '@/lib/actionStyles';
 
 interface OverdueTuition {
   id: string;
@@ -252,6 +253,7 @@ export function RenegotiationModal({
                 Cancelar
               </Button>
               <Button
+                className={RENEGOTIATE_BUTTON}
                 onClick={handleSubmit}
                 disabled={submitting || showErrors}
               >

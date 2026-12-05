@@ -6,7 +6,7 @@ import { DataTable, type DataColumn } from "@/components/base/DataTable";
 import { KpiCard } from "@/components/base/KpiCard";
 import { KpiGrid } from "@/components/base/KpiGrid";
 import { Pager } from "@/components/base/Pager";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { paginate, sortRows } from "@/lib/tableState";
 import { ALL_MONTHS, NO_CLASS, type OverdueStudent, type UrlList } from "@/lib/tuitionList";
 
@@ -46,13 +46,17 @@ export function OverdueStudentsList({ students, list, loading, failed, onRenegot
   const total = students.reduce((sum, s) => sum + s.value, 0);
   const oldest = students.reduce((max, s) => Math.max(max, s.oldestDays), 0);
   const kpi = { loading, error: failed };
+  const parcels = students.reduce((sum, s) => sum + s.count, 0);
+  const oldestDue = students.reduce((min, s) => (!min || s.oldestDue < min ? s.oldestDue : min), "");
 
   return (
     <div className="space-y-4">
-      <KpiGrid>
-        <KpiCard {...kpi} label="Alunos em atraso" value={formatInteger(students.length)} />
-        <KpiCard {...kpi} label="Total em atraso" value={formatMoney(total)} hint="sem multa" />
-        <KpiCard {...kpi} label="Atraso mais antigo" value={students.length ? daysLabel(oldest) : "—"} />
+      <KpiGrid stacked>
+        <KpiCard {...kpi} accent="atraso" label="Alunos em atraso" value={formatInteger(students.length)} />
+        <KpiCard {...kpi} accent="atraso" label="Total em atraso" value={formatMoney(total)} hintTone="alerta"
+          hint={`${formatInteger(parcels)} ${parcels === 1 ? "parcela vencida" : "parcelas vencidas"} · sem multa`} />
+        <KpiCard {...kpi} accent="atencao" label="Atraso mais antigo" value={students.length ? daysLabel(oldest) : "—"}
+          hint={oldestDue ? `desde ${formatDate(oldestDue)}` : undefined} />
       </KpiGrid>
 
       {!failed && (
@@ -82,9 +86,10 @@ export function OverdueStudentsList({ students, list, loading, failed, onRenegot
 
           <DataTable columns={columns} rows={page.rows} rowKey={(s) => s.studentId} rowName={(s) => s.studentName}
             actions={(s) => [
-              { label: "Renegociar", primary: true, onClick: () => onRenegotiate(s) },
+              { label: "Renegociar", tone: "renegotiate", onClick: () => onRenegotiate(s) },
               {
                 label: "Ver mensalidades",
+                tone: "primary-outline",
                 onClick: () => list.open("mensalidades", { status: "overdue", mes: ALL_MONTHS, aluno: s.studentId }),
               },
             ]}

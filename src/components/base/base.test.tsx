@@ -21,13 +21,13 @@ describe("PageHeader", () => {
   it("mês corrente: 'Em andamento · dia X de N'", () => {
     render(<PageHeader title="Mensalidades" selectedMonth="2026-12" onMonthChange={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Mensalidades" })).toBeTruthy();
-    expect(screen.getByText("Em andamento · dia 2 de 31")).toBeTruthy();
+    expect(screen.getByText("Em andamento · dia 2 de 31").className).toContain("bg-chip-andamento");
     expect(screen.getByRole("button", { name: /Próximo mês/ })).toHaveProperty("disabled", true);
   });
-  it("mês passado: 'Mês fechado', e o anterior navega", () => {
+  it("mês passado: 'Encerrado', e o anterior navega", () => {
     const onMonthChange = vi.fn();
     render(<PageHeader title="x" selectedMonth="2026-10" onMonthChange={onMonthChange} />);
-    expect(screen.getByText("Mês fechado")).toBeTruthy();
+    expect(screen.getByText("Encerrado").className).not.toContain("chip-andamento");
     fireEvent.click(screen.getByRole("button", { name: /Mês anterior/ }));
     expect(onMonthChange).toHaveBeenCalledWith("2026-09");
   });
@@ -50,7 +50,7 @@ describe("PageHeader", () => {
   it("sem mês: só o título", () => {
     render(<PageHeader title="Equipe" />);
     expect(screen.queryByRole("group")).toBeNull();
-    expect(screen.queryByText("Mês fechado")).toBeNull();
+    expect(screen.queryByText("Encerrado")).toBeNull();
   });
 });
 
@@ -86,6 +86,64 @@ describe("KpiCard", () => {
     expect(b.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(b);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe("KpiCard com cor de destaque", () => {
+  it("sem accent, nada muda na aparência", () => {
+    const { container } = render(<KpiCard label="Recebido" value="R$ 10,00" hint="legenda" />);
+    expect((container.firstChild as HTMLElement).className).not.toMatch(/border-t-|rounded-2xl|kpi-/);
+    expect(screen.getByText("R$ 10,00").className).toBe("mt-1 block text-xl font-bold tabular-nums sm:text-2xl");
+    expect(screen.getByText("legenda").className).toBe("mt-1 block text-xs text-muted-foreground");
+    expect(screen.getByText("Recebido").className).toBe("block text-sm text-muted-foreground");
+  });
+
+  it.each(["previsto", "pago", "a-vencer", "atraso", "atencao"] as const)("accent %s: borda superior de 5px na cor do token", (accent) => {
+    const { container } = render(<KpiCard label="x" value="1" accent={accent} />);
+    const classes = (container.firstChild as HTMLElement).className;
+    expect(classes).toContain("border-t-[5px]");
+    expect(classes).toContain(`border-t-status-${accent}`);
+    expect(classes).toContain("rounded-2xl");
+    expect(screen.getByText("1").className).toContain("text-[28px]");
+  });
+
+  it.each([["neutro", "text-kpi-label"], ["alerta", "text-tone-alerta"], ["positivo", "text-tone-positivo"]] as const)("subtexto no tom %s", (hintTone, classe) => {
+    render(<KpiCard label="x" value="1" accent="pago" hint="sub" hintTone={hintTone} />);
+    expect(screen.getByText("sub").className).toContain(classe);
+  });
+
+  it("clicável e pressionado mantém a borda de destaque", () => {
+    render(<KpiCard label="x" value="1" accent="atraso" onClick={vi.fn()} pressed />);
+    const classes = screen.getByRole("button").className;
+    expect(classes).toContain("border-t-status-atraso");
+    expect(classes).toContain("ring-primary");
+  });
+
+  it("erro e carregando mantêm o formato do cartão", () => {
+    const { container } = render(<KpiCard label="x" value="1" accent="pago" error />);
+    expect((container.firstChild as HTMLElement).className).toContain("border-t-status-pago");
+  });
+
+  it("barra de progresso com o percentual do previsto", () => {
+    render(<KpiCard label="x" value="1" accent="pago" progress={75} />);
+    const bar = screen.getByRole("progressbar", { name: "75% do previsto" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("75");
+    expect(screen.getByText("75% do previsto")).toBeTruthy();
+  });
+});
+
+describe("KpiCard: variação neutra (higherIsBetter null)", () => {
+  it.each([
+    ["alta", 150, "+50,0% vs mês anterior"],
+    ["queda", 50, "−50,0% vs mês anterior"],
+  ])("%s em tom neutro, sem verde nem vermelho", (_nome, current, texto) => {
+    render(<KpiCard label="A vencer" value="1" accent="a-vencer" higherIsBetter={null} comparison={{ current, previous: 100 }} />);
+    expect(screen.getByText(texto).className).toBe("text-kpi-label");
+  });
+
+  it("sem base de comparação", () => {
+    render(<KpiCard label="A vencer" value="1" accent="a-vencer" higherIsBetter={null} comparison={{ current: 150, previous: 0 }} />);
+    expect(screen.getByText("Sem base de comparação").className).toBe("text-muted-foreground");
   });
 });
 

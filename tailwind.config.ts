@@ -92,6 +92,54 @@ export default {
 				overdue: {
 					DEFAULT: 'hsl(var(--overdue))',
 					light: 'hsl(var(--overdue-light))'
+				},
+				status: {
+					previsto: 'hsl(var(--status-previsto))',
+					pago: 'hsl(var(--status-pago))',
+					'a-vencer': 'hsl(var(--status-a-vencer))',
+					atraso: 'hsl(var(--status-atraso))',
+					atencao: 'hsl(var(--status-atencao))'
+				},
+				kpi: {
+					border: 'hsl(var(--kpi-border))',
+					label: 'hsl(var(--kpi-label))',
+					value: 'hsl(var(--kpi-value))'
+				},
+				tone: {
+					alerta: 'hsl(var(--tone-alerta))',
+					positivo: 'hsl(var(--tone-positivo))',
+					hoje: 'hsl(var(--tone-hoje))'
+				},
+				chip: {
+					andamento: 'hsl(var(--chip-andamento))',
+					neutro: 'hsl(var(--chip-neutro))'
+				},
+				selo: {
+					'atrasada': {
+						DEFAULT: 'hsl(var(--selo-atrasada))',
+						texto: 'hsl(var(--selo-atrasada-texto))'
+					},
+					'a-vencer': {
+						DEFAULT: 'hsl(var(--selo-a-vencer))',
+						texto: 'hsl(var(--selo-a-vencer-texto))'
+					},
+					'paga': {
+						DEFAULT: 'hsl(var(--selo-paga))',
+						texto: 'hsl(var(--selo-paga-texto))'
+					},
+					'renegociada': {
+						DEFAULT: 'hsl(var(--selo-renegociada))',
+						texto: 'hsl(var(--selo-renegociada-texto))'
+					},
+					'bolsa': {
+						DEFAULT: 'hsl(var(--selo-bolsa))',
+						texto: 'hsl(var(--selo-bolsa-texto))'
+					}
+				},
+				'acao-renegociar': {
+					DEFAULT: 'hsl(var(--acao-renegociar))',
+					hover: 'hsl(var(--acao-renegociar-hover))',
+					foreground: 'hsl(var(--acao-renegociar-foreground))'
 				}
 			},
 			backgroundImage: {

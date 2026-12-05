@@ -3,11 +3,13 @@ import {
   actionsFor,
   ALL_MONTHS,
   inMonth,
+  dueHint,
   installmentLabel,
   matchesChip,
   monthRange,
   monthTotals,
   overdueByStudent,
+  paidShare,
   parseMonthParam,
   sortDefault,
   tuitionKind,
@@ -169,5 +171,75 @@ describe("Em atraso: uma linha por aluno, todo o vencido", () => {
       { studentId: "s2", studentName: "Bia", classId: null, className: null, count: 1, value: 500, oldestDue: "2026-04-30", oldestDays: 10 },
       { studentId: "s1", studentName: "Ana", classId: "c1", className: "1º Ano", count: 2, value: 200, oldestDue: "2025-01-10", oldestDays: 485 },
     ]);
+  });
+});
+
+describe("texto relativo do Vencimento", () => {
+  it.each([
+    ["hoje", TODAY, TODAY, { text: "hoje", tone: "today" }],
+    ["1 dia de atraso", "2026-05-09", TODAY, { text: "há 1 dia", tone: "late" }],
+    ["vários dias", "2026-05-01", TODAY, { text: "há 9 dias", tone: "late" }],
+    ["virada de mês", "2026-04-30", "2026-05-01", { text: "há 1 dia", tone: "late" }],
+    ["virada de ano", "2026-12-31", "2027-01-02", { text: "há 2 dias", tone: "late" }],
+    ["amanhã", "2026-05-11", TODAY, { text: "em 1 dia", tone: "ahead" }],
+    ["futuro em outro mês", "2026-06-05", TODAY, { text: "em 26 dias", tone: "ahead" }],
+  ])("%s", (_nome, due_date, today, expected) => {
+    expect(dueHint(t({ due_date }), today)).toEqual(expected);
+  });
+
+  it("paga, bolsa, cancelada e renegociada não têm a linha", () => {
+    for (const o of [{ status: "paid" }, { status: "paid", payment_method: "bolsa" }, { status: "cancelled" }, { status: "cancelled", renegotiation_id: "r1" }]) {
+      expect(dueHint(t({ due_date: "2026-05-01", ...o }), TODAY)).toBeNull();
+    }
+  });
+
+  it("status 'overdue' gravado pela tela segue a mesma regra", () => {
+    expect(dueHint(t({ due_date: "2026-05-08", status: "overdue" }), TODAY)).toEqual({ text: "há 2 dias", tone: "late" });
+  });
+});
+
+describe("contagens dos cartões e fração paga", () => {
+  const rows = [
+    t({ status: "paid", amount: 300, final_amount: 300, due_date: "2026-04-01" }),
+    t({ amount: 100, due_date: "2026-04-05" }),
+    t({ status: "paid", payment_method: "bolsa", amount: 0, final_amount: 0, due_date: "2026-04-05" }),
+    t({ status: "cancelled", due_date: "2026-04-05" }),
+  ];
+
+  it("bolsa 100% fica fora das contagens dos cartões, sem mudar os valores", () => {
+    const m = monthTotals(rows);
+    expect(m.counts).toEqual({ forecast: 2, paid: 1, upcoming: 0 });
+    expect(m.overdue.count).toBe(1);
+    expect(m.forecast).toBe(400);
+  });
+
+  it("contagem: Previsto = Pagas + A vencer + Em atraso, em cada mês e em todos, com 1 parcela de bolsa 100%", () => {
+    const all = [
+      ...rows,
+      t({ amount: 100, due_date: "2026-05-28" }),
+      t({ status: "paid", amount: 100, final_amount: 100, due_date: "2026-05-01" }),
+      t({ amount: 100, due_date: "2026-06-05" }),
+    ];
+    expect(all.filter((r) => r.payment_method === "bolsa")).toHaveLength(1);
+    for (const month of ["2026-04", "2026-05", "2026-06", ALL_MONTHS]) {
+      const m = monthTotals(all.filter((r) => inMonth(r, month)));
+      expect(m.counts.forecast).toBe(m.counts.paid + m.counts.upcoming + m.overdue.count);
+      expect(m.forecast).toBeCloseTo(m.paid + m.upcoming + m.overdue.value, 2);
+    }
+    expect(monthTotals(all).counts.forecast).toBe(5);
+  });
+
+  it("fração paga só em mês encerrado e com previsto", () => {
+    const totals = monthTotals(rows);
+    expect(paidShare(totals, "2026-04", TODAY)).toBe(75);
+    expect(paidShare(totals, "2026-05", TODAY)).toBeNull();
+    expect(paidShare(totals, "2026-06", TODAY)).toBeNull();
+    expect(paidShare(totals, ALL_MONTHS, TODAY)).toBeNull();
+    expect(paidShare(monthTotals([]), "2026-04", TODAY)).toBeNull();
+  });
+
+  it("nunca arredonda para 100% com saldo em aberto", () => {
+    const quase = monthTotals([t({ status: "paid", amount: 999, final_amount: 999 }), t({ amount: 1 })]);
+    expect(paidShare(quase, "2026-04", TODAY)).toBe(99);
   });
 });

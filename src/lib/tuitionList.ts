@@ -51,6 +51,24 @@ export function installmentLabel(t: { status: string; renegotiation_id?: string 
   return n ? `Parcela renegociada ${n[1]}` : "Parcela renegociada";
 }
 
+const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+const plural = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "dia" : "dias"}`;
+
+export interface DueHint {
+  text: string;
+  tone: "late" | "today" | "ahead";
+}
+
+/** Linha sob o Vencimento. Quem decide se está atrasada é tuitionKind (isTuitionLate); paga e cancelada não têm linha. */
+export function dueHint(t: StatusRow, today: string): DueHint | null {
+  const kind = tuitionKind(t, today);
+  if (kind !== "overdue" && kind !== "upcoming") return null;
+  const ahead = days(today, t.due_date);
+  if (ahead === 0) return { text: "hoje", tone: "today" };
+  if (kind === "overdue") return ahead < 0 ? { text: `há ${plural(-ahead)}`, tone: "late" } : null;
+  return { text: `em ${plural(ahead)}`, tone: "ahead" };
+}
+
 export type TuitionAction = "receive" | "edit" | "reverse";
 
 export function actionsFor(t: StatusRow, today: string): TuitionAction[] {
@@ -104,15 +122,27 @@ export function monthRange(rows: { due_date: string }[], current: string, select
   return { first, last };
 }
 
-/** Os quatro cartões, sempre a partir de summarizeTuitions: forecast = paid + upcoming + overdue.value. */
+/**
+ * Os quatro cartões, sempre a partir de summarizeTuitions: forecast = paid + upcoming + overdue, em valor e em contagem.
+ * Bolsa 100% vale R$ 0 e fica fora das contagens (aparece só no chip "Bolsa 100%"). summarizeTuitions().total continua
+ * contando a bolsa, porque Relatórios e a exportação usam essa quantidade.
+ */
 export function monthTotals(rows: ListTuition[]) {
   const s = summarizeTuitions(rows);
+  const counted = summarizeTuitions(rows.filter((t) => !isScholarshipTuition(t)));
   return {
     forecast: s.totalAmount,
     paid: s.paidAmount,
     upcoming: s.pendingAmount,
-    overdue: { value: s.overdueAmount, count: s.overdue },
+    overdue: { value: s.overdueAmount, count: counted.overdue },
+    counts: { forecast: counted.total, paid: counted.paid, upcoming: counted.pending },
   };
+}
+
+/** "X% do previsto" só em mês encerrado: no mês em andamento ou futuro a barra pareceria atraso. Arredonda para baixo. */
+export function paidShare(totals: { forecast: number; paid: number }, month: string, today: string): number | null {
+  if (month === ALL_MONTHS || month >= today.slice(0, 7) || totals.forecast <= 0) return null;
+  return Math.min(100, Math.floor((totals.paid / totals.forecast) * 100 + 1e-9));
 }
 
 const GROUP: Record<TuitionKind, number> = { overdue: 0, upcoming: 1, paid: 2, scholarship: 2, renegotiated: 2, cancelled: 2 };
@@ -139,8 +169,6 @@ export interface OverdueStudent {
   oldestDue: string;
   oldestDays: number;
 }
-
-const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /** Todo o vencido, de qualquer mês, por aluno; maior valor primeiro. */
 export function overdueByStudent(rows: ListTuition[], today: string): OverdueStudent[] {
