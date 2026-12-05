@@ -44,7 +44,7 @@ export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progr
   comparison?: { current: number; previous: number };
   /** Texto neutro no lugar da comparação, quando o percentual enganaria. */
   comparisonNote?: string;
-  /** false para despesa e inadimplência, em que subir é ruim; null quando não é bom nem ruim (Previsto). */
+  /** false para despesa e inadimplência, em que subir é ruim; null quando não é bom nem ruim (Previsto e A vencer). */
   higherIsBetter?: boolean | null;
   onClick?: () => void;
   pressed?: boolean;

@@ -258,7 +258,7 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
 
   return (
     <div className="space-y-4">
-      <KpiGrid columns={4}>
+      <KpiGrid columns={4} stacked>
         <KpiCard {...kpi} accent="previsto" label="Previsto" value={formatMoney(totals.forecast)}
           hint={mensalidades(totals.counts.forecast) + (all ? " · todos os meses" : "")}
           comparison={compare(totals.forecast, previous?.forecast)} comparisonNote={future} higherIsBetter={null} onClick={pick("")} />
@@ -267,7 +267,7 @@ export function TuitionsList({ rows, month, today, list, loading, failed, onEdit
           progress={paidShare(totals, month, today) ?? undefined}
           comparison={compare(totals.paid, previous?.paid)} comparisonNote={partial} onClick={pick("paid")} pressed={chip === "paid"} />
         <KpiCard {...kpi} accent="a-vencer" label="A vencer" value={formatMoney(totals.upcoming)} hint={mensalidades(totals.counts.upcoming)}
-          comparison={compare(totals.upcoming, previous?.upcoming)} comparisonNote={future} onClick={pick("pending")} pressed={chip === "pending"} />
+          comparison={compare(totals.upcoming, previous?.upcoming)} comparisonNote={future} higherIsBetter={null} onClick={pick("pending")} pressed={chip === "pending"} />
         <KpiCard {...kpi} accent="atraso" label={all ? "Em atraso (todos os meses)" : "Em atraso (vencidas no mês)"} value={formatMoney(totals.overdue.value)}
           hint={mensalidades(totals.overdue.count)} hintTone="alerta"
           comparison={compare(totals.overdue.value, previous?.overdue.value)} comparisonNote={partial} higherIsBetter={false}

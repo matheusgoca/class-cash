@@ -132,6 +132,21 @@ describe("KpiCard com cor de destaque", () => {
   });
 });
 
+describe("KpiCard: variação neutra (higherIsBetter null)", () => {
+  it.each([
+    ["alta", 150, "+50,0% vs mês anterior"],
+    ["queda", 50, "−50,0% vs mês anterior"],
+  ])("%s em tom neutro, sem verde nem vermelho", (_nome, current, texto) => {
+    render(<KpiCard label="A vencer" value="1" accent="a-vencer" higherIsBetter={null} comparison={{ current, previous: 100 }} />);
+    expect(screen.getByText(texto).className).toBe("text-kpi-label");
+  });
+
+  it("sem base de comparação", () => {
+    render(<KpiCard label="A vencer" value="1" accent="a-vencer" higherIsBetter={null} comparison={{ current: 150, previous: 0 }} />);
+    expect(screen.getByText("Sem base de comparação").className).toBe("text-muted-foreground");
+  });
+});
+
 describe("FilterChips", () => {
   const chips = [{ value: "paga", label: "Pagas", count: 2796 }, { value: "atrasada", label: "Atrasadas", count: 0 }];
   it("contagem com milhar, seleção e limpar", () => {

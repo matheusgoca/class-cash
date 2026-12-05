@@ -12,6 +12,18 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+// Passa o cartão real adiante e anota o tom de variação pedido por cada um.
+const cardTone = vi.hoisted(() => new Map<string, boolean | null | undefined>());
+vi.mock("@/components/base/KpiCard", async () => {
+  const { KpiCard } = await vi.importActual<typeof import("@/components/base/KpiCard")>("@/components/base/KpiCard");
+  return {
+    KpiCard: (props: Parameters<typeof KpiCard>[0]) => {
+      cardTone.set(props.label, props.higherIsBetter);
+      return <KpiCard {...props} />;
+    },
+  };
+});
+
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => mocks.narrow, NARROW_QUERY: "narrow" }));
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
@@ -68,6 +80,7 @@ beforeEach(() => {
   mocks.narrow = false;
   mocks.rpc.mockReset();
   mocks.toast.mockReset();
+  cardTone.clear();
 });
 afterEach(cleanup);
 
@@ -503,6 +516,27 @@ describe("Mensalidades: selos, variação do Previsto e Em atraso no celular", (
     await loaded();
     expect(within(card("Previsto")).getByText(texto).className).toBe("text-kpi-label");
     expect(within(card("Pagas")).getByText(texto).className).toMatch(/text-(green|red)-/);
+  });
+
+  // O mês anterior nunca tem parcela a vencer, então o percentual deste cartão não aparece na tela: confere a ligação.
+  it("Previsto e A vencer pedem variação neutra; Pagas e Em atraso não", async () => {
+    open();
+    await loaded();
+    expect(cardTone.get("Previsto")).toBeNull();
+    expect(cardTone.get("A vencer")).toBeNull();
+    expect(cardTone.get("Pagas")).toBeUndefined();
+    expect(cardTone.get("Em atraso (vencidas no mês)")).toBe(false);
+  });
+
+  it("Mensalidades: no celular, os quatro cartões um por linha; 2 por linha a partir de 640 px", async () => {
+    open();
+    await loaded();
+    const grid = card("Previsto").parentElement!;
+    expect(grid.className).toContain("flex-col");
+    expect(grid.className).toContain("sm:grid-cols-2");
+    expect(grid.className).toContain("xl:grid-cols-4");
+    expect(grid.className.split(" ")).not.toContain("grid-cols-2");
+    expect(grid.children).toHaveLength(4);
   });
 
   it("Em atraso: no celular, um cartão por linha", async () => {
