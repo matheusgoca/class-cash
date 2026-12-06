@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classCapacity, classOccupancyLabel, computeClassHealthMetrics, countActiveStudentsByClass } from "./classHealth";
+import { OCCUPANCY_CUTS, classCapacity, classOccupancyLabel, computeClassHealthMetrics, countActiveStudentsByClass } from "./classHealth";
 
 const students = [
   { id: "a", status: "active" },
@@ -28,15 +28,27 @@ describe("ocupação da turma (mesma regra em Turmas e no Dashboard)", () => {
     }
   });
 
+  // Faixas de Turmas: abaixo do corte do "Bom" do Dashboard = disponível; do corte até 90% = moderada;
+  // de 90% até a capacidade = quase lotada; acima da capacidade = acima.
   it.each([
-    [0, "available"],
-    [6, "available"],
-    [7, "moderate"],
-    [8, "moderate"],
-    [9, "full"],
-    [12, "full"],
-  ])("%i de 10 vagas: %s", (n, label) => {
-    expect(classOccupancyLabel(n as number, 10)).toBe(label);
+    [0, 100, "available"],
+    [59, 100, "available"],
+    [599, 1000, "available"],
+    [60, 100, "moderate"],
+    [89, 100, "moderate"],
+    [90, 100, "full"],
+    [100, 100, "full"],
+    [101, 100, "over"],
+    [12, 10, "over"],
+  ])("%i de %i vagas: %s", (n, cap, label) => {
+    expect(classOccupancyLabel(n as number, cap as number)).toBe(label);
+  });
+
+  it("o corte de Disponível/Moderada é o do Dashboard (OCCUPANCY_CUTS.good), sem número próprio", () => {
+    const cap = 1000;
+    const at = Math.round((OCCUPANCY_CUTS.good / 100) * cap);
+    expect(classOccupancyLabel(at - 1, cap)).toBe("available");
+    expect(classOccupancyLabel(at, cap)).toBe("moderate");
   });
 
   it("o Dashboard chega à mesma contagem", () => {

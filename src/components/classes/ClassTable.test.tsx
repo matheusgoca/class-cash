@@ -23,23 +23,28 @@ describe('ClassTable: status de ocupação', () => {
     expect(screen.getByText('9/10')).toBeTruthy();
   });
 
-  // Tom pela lotação: acima da capacidade, lotada ou quase, boa, baixa ou vazia.
+  // Tom e texto pela lotação (capacidade 10): acima, lotada ou quase, moderada, baixa ou vazia.
   it.each([
-    [11, 'Quase Lotada', 'perigo'],
+    [11, 'Acima da capacidade', 'perigo'],
     [10, 'Quase Lotada', 'informativo'],
     [9, 'Quase Lotada', 'informativo'],
     [8, 'Moderada', 'sucesso'],
-    [7, 'Moderada', 'sucesso'],
-    [6, 'Disponível', 'atencao'],
+    [6, 'Moderada', 'sucesso'],
+    [5, 'Disponível', 'atencao'],
     [0, 'Disponível', 'atencao'],
   ])('%i de 10: "%s" em tom %s', (student_count, texto, tom) => {
     renderTable(turma({ student_count }));
     expect(screen.getByText(texto).getAttribute('data-tone')).toBe(tom);
   });
 
-  it('sem capacidade: o selo continua local', () => {
+  it('acima da capacidade não diz "Quase Lotada"', () => {
+    renderTable(turma({ student_count: 11 }));
+    expect(screen.queryByText('Quase Lotada')).toBeNull();
+  });
+
+  it('sem capacidade: selo neutro do StatusBadge', () => {
     renderTable(turma({ max_capacity: null, student_count: 5 }));
-    expect(screen.getByText('Capacidade não definida').getAttribute('data-tone')).toBeNull();
+    expect(screen.getByText('Capacidade não definida').getAttribute('data-tone')).toBe('neutro');
   });
 
   it('o botão de excluir tem rótulo e a confirmação sempre chama a verificação', () => {
