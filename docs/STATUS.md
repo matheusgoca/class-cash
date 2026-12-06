@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-05 (`main` com os PRs #92 a #99, o #101, o #102, o #104 e o #106 mergeados; baseline do CI em 1155 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-06 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106 e o #108 mergeados; baseline do CI em 1160 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -13,6 +13,7 @@
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 - **#104** acabamento visual de Mensalidades (sem migration): cartões com borda de destaque, texto relativo sob o Vencimento, Renegociar em roxo, chip do mês, selos de situação claros e um cartão por linha no celular nas duas abas. Baseline: 1103.
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
+- **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
 ## 05/12: decisões do PM nos selos de situação (#106)
 
@@ -20,7 +21,7 @@
 - "Suspenso" e "Suspensa" são sempre atenção.
 - "Cancelada", "Cancelado", "Pausada" e "Inativo" são neutro.
 - Relatos de erro: "Aberto" é atenção e "Resolvido" é sucesso.
-- Lotação de turma: acima da capacidade é perigo; lotada ou quase lotada, informativo; boa ocupação, sucesso; baixa ou vazia, atenção. "Capacidade não definida" não se encaixa na regra e fica com o selo local (cerca de 4,0:1 no tema escuro).
+- Lotação de turma: acima da capacidade é perigo; lotada ou quase lotada, informativo; boa ocupação, sucesso; baixa ou vazia, atenção. Os cortes e o texto foram refeitos no #108 (ver acima).
 - O Dashboard mantém a escala própria de saúde das turmas.
 
 ## Dívidas abertas em 05/12 (#106, registradas, não implementar sem decisão do PM)
