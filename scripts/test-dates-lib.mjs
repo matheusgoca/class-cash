@@ -59,4 +59,10 @@ export const EDGE_DATES = [
   "2026-12-31T23:30:00Z", // 31/12 à noite (20:30 em São Paulo)
   "2027-01-01T02:30:00Z", // virada de ano em UTC, ainda 31/12 em São Paulo
   "2027-01-01T12:00:00Z", // 01/01
+  // Folha mensal (D6): 22h em São Paulo no último dia do mês já é o dia seguinte em UTC. É a hora em que "hoje" (a data de
+  // inativação gravada pelo banco) e o mês da folha divergem se alguém usar UTC.
+  "2026-12-01T01:00:00Z", // 22h de 30/11 em São Paulo (fim de mês de 30 dias)
+  "2027-02-01T01:00:00Z", // 22h de 31/01 em São Paulo
+  "2028-03-01T01:00:00Z", // 22h de 29/02/2028 em São Paulo (bissexto)
+  "2027-01-01T01:30:00Z", // 22h30 de 31/12 em São Paulo (virada de ano)
 ];

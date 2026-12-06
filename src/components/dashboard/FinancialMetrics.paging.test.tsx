@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, un
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
+  const { fakePayrollRpc } = await vi.importActual<typeof import("@/lib/fakePayroll")>("@/lib/fakePayroll");
   return {
     supabase: {
       from: (t: string) => {
@@ -17,7 +18,7 @@ vi.mock("@/integrations/supabase/client", async () => {
         mocks.calls.push(fake.calls[0]);
         return q;
       },
-      rpc: () => Promise.resolve({ data: 0, error: null }),
+      rpc: fakePayrollRpc(0),
     },
   };
 });
@@ -108,7 +109,7 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
     expect((await screen.findByTestId("monthly-delinquency")).textContent).toBe("20,0%");
   });
 
-  it("comparação com o mês anterior leva o rótulo 'salário atual'", async () => {
+  it("comparação com o mês anterior não leva mais o rótulo 'salário atual' (a folha é a de cada mês)", async () => {
     seed();
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const P = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
@@ -118,9 +119,9 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
       tuition({ amount: 100, final_amount: 100, status: "paid", due_date: `${P}-05`, paid_date: `${P}-05` }),
       tuition({ amount: 50, final_amount: 50, status: "paid", due_date: `${B}-05`, paid_date: `${B}-05` }),
     );
-    // mês fechado: o destaque compara com o mês anterior e avisa que o salário é o atual
+    // mês fechado: o destaque compara com o mês anterior; salário é o de cada mês, sem aviso de "salário atual"
     render(<FinancialMetrics selectedMonth={P} onMonthChange={() => {}} />);
-    expect(await screen.findByText(/vs \S+ \(salário atual\)/)).toBeTruthy();
-    expect(screen.getAllByText("salário atual").length).toBeGreaterThan(0);
+    expect(await screen.findAllByText(/vs \S+$/)).toBeTruthy();
+    expect(screen.queryByText(/salário atual/)).toBeNull();
   });
 });

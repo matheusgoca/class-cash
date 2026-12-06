@@ -29,11 +29,12 @@ const tables: Record<string, unknown[]> = {
 // Servidor PostgREST falso com o corte de 1.000 linhas do Supabase (ver fakePostgrest.ts).
 vi.mock('@/integrations/supabase/client', async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import('@/lib/fakePostgrest')>('@/lib/fakePostgrest');
+  const { fakePayrollRpc } = await vi.importActual<typeof import('@/lib/fakePayroll')>('@/lib/fakePayroll');
   const withSchool = (rows: unknown[]) => rows.map((r, i) => ({ id: `id${String(i).padStart(6, '0')}`, school_id: 'escola-1', ...(r as object) }));
   return {
     supabase: {
       from: (t: string) => createFakePostgrest(Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, withSchool(v)]))).client.from(t),
-      rpc: () => Promise.resolve({ data: 1000, error: null }),
+      rpc: fakePayrollRpc(1000),
     },
   };
 });

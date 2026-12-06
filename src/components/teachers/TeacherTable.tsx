@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/base/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { teacherStatusLabel } from '@/lib/payroll';
 import { Edit2, Trash2, Search, Mail, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const PAGE_SIZE = 10;
@@ -15,6 +16,8 @@ interface Teacher {
   phone?: string;
   salary: number;
   status: 'active' | 'inactive';
+  /** Data de saída (D6); vazia para ativos e para os inativados antes da coluna existir. */
+  inactive_since?: string | null;
   created_at: string;
 }
 
@@ -108,7 +111,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                   </TableCell>
                   <TableCell>
                     <StatusBadge tone={teacher.status === 'active' ? 'sucesso' : 'neutro'}>
-                      {teacher.status === 'active' ? 'Ativo' : 'Inativo'}
+                      {teacherStatusLabel(teacher.status, teacher.inactive_since)}
                     </StatusBadge>
                   </TableCell>
                   <TableCell className="text-right">

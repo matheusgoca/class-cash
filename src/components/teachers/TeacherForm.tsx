@@ -5,10 +5,12 @@ import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { inactiveSinceFormError } from '@/lib/payroll';
+import { todaySaoPaulo } from '@/lib/dateUtils';
 
 const teacherSchema = z.object({
   full_name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
@@ -16,6 +18,12 @@ const teacherSchema = z.object({
   phone: z.string().optional(),
   salary: z.number().min(0, 'Salário deve ser maior ou igual a 0'),
   status: z.enum(['active', 'inactive']),
+  // Data de saída (D6). Vazia é permitida: o banco grava a de hoje. Futura ou inexistente, não.
+  inactive_since: z.string().nullable().optional(),
+}).superRefine((data, ctx) => {
+  if (data.status !== 'inactive') return;
+  const message = inactiveSinceFormError(data.inactive_since, todaySaoPaulo());
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['inactive_since'], message });
 });
 
 type TeacherFormData = z.infer<typeof teacherSchema>;
@@ -42,8 +50,14 @@ export const TeacherForm: React.FC<TeacherFormProps> = ({
       phone: teacher?.phone || '',
       salary: teacher?.salary ?? undefined,
       status: teacher?.status || 'active',
+      inactive_since: teacher?.inactive_since ?? '',
     },
   });
+  const status = form.watch('status');
+
+  // Ativo nunca leva data de saída; inativo sem data manda nulo (o banco preenche hoje).
+  const submit = (data: TeacherFormData) =>
+    onSubmit({ ...data, inactive_since: data.status === 'inactive' && data.inactive_since ? data.inactive_since : null });
 
   // Bug 2: reset form when teacher changes (editing different record)
   useEffect(() => {
@@ -54,6 +68,7 @@ export const TeacherForm: React.FC<TeacherFormProps> = ({
         phone:     teacher.phone ?? '',
         salary:    teacher.salary ?? undefined,
         status:    teacher.status ?? 'active',
+        inactive_since: teacher.inactive_since ?? '',
       });
     }
   }, [teacher?.id]);
@@ -67,7 +82,7 @@ export const TeacherForm: React.FC<TeacherFormProps> = ({
       </DialogHeader>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
           <FormField
             control={form.control}
             name="full_name"
@@ -149,6 +164,30 @@ export const TeacherForm: React.FC<TeacherFormProps> = ({
               </FormItem>
             )}
           />
+
+          {status === 'inactive' && (
+            <FormField
+              control={form.control}
+              name="inactive_since"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Inativo desde</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="date"
+                      max={todaySaoPaulo()}
+                      {...field}
+                      value={field.value ?? ''}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Se ficar vazio, vale a data de hoje. Define até que mês o salário entra na folha.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancel}>

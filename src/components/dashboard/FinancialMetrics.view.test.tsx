@@ -3,14 +3,15 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 
 // Valores do mês com escola fictícia. Relógio fixo em 03/05/2026 (São Paulo): maio em andamento, abril fechado.
-const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
+const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, payroll: 1000 as number | Record<string, number> }));
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
+  const { fakePayrollRpc } = await vi.importActual<typeof import("@/lib/fakePayroll")>("@/lib/fakePayroll");
   return {
     supabase: {
       from: (t: string) => createFakePostgrest(mocks.tables).client.from(t),
-      rpc: () => Promise.resolve({ data: 1000, error: null }), // folha atual
+      rpc: (name: string, args: { p_from?: string; p_to?: string }) => fakePayrollRpc(mocks.payroll)(name, args), // folha de cada mês
     },
   };
 });
@@ -19,7 +20,10 @@ import { FinancialMetrics } from "./FinancialMetrics";
 
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date("2026-05-03T15:00:00Z"));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.payroll = 1000;
+});
 
 const S = { school_id: "school-1" };
 let n = 0;
@@ -88,9 +92,8 @@ describe("Valores do mês — mês em andamento", () => {
     expect(cells[1]).toBe("R$ 300,00");
     expect(cells[0]).toMatch(/500,00/);
     expect(cells[2]).toMatch(/700,00/);
-    // salário atual marcado só na coluna do mês passado
-    const salaries = within(table).getByRole("row", { name: /^Salários/ });
-    expect(within(salaries).getAllByText("salário atual")).toHaveLength(1);
+    // sem nota de "salário atual": cada coluna tem a folha do próprio mês
+    expect(within(table).queryByText("salário atual")).toBeNull();
   });
 });
 
@@ -101,7 +104,7 @@ describe("Valores do mês — mês fechado", () => {
     expect(await screen.findByText("Saldo do mês")).toBeTruthy();
     // abril: 600 recebido − 1.000 − 300; março: −1.000 → +30%
     expect(screen.getByTestId("highlight-value").textContent).toMatch(/700,00/);
-    expect(screen.getByText("+30,0% vs março (salário atual)")).toBeTruthy();
+    expect(screen.getAllByText((_, el) => el?.tagName === "P" && /^\+30,0%\s+vs março$/.test(el.textContent ?? "")).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("delinquency-3m")).toBeNull();
     expect(screen.getByTestId("monthly-delinquency").textContent).toBe("50,0%");
     const table = screen.getByTestId("summary-table");
@@ -121,6 +124,26 @@ describe("Valores do mês — mês fechado", () => {
     const span = within(result).getAllByRole("cell").at(-1)!.querySelector("span")!;
     expect(span.textContent).toBe("+30,0%");
     expect(span.className).toContain("text-green-800");
+  });
+});
+
+describe("Folha mês a mês (professor inativo desde)", () => {
+  it("cada coluna usa a folha do próprio mês: abril com o professor que saiu, maio sem ele", async () => {
+    seed();
+    mocks.payroll = { "2026-04": 3000, "2026-05": 1000 };
+    render(<FinancialMetrics selectedMonth="2026-05" />);
+    const table = await screen.findByTestId("summary-table");
+    const salaries = within(table).getByRole("row", { name: /^Salários/ });
+    const cells = within(salaries).getAllByRole("cell").map((c) => money(c.textContent!));
+    expect(cells).toEqual(["R$ 1.000,00", "R$ 1.000,00", "R$ 3.000,00"]); // até agora, previsto, abril fechado
+  });
+
+  it("'Folha atual' da base é a do mês de hoje, mesmo com o seletor em outro mês", async () => {
+    seed();
+    mocks.payroll = { "2026-03": 9000, "2026-04": 3000, "2026-05": 1000 };
+    render(<FinancialMetrics selectedMonth="2026-04" />);
+    const base = await screen.findByTestId("school-base");
+    expect(money(base.textContent!)).toContain("Folha atual R$ 1.000,00");
   });
 });
 
