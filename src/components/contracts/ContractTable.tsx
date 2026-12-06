@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/base/StatusBadge";
-import { Badge } from "@/components/ui/badge";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { fetchOverlappingContract, overlapMessage } from "@/lib/contractOverlap";
 import { Input } from "@/components/ui/input";
@@ -114,7 +113,7 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
       case "active":
         return <StatusBadge tone="sucesso">Ativo</StatusBadge>;
       case "suspended":
-        return <Badge className="bg-warning text-warning-foreground">Suspenso</Badge>;
+        return <StatusBadge tone="atencao">Suspenso</StatusBadge>;
       case "cancelled":
         return <StatusBadge tone="neutro">Cancelado</StatusBadge>;
       default:

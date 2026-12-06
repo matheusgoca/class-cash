@@ -39,6 +39,7 @@ vi.mock("@/integrations/supabase/client", async () => {
 
 import { ContractTable } from "@/components/contracts/ContractTable";
 import { ExpenseTable } from "@/components/expenses/ExpenseTable";
+import { DebugReportsSection } from "@/components/master/DebugReportsSection";
 import { RenewalTable } from "@/components/renewal/RenewalTable";
 import { TwoFactorCard } from "@/components/security/TwoFactorCard";
 import { ServiceChargeTable } from "@/components/services/ServiceChargeTable";
@@ -150,20 +151,20 @@ describe("Relatórios", () => {
 });
 
 describe("Contratos e Rematrícula", () => {
-  it("status e bolsa na lista; Suspenso continua com o selo local", () => {
+  it("status e bolsa na lista", () => {
     const data = [contract("a", "Ativa"), contract("b", "Bolsista", { discount: 100 }), contract("c", "Parada", { status: "suspended" }), contract("d", "Encerrada", { status: "cancelled" })];
     router(<ContractTable data={data as never} loading={false} onEdit={noop} onRefresh={noop} />);
     expect(inRow("Ativa", "Ativo")).toBe("sucesso");
     expect(inRow("Bolsista", "Bolsa 100%")).toBe("bolsa");
-    expect(inRow("Parada", "Suspenso")).toBeNull();
+    expect(inRow("Parada", "Suspenso")).toBe("atencao");
     expect(inRow("Encerrada", "Cancelado")).toBe("neutro");
   });
 
-  it("contagens dos cartões; Suspensos continua local", async () => {
+  it("contagens dos cartões", async () => {
     mocks.tables = { contracts: [] };
     router(<Contracts />);
     expect(countTone("Ativos")).toBe("sucesso");
-    expect(countTone("Suspensos")).toBeNull();
+    expect(countTone("Suspensos")).toBe("atencao");
     expect(countTone("Cancelados")).toBe("neutro");
   });
 
@@ -189,13 +190,22 @@ describe("Alunos, professores, master e 2FA", () => {
     expect(inRow("Docente Dois", "Inativo")).toBe("neutro");
   });
 
-  it("painel master: Ativa vira selo compartilhado; Suspensa continua local", async () => {
+  it("painel master: Ativa e Suspensa", async () => {
     mocks.tables = {
       schools: ["active", "suspended"].map((status, i) => ({ id: `${i}`, name: `Escola ${i}`, plan: "pro", status, created_at: "2026-01-01", owner_user_id: "u", segments: [] })),
     };
     router(<MasterAdmin />);
     expect(toneOf(await screen.findByText("Ativa"))).toBe("sucesso");
-    expect(toneOf(screen.getByText("Suspensa"))).toBeNull();
+    expect(toneOf(screen.getByText("Suspensa"))).toBe("atencao");
+  });
+
+  it("relatos de erro: Aberto e Resolvido", async () => {
+    mocks.tables = {
+      debug_reports: ["open", "resolved"].map((status, i) => ({ id: `${i}`, school_id: "s", user_id: "u", status, created_at: "2026-05-01T12:00:00Z", description: "x" })),
+    };
+    router(<DebugReportsSection />);
+    expect(toneOf(await screen.findByText("Aberto"))).toBe("atencao");
+    expect(toneOf(screen.getByText("Resolvido"))).toBe("sucesso");
   });
 
   it("2FA ativa", async () => {

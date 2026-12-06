@@ -340,7 +340,7 @@ export default function MasterAdmin() {
                     </span>
                     {school.status === "active"
                       ? <StatusBadge tone="sucesso">Ativa</StatusBadge>
-                      : <Badge className="bg-red-100 text-red-700 border-red-200 text-xs">Suspensa</Badge>}
+                      : <StatusBadge tone="atencao">Suspensa</StatusBadge>}
                   </div>
                 </div>
 

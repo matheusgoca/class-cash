@@ -187,7 +187,7 @@ const Contracts = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Suspensos
-              <span className="bg-warning text-warning-foreground text-xs px-2 py-1 rounded-full">{summary.suspended}</span>
+              <StatusBadge tone="atencao">{summary.suspended}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>

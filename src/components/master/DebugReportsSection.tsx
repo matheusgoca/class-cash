@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllAsResult } from "@/lib/fetchAllRows";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { format } from 'date-fns';
@@ -138,9 +138,9 @@ export function DebugReportsSection() {
                 onClick={() => toggleExpand(report)}
                 className="flex w-full items-center gap-3 p-3 text-left"
               >
-                <Badge variant={report.status === 'open' ? 'destructive' : 'secondary'}>
+                <StatusBadge tone={report.status === 'open' ? 'atencao' : 'sucesso'}>
                   {report.status === 'open' ? 'Aberto' : 'Resolvido'}
-                </Badge>
+                </StatusBadge>
                 <span className="text-sm font-medium">{schoolNames[report.school_id] ?? report.school_id}</span>
                 <span className="text-sm text-muted-foreground">{userLabels[report.user_id] ?? report.user_id}</span>
                 <span className="ml-auto text-xs text-muted-foreground">

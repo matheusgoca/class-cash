@@ -6,14 +6,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Edit2, Trash2, Search, Users, ChevronLeft, ChevronRight } from 'lucide-react';
 import { classCapacity, classOccupancyLabel, type OccupancyLabel } from '@/lib/classHealth';
+import { StatusBadge, type StatusTone } from '@/components/base/StatusBadge';
 
 const PAGE_SIZE = 10;
 
-const OCCUPANCY_BADGE: Record<OccupancyLabel, { text: string; color: string }> = {
-  full: { text: 'Quase Lotada', color: 'bg-red-100 text-red-800' },
-  moderate: { text: 'Moderada', color: 'bg-yellow-100 text-yellow-800' },
-  available: { text: 'Disponível', color: 'bg-green-100 text-green-800' },
-  undefined: { text: 'Capacidade não definida', color: 'bg-muted text-muted-foreground' },
+// Sem tom: "Capacidade não definida" não diz nada sobre a lotação e fica com o selo local.
+const OCCUPANCY_BADGE: Record<OccupancyLabel, { text: string; tone?: StatusTone }> = {
+  full: { text: 'Quase Lotada', tone: 'informativo' },
+  moderate: { text: 'Moderada', tone: 'sucesso' },
+  available: { text: 'Disponível', tone: 'atencao' },
+  undefined: { text: 'Capacidade não definida' },
 };
 
 interface Class {
@@ -109,7 +111,14 @@ export const ClassTable: React.FC<ClassTableProps> = ({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge className={occupancy.color}>{occupancy.text}</Badge>
+                      {occupancy.tone ? (
+                        // Acima da capacidade é perigo, com o mesmo texto de "Quase Lotada".
+                        <StatusBadge tone={studentCount > (classCapacity(cls.max_capacity) ?? Infinity) ? 'perigo' : occupancy.tone}>
+                          {occupancy.text}
+                        </StatusBadge>
+                      ) : (
+                        <Badge className="bg-muted text-muted-foreground">{occupancy.text}</Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
