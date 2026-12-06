@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-04 (`main` com os PRs #92 a #99, o #101, o #102 e o #104 mergeados; baseline do CI em 1103 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-05 (`main` com os PRs #92 a #99, o #101, o #102, o #104 e o #106 mergeados; baseline do CI em 1155 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -12,21 +12,23 @@
 - **#101** Rentabilidade (sem migration): linha "Salários sem turma" (RPC `get_active_teachers_salary_sum` menos o salário rateado; `unassignedSalary` em `classCost.ts`), professor que não está `active` fora do custo por turma, cartões do topo um por linha abaixo de 640 px e margem em pt-BR. Baseline: 1005.
 - **#102** Mensalidades no padrão (sem migration): abas "Mensalidades" e "Em atraso"; a renegociação saiu de Relatórios para a aba Em atraso, que lista **todo o vencido**; Relatórios ficou com um resumo somente leitura; o botão de cobrança do Dashboard abre a aba. Parcela gerada por acordo tem a etiqueta "Parcela renegociada i/n". Primeira tela sobre a base do #98. Baseline: 1057.
 - **#104** acabamento visual de Mensalidades (sem migration): cartões com borda de destaque, texto relativo sob o Vencimento, Renegociar em roxo, chip do mês, selos de situação claros e um cartão por linha no celular nas duas abas. Baseline: 1103.
+- **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 
-## 05/12: StatusBadge compartilhado (PR aberto, aguardando aprovação do PM)
+## 05/12: decisões do PM nos selos de situação (#106)
 
-Só visual, sem migration: um componente para os selos de situação (`StatusBadge`), aplicado em Mensalidades (sem mudar os cinco selos do #104), Relatórios, Despesas, Serviços, Contratos, Rematrícula, Alunos, Professores, Painel Master ("Ativa") e 2FA. "Cancelada"/"Cancelado" e "Inativo" passam ao tom neutro.
+- Tom pelo significado, não pela cor: perigo, informativo, sucesso, atenção, renegociado, bolsa e neutro.
+- "Suspenso" e "Suspensa" são sempre atenção.
+- "Cancelada", "Cancelado", "Pausada" e "Inativo" são neutro.
+- Relatos de erro: "Aberto" é atenção e "Resolvido" é sucesso.
+- Lotação de turma: acima da capacidade é perigo; lotada ou quase lotada, informativo; boa ocupação, sucesso; baixa ou vazia, atenção. "Capacidade não definida" não se encaixa na regra e fica com o selo local (cerca de 4,0:1 no tema escuro).
+- O Dashboard mantém a escala própria de saúde das turmas.
 
-Selos que ficaram locais, aguardando decisão de tom:
-- "Suspenso" e a contagem "Suspensos" em Contratos (continuam sólidos, texto branco sobre laranja, cerca de 2,1:1).
-- "Suspensa" no Painel Master.
-- Lotação na lista de Turmas ("Quase Lotada", "Moderada", "Disponível", "Capacidade não definida").
-- Saúde das Turmas no Dashboard ("Excelente", "Bom", "Atenção", "Crítico", "Sem dados") e as etiquetas de alerta: cinco níveis com cores do mockup aprovado.
-- "Aberto" e "Resolvido" nos relatos de erro do Painel Master.
+## Dívidas abertas em 05/12 (#106, registradas, não implementar sem decisão do PM)
 
-Dívidas vistas e não tratadas:
-- Serviços no cadastro do aluno mostra "Pendente" para cobrança já vencida; a tela Serviços mostra "Atrasada" para a mesma cobrança.
-- Etiquetas de papel em Equipe são sólidas e sem tokens ("Financeiro" cerca de 3,8:1 e "Professor" cerca de 2,8:1). Não são situação.
+- Dashboard: "Saúde das Turmas" e as etiquetas de alerta têm selos locais. Resolver no PR do Dashboard.
+- A cobrança vencida aparece como "Pendente" no cadastro do aluno e como "Atrasada" em Serviços. Resolver no PR 7b, com a função única de atrasada.
+- Equipe: as etiquetas "Financeiro" e "Professor" têm contraste de cerca de 3,8:1 e 2,8:1. Resolver no PR 9.
+- Relatórios: valores grandes em verde e laranja claros com contraste baixo, e selo vazio na coluna "Nível" da Rentabilidade. Resolver no PR 10.
 
 ## 04/12: decisões do PM no acabamento visual de Mensalidades (#104)
 
