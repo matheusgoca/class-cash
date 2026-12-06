@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { generateExpenses } from "@/lib/generateExpenses";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -278,7 +279,7 @@ const Expenses = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Pendentes
-              <span className="bg-pending text-primary-foreground text-xs px-2 py-1 rounded-full">{summary.pending}</span>
+              <StatusBadge tone="atencao">{summary.pending}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -290,7 +291,7 @@ const Expenses = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Pagas
-              <span className="bg-paid text-success-foreground text-xs px-2 py-1 rounded-full">{summary.paid}</span>
+              <StatusBadge tone="sucesso">{summary.paid}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -302,7 +303,7 @@ const Expenses = () => {
           <CardHeader className="pb-3">
             <CardTitle className="text-card-foreground font-medium text-sm flex items-center justify-between">
               Atrasadas
-              <span className="bg-overdue text-danger-foreground text-xs px-2 py-1 rounded-full">{summary.overdue}</span>
+              <StatusBadge tone="perigo">{summary.overdue}</StatusBadge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -357,7 +358,7 @@ const Expenses = () => {
                               {r.category.name}
                             </Badge>
                           )}
-                          {!r.active && <Badge variant="secondary">Pausada</Badge>}
+                          {!r.active && <StatusBadge tone="neutro">Pausada</StatusBadge>}
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {formatCurrency(r.amount)} · todo dia {r.due_day} · {r.className || "Escola toda"} · desde{" "}

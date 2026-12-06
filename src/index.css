@@ -91,6 +91,10 @@ All colors MUST be HSL.
     --selo-renegociada-texto: 257.1 37.6% 36.5%;
     --selo-bolsa: 152.7 24.4% 91.2%;
     --selo-bolsa-texto: 162.7 32.4% 27.3%;
+    --selo-atencao: 41.8 89.2% 92.7%;
+    --selo-atencao-texto: 39.1 100% 27.1%;
+    --selo-neutro: 140 9.7% 93.9%;
+    --selo-neutro-texto: 156.9 9.4% 27.3%;
 
     /* Ação de renegociar (texto branco: 6,46:1; no hover 8,23:1) */
     --acao-renegociar: 260.7 33.9% 46.9%;
@@ -190,6 +194,10 @@ All colors MUST be HSL.
     --selo-renegociada-texto: 258.4 71% 86.5%;
     --selo-bolsa: 165 37.8% 14.5%;
     --selo-bolsa-texto: 160 38.7% 75.7%;
+    --selo-atencao: 40.9 61.1% 14.1%;
+    --selo-atencao-texto: 41.5 84.3% 75.1%;
+    --selo-neutro: 160 10.3% 17.1%;
+    --selo-neutro-texto: 156 9.4% 79.2%;
 
     --sidebar-background: 222 47% 11%;
     --sidebar-foreground: 210 40% 98%;

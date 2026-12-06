@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -338,8 +339,8 @@ export default function MasterAdmin() {
                       {PLAN_LABELS[school.plan] || school.plan}
                     </span>
                     {school.status === "active"
-                      ? <Badge className="bg-green-100 text-green-700 border-green-200 text-xs">Ativa</Badge>
-                      : <Badge className="bg-red-100 text-red-700 border-red-200 text-xs">Suspensa</Badge>}
+                      ? <StatusBadge tone="sucesso">Ativa</StatusBadge>
+                      : <StatusBadge tone="atencao">Suspensa</StatusBadge>}
                   </div>
                 </div>
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -172,7 +172,7 @@ export function BatchRenewalDialog({ open, onOpenChange, sources, classes, activ
               <TableBody>
                 {plan.rows.map((r) => (
                   <TableRow key={r.contractId}>
-                    <TableCell className="font-medium">{r.studentName}{r.scholarship && <Badge className="ml-2 bg-sky-600 text-white">{SCHOLARSHIP_LABEL}</Badge>}</TableCell>
+                    <TableCell className="font-medium">{r.studentName}{r.scholarship && <StatusBadge tone="bolsa" className="ml-2">{SCHOLARSHIP_LABEL}</StatusBadge>}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="text-sm text-muted-foreground">{classNameOf(r.fromClassId)} →</span>

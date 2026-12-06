@@ -1,6 +1,6 @@
 // src/components/renewal/RenewalTable.tsx
 import { format, parseISO } from 'date-fns';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -60,7 +60,7 @@ export function RenewalTable({ rows, selected, onToggle, onTogglePage, onChangeS
             <TableCell>{formatCurrency(c.monthly_amount)}</TableCell>
             <TableCell>
               {state === 'renewed' ? (
-                <Badge variant="secondary">{STATE_LABELS.renewed}</Badge>
+                <StatusBadge tone="sucesso">{STATE_LABELS.renewed}</StatusBadge>
               ) : (
                 <Select value={state} onValueChange={(v) => onChangeState(c, v as RenewalState)}>
                   <SelectTrigger aria-label={`Estado de ${c.student_name}`}>

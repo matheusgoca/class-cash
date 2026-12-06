@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
+import { StatusBadge, type StatusTone } from '@/components/base/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Plus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -29,11 +30,11 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelada',
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-  paid: 'bg-green-100 text-green-700 border-green-200',
-  overdue: 'bg-red-100 text-red-700 border-red-200',
-  cancelled: 'bg-slate-100 text-slate-500 border-slate-200',
+const STATUS_TONES: Record<string, StatusTone> = {
+  pending: 'atencao',
+  paid: 'sucesso',
+  overdue: 'perigo',
+  cancelled: 'neutro',
 };
 
 export function StudentServicesSection({ studentId, schoolId }: StudentServicesSectionProps) {
@@ -101,9 +102,9 @@ export function StudentServicesSection({ studentId, schoolId }: StudentServicesS
                   venc. {format(new Date(c.due_date + 'T00:00:00'), 'dd/MM/yyyy', { locale: ptBR })}
                 </span>
               </div>
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${STATUS_COLORS[c.status] ?? ''}`}>
+              <StatusBadge tone={STATUS_TONES[c.status] ?? 'neutro'}>
                 {STATUS_LABELS[c.status] ?? c.status}
-              </span>
+              </StatusBadge>
             </div>
           ))}
         </div>

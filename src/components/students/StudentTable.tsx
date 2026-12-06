@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/base/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -61,10 +61,6 @@ export const StudentTable: React.FC<StudentTableProps> = ({
 
   const totalPages = Math.max(1, Math.ceil(students.length / PAGE_SIZE));
   const paginated = students.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const getStatusColor = (status: string) => {
-    return status === 'active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
-  };
 
   const getClassName = (student: Student) => {
     return student.enrollment_class_name || 'Sem turma';
@@ -143,9 +139,9 @@ export const StudentTable: React.FC<StudentTableProps> = ({
                   </TableCell>
                   <TableCell>{getClassName(student)}</TableCell>
                   <TableCell>
-                    <Badge className={getStatusColor(student.status)}>
+                    <StatusBadge tone={student.status === 'active' ? 'sucesso' : 'neutro'}>
                       {student.status === 'active' ? 'Ativo' : 'Inativo'}
-                    </Badge>
+                    </StatusBadge>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">

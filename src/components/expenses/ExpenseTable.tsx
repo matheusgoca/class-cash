@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/base/StatusBadge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -75,15 +75,15 @@ export function ExpenseTable({
     const status = isOverdue ? "overdue" : expense.status;
     switch (status) {
       case "pending":
-        return <Badge className="bg-pending text-primary-foreground">Pendente</Badge>;
+        return <StatusBadge tone="atencao">Pendente</StatusBadge>;
       case "paid":
-        return <Badge className="bg-paid text-success-foreground">Paga</Badge>;
+        return <StatusBadge tone="sucesso">Paga</StatusBadge>;
       case "overdue":
-        return <Badge className="bg-overdue text-danger-foreground">Atrasada</Badge>;
+        return <StatusBadge tone="perigo">Atrasada</StatusBadge>;
       case "cancelled":
-        return <Badge variant="secondary">Cancelada</Badge>;
+        return <StatusBadge tone="neutro">Cancelada</StatusBadge>;
       default:
-        return <Badge variant="secondary">{expense.status}</Badge>;
+        return <StatusBadge tone="neutro">{expense.status}</StatusBadge>;
     }
   };
 
