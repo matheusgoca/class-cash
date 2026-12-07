@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/react';
+import { currentMonthSaoPaulo } from '@/lib/dateUtils';
+import { shiftMonth } from '@/lib/dashboardMonth';
 
 let trendProp: any[] | null = null;
 let distProp: Record<string, unknown>[] | null = null;
@@ -15,10 +17,11 @@ vi.mock('recharts', () => {
   };
 });
 
-const now = new Date();
-const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+// Mês corrente pela mesma função do app (São Paulo), não pelo fuso da máquina: às 02:30 UTC do dia 1º o UTC já virou o
+// mês e São Paulo ainda não (no runner em UTC o teste falhava nessas datas).
+const CURRENT = currentMonthSaoPaulo();
 // A Análise usa meses fechados: com o mês anterior no seletor, ele é o último ponto do gráfico.
-const P = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+const P = shiftMonth(CURRENT, -1);
 const dia = `${P}-02`;
 const tables: Record<string, unknown[]> = {
   classes: [], enrollments: [], students: [],
@@ -56,10 +59,10 @@ describe('DashboardCharts: gráfico de 6 meses inclui serviços pagos (bloco F2)
   });
 
   it('mês em andamento no seletor: 6 meses fechados, o último é o mês anterior (o corrente, parcial, fica de fora)', async () => {
-    const extra = { amount: 7777, status: 'paid', due_date: `${ym(now)}-01`, paid_date: `${ym(now)}-01` };
+    const extra = { amount: 7777, status: 'paid', due_date: `${CURRENT}-01`, paid_date: `${CURRENT}-01` };
     tables.service_charges.push(extra);
     try {
-      render(<DashboardCharts selectedMonth={ym(now)} />);
+      render(<DashboardCharts selectedMonth={CURRENT} />);
       await waitFor(() => expect(trendProp).not.toBeNull());
       expect(trendProp!).toHaveLength(6);
       expect(trendProp![5].receita).toBe(1285);
