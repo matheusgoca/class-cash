@@ -31,7 +31,7 @@ const HINT_TONE = { neutro: "text-kpi-label", alerta: "text-tone-alerta", positi
  * Dentro de KpiGrid, valor longo ocupa a linha inteira no celular em vez de cortar.
  * `accent` liga o visual com borda de destaque; sem ele o cartão fica como sempre.
  */
-export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progress, comparison, comparisonNote, higherIsBetter = true, onClick, pressed = false, error = false, loading = false }: {
+export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progress, progressLabel = "do previsto", comparison, comparisonNote, higherIsBetter = true, onClick, pressed = false, error = false, loading = false }: {
   label: string;
   value: string;
   /** Legenda curta abaixo do valor. */
@@ -41,6 +41,8 @@ export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progr
   accent?: keyof typeof ACCENT;
   /** Percentual do previsto (0 a 100), em barra. */
   progress?: number;
+  /** Complemento do percentual da barra ("71% do previsto"); Despesas usa "do lançado". */
+  progressLabel?: string;
   comparison?: { current: number; previous: number };
   /** Texto neutro no lugar da comparação, quando o percentual enganaria. */
   comparisonNote?: string;
@@ -81,11 +83,11 @@ export function KpiCard({ label, value, hint, hintTone = "neutro", accent, progr
       {hint && <span className={cn("mt-1 block text-xs", accent ? HINT_TONE[hintTone] : "text-muted-foreground")}>{hint}</span>}
       {progress !== undefined && (
         <span className="mt-2 block w-full">
-          <span role="progressbar" aria-label={`${progress}% do previsto`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+          <span role="progressbar" aria-label={`${progress}% ${progressLabel}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
             className="block h-1.5 w-full overflow-hidden rounded-full bg-muted-foreground/20">
             <span className="block h-full bg-status-pago" style={{ width: `${progress}%` }} />
           </span>
-          <span className="mt-1 block text-xs text-kpi-label">{`${progress}% do previsto`}</span>
+          <span className="mt-1 block text-xs text-kpi-label">{`${progress}% ${progressLabel}`}</span>
         </span>
       )}
       {comparisonNote ? (
