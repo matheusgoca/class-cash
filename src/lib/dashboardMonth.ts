@@ -92,7 +92,7 @@ export interface MonthValues {
   tuitionsReceived: number;
   servicesReceived: number;
   totalReceived: number;
-  /** Folha atual (não há histórico de salário por mês). */
+  /** Folha do mês (regra mensal D6: inclui quem saiu no mês). */
   salaries: number;
   /** Outras despesas pagas no mês (caixa). */
   otherExpensesPaid: number;

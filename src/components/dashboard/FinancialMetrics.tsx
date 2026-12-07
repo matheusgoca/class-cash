@@ -156,7 +156,7 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
     // que só devolve o agregado por mês (regra mensal, D6: quem saiu entra só até o mês da saída).
     { count: teachersCount, error: teachersError },
     payrollWindow,
-    payrollToday,
+    activePayroll,
     // Só para o "sem dados ainda": existe alguma mensalidade não cancelada com valor? (contagem no servidor)
     { count: tuitionsWithValue, error: anyTuitionError },
     tuitions,
@@ -168,8 +168,9 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
   ] = await Promise.all([
     db.from("teachers_directory").select("id", { count: "exact", head: true }).eq("school_id", schoolId).eq("status", "active"),
     fetchPayrollByMonth(db, schoolId, shiftMonth(selectedMonth, -1), selectedMonth),
-    // "Folha atual" da base da escola: a folha do mês de hoje (pode não estar na janela do seletor).
-    fetchPayrollByMonth(db, schoolId, today.slice(0, 7), today.slice(0, 7)),
+    // "Base da escola" é a situação de HOJE: folha de quem está ativo agora (RPC antiga, um número). A folha do mês
+    // (que inclui quem saiu no mês) fica só nos blocos do mês selecionado.
+    db.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
     db.from("tuitions").select("id", { count: "exact", head: true }).eq("school_id", schoolId).neq("status", "cancelled")
       .or("final_amount.gt.0,and(final_amount.is.null,amount.gt.0)"),
     fetchAllRows<TuitionRow>(
@@ -196,12 +197,13 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
     }),
   ]);
   if (teachersError) throw teachersError;
+  if (activePayroll.error) throw activePayroll.error;
   if (anyTuitionError) throw anyTuitionError;
 
   const money = { tuitions, serviceCharges, expenses };
   const prevKey = shiftMonth(selectedMonth, -1);
   const activeTuitions = tuitions.filter((t) => t.status !== "cancelled");
-  const base = computeSchoolBase({ students, contracts, classes, teachers: teachersCount ?? 0, payroll: payrollOf(payrollToday, today.slice(0, 7)), today });
+  const base = computeSchoolBase({ students, contracts, classes, teachers: teachersCount ?? 0, payroll: Number(activePayroll.data ?? 0), today });
 
   return {
     hasData: students.length > 0 || (tuitionsWithValue ?? 0) > 0,
@@ -435,7 +437,7 @@ function SchoolBaseBlock({ base }: { base: SchoolBase }) {
       value: base.activeContracts,
       detail: `${plural(base.activeStudentsWithoutContract, "aluno ativo", "alunos ativos")} sem contrato ativo`,
     },
-    { label: "Professores", value: base.teachers, detail: `Folha atual ${formatCurrency(base.payroll)}` },
+    { label: "Professores", value: base.teachers, detail: `Folha dos ativos ${formatCurrency(base.payroll)}` },
     {
       label: "Turmas",
       value: base.classes,

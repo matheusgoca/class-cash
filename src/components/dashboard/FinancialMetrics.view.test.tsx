@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 
 // Valores do mês com escola fictícia. Relógio fixo em 03/05/2026 (São Paulo): maio em andamento, abril fechado.
-const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, payroll: 1000 as number | Record<string, number> }));
+const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, payroll: 1000 as number | Record<string, number>, activeSum: 1000 }));
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
@@ -11,7 +11,10 @@ vi.mock("@/integrations/supabase/client", async () => {
   return {
     supabase: {
       from: (t: string) => createFakePostgrest(mocks.tables).client.from(t),
-      rpc: (name: string, args: { p_from?: string; p_to?: string }) => fakePayrollRpc(mocks.payroll)(name, args), // folha de cada mês
+      rpc: async (name: string, args: { p_from?: string; p_to?: string }) =>
+        name === "get_active_teachers_salary_sum"
+          ? { data: mocks.activeSum, error: null } // folha dos ativos de hoje (RPC antiga, um número)
+          : fakePayrollRpc(mocks.payroll)(name, args), // folha de cada mês
     },
   };
 });
@@ -23,6 +26,7 @@ vi.setSystemTime(new Date("2026-05-03T15:00:00Z"));
 afterEach(() => {
   cleanup();
   mocks.payroll = 1000;
+  mocks.activeSum = 1000;
 });
 
 const S = { school_id: "school-1" };
@@ -138,12 +142,29 @@ describe("Folha mês a mês (professor inativo desde)", () => {
     expect(cells).toEqual(["R$ 1.000,00", "R$ 1.000,00", "R$ 3.000,00"]); // até agora, previsto, abril fechado
   });
 
-  it("'Folha atual' da base é a do mês de hoje, mesmo com o seletor em outro mês", async () => {
+  it("a 'Base da escola' mostra a folha dos ATIVOS de hoje: 1 ativo e 1 inativado no mês, o card só mostra o ativo", async () => {
     seed();
-    mocks.payroll = { "2026-03": 9000, "2026-04": 3000, "2026-05": 1000 };
+    // A folha do mês (3.000 + 1.000) inclui quem saiu em maio; a base de hoje não.
+    mocks.payroll = { "2026-04": 4000, "2026-05": 4000 };
+    mocks.activeSum = 1000;
+    render(<FinancialMetrics selectedMonth="2026-05" />);
+    const base = await screen.findByTestId("school-base");
+    const text = money(base.textContent!);
+    expect(text).toContain("Professores1Folha dos ativos R$ 1.000,00");
+    expect(text).not.toContain("R$ 4.000,00");
+    // O bloco do mês continua com a folha do mês (inclui quem saiu em maio).
+    const table = await screen.findByTestId("summary-table");
+    const salaries = within(table).getByRole("row", { name: /^Salários/ });
+    expect(money(salaries.textContent!)).toContain("R$ 4.000,00");
+  });
+
+  it("a folha dos ativos não muda com o mês do seletor", async () => {
+    seed();
+    mocks.payroll = { "2026-03": 9000, "2026-04": 3000, "2026-05": 4000 };
+    mocks.activeSum = 1000;
     render(<FinancialMetrics selectedMonth="2026-04" />);
     const base = await screen.findByTestId("school-base");
-    expect(money(base.textContent!)).toContain("Folha atual R$ 1.000,00");
+    expect(money(base.textContent!)).toContain("Folha dos ativos R$ 1.000,00");
   });
 });
 
@@ -155,7 +176,7 @@ describe("Base da escola", () => {
     const text = money(base.textContent!);
     expect(text).toContain("Alunos ativos21 inativo");
     expect(text).toContain("Contratos ativos11 aluno ativo sem contrato ativo");
-    expect(text).toContain("Professores1Folha atual R$ 1.000,00");
+    expect(text).toContain("Professores1Folha dos ativos R$ 1.000,00");
     expect(text).toContain("Turmas2Capacidade total 20 · 1 sem capacidade");
   });
 });
