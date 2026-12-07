@@ -19,6 +19,10 @@ vi.mock('@/contexts/SchoolContext', () => ({ useSchool: () => ({ schoolId: 's1',
 import Renewal from './Renewal';
 import { STATE_LABELS, REASON_LABELS } from '@/lib/renewal';
 
+// Arquivo pesado (página inteira com diálogos e userEvent): sem carga, o teste mais longo já leva cerca de 2,7 s dos 5 s
+// padrão, e com a máquina ocupada estourava o limite (P1 de 07/12, test:dates). Timeout maior só aqui, nenhuma asserção muda.
+vi.setConfig({ testTimeout: 15_000 });
+
 const contract = (id: string, name: string, o: Record<string, unknown> = {}) => ({
   id, student_id: `st-${id}`, student_name: name, class_id: 'c1', class_name: '5º A', start_date: '2030-03-01', end_date: '2031-02-28',
   monthly_amount: 100, discount: 10, due_day: 5, period: 'integral', ...o,
