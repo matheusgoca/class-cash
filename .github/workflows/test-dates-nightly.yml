@@ -1,0 +1,39 @@
+# test:dates noturno (informativo): roda a suíte com o relógio nas 17 datas de borda, com o fuso da máquina em UTC
+# (pega teste ou código que dependa do fuso do computador em vez de São Paulo). NÃO é check obrigatório e não roda em PR:
+# o test:dates leva cerca de 12 min no runner, acima do limite combinado para o CI de PR.
+# Falha: o GitHub manda e-mail para quem fez o último commit que alterou o cron deste arquivo; histórico em
+# Actions > "test:dates noturno" (ou `gh run list --workflow test-dates-nightly.yml`).
+name: test:dates noturno
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC = 03:00 em São Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-dates-nightly
+  cancel-in-progress: false
+
+jobs:
+  test-dates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TZ: UTC
+      # Valores FICTÍCIOS, os mesmos do CI: nenhum teste acessa o Supabase.
+      VITE_SUPABASE_URL: https://ci.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      VITE_SUPABASE_PROJECT_ID: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: test:dates (17 datas, fuso UTC)
+        run: npm run test:dates
