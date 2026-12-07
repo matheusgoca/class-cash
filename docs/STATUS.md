@@ -77,6 +77,11 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 07/12: test:dates no CI, medição (#114 mergeado)
+
+- **Medido no runner do GitHub Actions** (ubuntu-latest, 4 vCPU, 2 processos de teste pelo #114), sem carga: uma execução normal da suíte leva 40 s; o `test:dates` completo (17 datas) leva **11 min 36 s**. Acima dos 10 min combinados: **não entrou no CI**; alternativas propostas ao PM (agendamento noturno ou só em PRs que mexem em datas), aguardando decisão. A dívida "test:dates fora do CI" continua aberta.
+- **Achado da medição: teste que depende do fuso da máquina.** No runner (fuso UTC) falham sempre os mesmos 2 testes de `src/components/dashboard/DashboardCharts.trend.test.tsx`, só nas 6 datas de virada de UTC (São Paulo ainda no dia anterior). O teste monta o mês com `new Date().getMonth()` (fuso da máquina), e o app usa o mês de São Paulo (`currentMonthSaoPaulo`). O app está certo; o teste precisa usar o mês de São Paulo. Localmente não aparecia porque a máquina de desenvolvimento roda no fuso de São Paulo. Reproduz com `TZ=UTC npm run test:dates -- 2026-12-01T02:30:00Z`. Corrigir pede mudança num arquivo de teste em `src` (pendente de autorização).
+
 ## 07/12: decisões do PM, Contratos (#112)
 
 - **Status derivado do contrato** pela função de vigência do #93 (`contractVigency.ts`), com "hoje" de São Paulo: **Vigente** (ativo e hoje dentro do período), **Agendado** (ativo com início depois de hoje), **Encerrado** (ativo com fim antes de hoje). **Suspenso** e **Cancelado** são os status gravados. Regra em `contractKind` (`src/lib/contractList.ts`); não criar outra.
