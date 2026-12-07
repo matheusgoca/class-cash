@@ -152,20 +152,21 @@ describe("Relatórios", () => {
 
 describe("Contratos e Rematrícula", () => {
   it("status e bolsa na lista", () => {
+    // Status derivado (PR 5): em vigor hoje = Vigente; o selo de bolsa fica na coluna Desconto.
     const data = [contract("a", "Ativa"), contract("b", "Bolsista", { discount: 100 }), contract("c", "Parada", { status: "suspended" }), contract("d", "Encerrada", { status: "cancelled" })];
     router(<ContractTable data={data as never} loading={false} onEdit={noop} onRefresh={noop} />);
-    expect(inRow("Ativa", "Ativo")).toBe("sucesso");
+    expect(inRow("Ativa", "Vigente")).toBe("sucesso");
     expect(inRow("Bolsista", "Bolsa 100%")).toBe("bolsa");
     expect(inRow("Parada", "Suspenso")).toBe("atencao");
     expect(inRow("Encerrada", "Cancelado")).toBe("neutro");
   });
 
-  it("contagens dos cartões", async () => {
-    mocks.tables = { contracts: [] };
-    router(<Contracts />);
-    expect(countTone("Ativos")).toBe("sucesso");
-    expect(countTone("Suspensos")).toBe("atencao");
-    expect(countTone("Cancelados")).toBe("neutro");
+  it("selos derivados: Agendado e Encerrado", async () => {
+    // Os cartões do topo viraram KpiCard (sem pílula de contagem); os tons novos ficam na coluna Status.
+    const data = [contract("e", "Futura", { start_date: "2027-01-01", end_date: "2027-12-31" }), contract("f", "Passada", { start_date: "2025-01-01", end_date: "2025-12-31" })];
+    router(<ContractTable data={data as never} loading={false} onEdit={noop} onRefresh={noop} />);
+    expect(inRow("Futura", "Agendado")).toBe("informativo");
+    expect(inRow("Passada", "Encerrado")).toBe("neutro");
   });
 
   it("rematrícula: Renovado", () => {

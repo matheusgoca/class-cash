@@ -1,20 +1,10 @@
-import { useState, useMemo } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/base/StatusBadge";
+import { StatusBadge, type StatusTone } from "@/components/base/StatusBadge";
+import { DataTable, type DataColumn } from "@/components/base/DataTable";
 import { SCHOLARSHIP_LABEL } from "@/lib/scholarship";
 import { fetchOverlappingContract, overlapMessage } from "@/lib/contractOverlap";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,47 +21,28 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  MoreHorizontal,
-  Edit,
-  Pause,
-  Play,
-  X,
-  Loader2,
-  Search,
-  Receipt,
-} from "lucide-react";
+import { MoreHorizontal, Edit, Pause, Play, X, Loader2, Receipt } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { format, parseISO } from "date-fns";
 import { generateTuitions } from "@/lib/generateTuitions";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { useSchool } from "@/contexts/SchoolContext";
+import { todaySaoPaulo } from "@/lib/dateUtils";
+import { formatDate, formatMoney } from "@/lib/format";
+import type { SortState } from "@/lib/tableState";
+import {
+  actionsFor, contractKind, finalAmount, isScholarshipContract, KIND_LABEL, periodHint, SORT_VALUES, toListContract,
+  type ContractData, type ContractKind,
+} from "@/lib/contractList";
 
-interface ContractData {
-  id: string;
-  student_id: string;
-  class_id: string | null;
-  start_date: string;
-  end_date: string;
-  monthly_amount: number;
-  discount: number;
-  status: "active" | "suspended" | "cancelled";
-  created_at: string;
-  updated_at: string;
-  students: {
-    full_name: string;
-  } | null;
-  classes: {
-    name: string;
-  } | null;
-}
+export type { ContractData };
 
-interface ContractTableProps {
-  data: ContractData[];
-  loading: boolean;
-  onEdit: (contract: ContractData) => void;
-  onRefresh: () => void;
-}
+const TONE: Record<ContractKind, StatusTone> = {
+  vigente: "sucesso",
+  agendado: "informativo",
+  encerrado: "neutro",
+  suspenso: "atencao",
+  cancelado: "neutro",
+};
 
 // Ações que pedem confirmação, com o efeito de cada uma sobre as mensalidades.
 const CONFIRMATIONS = {
@@ -85,82 +56,76 @@ const CONFIRMATIONS = {
     effect: "A suspensão não altera as mensalidades deste contrato.",
     action: "Suspender contrato",
   },
+  active: {
+    title: "Reativar contrato?",
+    effect: "O contrato volta a ficar ativo e as mensalidades não mudam. Para criar as que faltam, use \"Gerar mensalidades\" no menu.",
+    action: "Reativar contrato",
+  },
 } as const;
 
-export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTableProps) {
+interface ContractTableProps {
+  data: ContractData[];
+  loading: boolean;
+  onEdit: (contract: ContractData) => void;
+  onRefresh: () => void;
+  /** 'YYYY-MM-DD' de São Paulo; padrão: hoje. */
+  today?: string;
+  sort?: SortState | null;
+  onSortChange?: (sort: SortState | null) => void;
+  emptyMessage?: string;
+}
+
+/** Tabela de contratos (a página filtra, ordena e pagina): selo pelo estado derivado e menu "…" com as ações válidas. */
+export function ContractTable({ data, loading, onEdit, onRefresh, today = todaySaoPaulo(), sort = null, onSortChange, emptyMessage }: ContractTableProps) {
   const { toast } = useToast();
   const { schoolId } = useSchool();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [pending, setPending] = useState<{ contract: ContractData; status: keyof typeof CONFIRMATIONS } | null>(null);
-
-  const filtered = useMemo(() => data.filter(c => {
-    const matchesSearch = !search || (c.students?.full_name ?? '').toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || c.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  }), [data, search, statusFilter]);
-
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    }).format(Number.isFinite(Number(value)) ? value : 0);
+  // Menu controlado: a ação com confirmação fecha o menu e o diálogo só abre quando o menu terminou de sair da tela
+  // (onCloseAutoFocus, depois da animação), para as opções do menu não ficarem visíveis por trás da sobreposição.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const queued = useRef<{ contract: ContractData; status: keyof typeof CONFIRMATIONS } | null>(null);
+  const confirm = (contract: ContractData, status: keyof typeof CONFIRMATIONS) => {
+    queued.current = { contract, status };
+    setMenuFor(null);
+  };
+  const openQueued = (e: Event) => {
+    if (!queued.current) return;
+    e.preventDefault(); // o foco vai para o diálogo, não de volta ao botão "…"
+    setPending(queued.current);
+    queued.current = null;
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "active":
-        return <StatusBadge tone="sucesso">Ativo</StatusBadge>;
-      case "suspended":
-        return <StatusBadge tone="atencao">Suspenso</StatusBadge>;
-      case "cancelled":
-        return <StatusBadge tone="neutro">Cancelado</StatusBadge>;
-      default:
-        return <StatusBadge tone="neutro">{status}</StatusBadge>;
-    }
-  };
-
-  const handleStatusChange = async (contractId: string, newStatus: "active" | "suspended" | "cancelled") => {
+  const handleStatusChange = async (contract: ContractData, newStatus: "active" | "suspended" | "cancelled") => {
     try {
-      setActionLoading(contractId);
+      setActionLoading(contract.id);
       // Bloco C2: reativar (suspenso para ativo) revalida a sobreposição com outro contrato ativo do mesmo aluno.
-      if (newStatus === 'active') {
-        const target = data.find((c) => c.id === contractId);
-        if (target) {
-          const clash = await fetchOverlappingContract(supabase, schoolId, { student_id: target.student_id, start_date: target.start_date, end_date: target.end_date, excludeId: contractId });
-          if (clash) {
-            toast({ title: "Não foi possível reativar", description: overlapMessage(clash), variant: "destructive" });
-            return;
-          }
+      if (newStatus === "active") {
+        const clash = await fetchOverlappingContract(supabase, schoolId, {
+          student_id: contract.student_id, start_date: contract.start_date, end_date: contract.end_date, excludeId: contract.id,
+        });
+        if (clash) {
+          toast({ title: "Não foi possível reativar", description: overlapMessage(clash), variant: "destructive" });
+          return;
         }
       }
-      let description = `Contrato ${newStatus === 'active' ? 'ativado' : 'suspenso'} com sucesso`;
-      if (newStatus === 'cancelled') {
+      let description = `Contrato ${newStatus === "active" ? "reativado" : "suspenso"} com sucesso`;
+      if (newStatus === "cancelled") {
         // RPC transacional: contrato e mensalidades futuras pendentes mudam juntos, ou nada muda.
-        const { data: result, error } = await supabase.rpc('cancel_contract' as never, { p_school_id: schoolId, p_contract_id: contractId } as never);
+        const { data: result, error } = await supabase.rpc("cancel_contract" as never, { p_school_id: schoolId, p_contract_id: contract.id } as never);
         if (error) throw error;
         const n = (result as { cancelled_tuitions: number } | null)?.cancelled_tuitions ?? 0;
-        description = `Contrato cancelado. ${n === 1 ? '1 mensalidade futura cancelada' : `${n} mensalidades futuras canceladas`}.`;
+        description = `Contrato cancelado. ${n === 1 ? "1 mensalidade futura cancelada" : `${n} mensalidades futuras canceladas`}.`;
       } else {
-        const { error } = await supabase
-          .from('contracts')
-          .update({ status: newStatus })
-          .eq('id', contractId)
-          .eq('school_id', schoolId);
+        // Um só UPDATE do status (atômico); suspender não mexe nas mensalidades.
+        const { error } = await supabase.from("contracts").update({ status: newStatus }).eq("id", contract.id).eq("school_id", schoolId);
         if (error) throw error;
       }
-
       toast({ title: "Sucesso", description });
-
       onRefresh();
     } catch (error) {
-      console.error('Error updating contract status:', error);
-      toast({
-        title: "Erro",
-        description: getFriendlyErrorMessage(error, "Erro ao alterar status do contrato"),
-        variant: "destructive",
-      });
+      console.error("Error updating contract status:", error);
+      toast({ title: "Erro", description: getFriendlyErrorMessage(error, "Erro ao alterar status do contrato"), variant: "destructive" });
     } finally {
       setActionLoading(null);
     }
@@ -170,192 +135,125 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
     try {
       setActionLoading(contractId);
       const result = await generateTuitions(contractId);
-
       if (result.error) {
-        toast({
-          title: "Erro",
-          description: getFriendlyErrorMessage(new Error(result.error), "Erro ao gerar mensalidades"),
-          variant: "destructive",
-        });
+        toast({ title: "Erro", description: getFriendlyErrorMessage(new Error(result.error), "Erro ao gerar mensalidades"), variant: "destructive" });
         return;
       }
-
       toast({
         title: "Sucesso",
-        description: result.inserted > 0
-          ? `${result.inserted} mensalidade${result.inserted !== 1 ? 's' : ''} gerada${result.inserted !== 1 ? 's' : ''}.`
-          : "As mensalidades deste contrato já estavam todas geradas.",
+        description:
+          result.inserted > 0
+            ? `${result.inserted} mensalidade${result.inserted !== 1 ? "s" : ""} gerada${result.inserted !== 1 ? "s" : ""}.`
+            : "As mensalidades deste contrato já estavam todas geradas.",
       });
     } catch (error) {
-      console.error('Error generating tuitions:', error);
-      toast({
-        title: "Erro",
-        description: getFriendlyErrorMessage(error, "Erro ao gerar mensalidades"),
-        variant: "destructive",
-      });
+      console.error("Error generating tuitions:", error);
+      toast({ title: "Erro", description: getFriendlyErrorMessage(error, "Erro ao gerar mensalidades"), variant: "destructive" });
     } finally {
       setActionLoading(null);
     }
   };
 
-  const calculateFinalAmount = (amount: number, discount: number) => {
-    return amount * (1 - discount / 100);
+  const rows = data.map((raw) => ({ raw, c: toListContract(raw) }));
+  type Row = (typeof rows)[number];
+
+  const menu = ({ raw, c }: Row) => {
+    const name = c.student_name;
+    const acts = actionsFor(c, today);
+    return (
+      <DropdownMenu open={menuFor === raw.id} onOpenChange={(open) => setMenuFor(open ? raw.id : null)}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-11 w-11 p-0" aria-label={`Ações do contrato de ${name}`}>
+            {actionLoading === raw.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={openQueued}>
+          {acts.includes("edit") && (
+            <DropdownMenuItem className="min-h-11" onClick={() => onEdit(raw)}>
+              <Edit className="mr-2 h-4 w-4" />
+              Editar
+            </DropdownMenuItem>
+          )}
+          {acts.includes("generate") && (
+            <DropdownMenuItem className="min-h-11" onClick={() => handleGenerateTuitions(raw.id)}>
+              <Receipt className="mr-2 h-4 w-4" />
+              Gerar mensalidades
+            </DropdownMenuItem>
+          )}
+          {acts.includes("suspend") && (
+            <DropdownMenuItem className="min-h-11" onSelect={() => confirm(raw, "suspended")}>
+              <Pause className="mr-2 h-4 w-4" />
+              Suspender
+            </DropdownMenuItem>
+          )}
+          {acts.includes("reactivate") && (
+            <DropdownMenuItem className="min-h-11" onSelect={() => confirm(raw, "active")}>
+              <Play className="mr-2 h-4 w-4" />
+              Reativar
+            </DropdownMenuItem>
+          )}
+          {acts.includes("cancel") && (
+            <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => confirm(raw, "cancelled")}>
+              <X className="mr-2 h-4 w-4" />
+              Cancelar
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   };
 
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin" />
-            <span className="ml-2">Carregando contratos...</span>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  const columns: DataColumn<Row>[] = [
+    { key: "aluno", header: "Aluno", card: "title", cell: ({ c }) => c.student_name, sortValue: ({ c }) => SORT_VALUES.aluno(c) },
+    { key: "turma", header: "Turma", cell: ({ c }) => c.class_name ?? "Sem turma", sortValue: ({ c }) => SORT_VALUES.turma(c) },
+    { key: "base", header: "Valor base", align: "right", cell: ({ c }) => formatMoney(c.monthly_amount), sortValue: ({ c }) => SORT_VALUES.base(c) },
+    {
+      key: "desconto", header: "Desconto", sortValue: ({ c }) => SORT_VALUES.desconto(c),
+      cell: ({ c }) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {`${c.discount.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`}
+          {isScholarshipContract(c) && <StatusBadge tone="bolsa">{SCHOLARSHIP_LABEL}</StatusBadge>}
+        </span>
+      ),
+    },
+    {
+      key: "final", header: "Valor final", card: "value", align: "right", sortValue: ({ c }) => SORT_VALUES.final(c),
+      cell: ({ c }) => <span className="font-medium">{formatMoney(finalAmount(c))}</span>,
+    },
+    {
+      key: "fim", header: "Período", sortValue: ({ c }) => SORT_VALUES.fim(c),
+      cell: ({ c }) => {
+        const hint = periodHint(c, today);
+        return (
+          <span className="block text-sm">
+            <span className="block whitespace-nowrap">{`${formatDate(c.start_date)} a ${formatDate(c.end_date)}`}</span>
+            {hint && <span className="block text-xs text-kpi-label">{hint}</span>}
+          </span>
+        );
+      },
+    },
+    {
+      key: "status", header: "Status", card: "status", sortValue: ({ c }) => KIND_LABEL[contractKind(c, today)],
+      cell: ({ c }) => {
+        const kind = contractKind(c, today);
+        return <StatusBadge tone={TONE[kind]}>{KIND_LABEL[kind]}</StatusBadge>;
+      },
+    },
+    { key: "acoes", header: "Ações", cell: menu },
+  ];
 
   return (
-    <Card>
-      <CardHeader className="p-4 border-b">
-        <div className="flex flex-wrap gap-3">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar aluno..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[160px]">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os status</SelectItem>
-              <SelectItem value="active">Ativo</SelectItem>
-              <SelectItem value="suspended">Suspenso</SelectItem>
-              <SelectItem value="cancelled">Cancelado</SelectItem>
-            </SelectContent>
-          </Select>
-          <span className="self-center text-sm text-muted-foreground whitespace-nowrap">
-            {filtered.length} contrato{filtered.length !== 1 ? 's' : ''}
-          </span>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {filtered.length === 0 ? (
-          <div className="text-center text-muted-foreground py-8">
-            Nenhum contrato encontrado.
-          </div>
-        ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Aluno</TableHead>
-              <TableHead>Turma</TableHead>
-              <TableHead>Valor Base</TableHead>
-              <TableHead>Desconto</TableHead>
-              <TableHead>Valor Final</TableHead>
-              <TableHead>Período</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-[70px]">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((contract) => (
-              <TableRow key={contract.id}>
-                <TableCell className="font-medium">
-                  {contract.students?.full_name || "N/A"}
-                </TableCell>
-                <TableCell>
-                  {contract.classes?.name || "Sem turma"}
-                </TableCell>
-                <TableCell>
-                  {formatCurrency(contract.monthly_amount)}
-                </TableCell>
-                <TableCell>
-                  {contract.discount}%
-                  {contract.discount >= 100 && (
-                    <StatusBadge tone="bolsa" className="ml-2">{SCHOLARSHIP_LABEL}</StatusBadge>
-                  )}
-                </TableCell>
-                <TableCell className="font-medium">
-                  {formatCurrency(calculateFinalAmount(contract.monthly_amount, contract.discount))}
-                </TableCell>
-                <TableCell>
-                  <div className="text-sm">
-                    <div>{format(parseISO(contract.start_date), "dd/MM/yyyy")}</div>
-                    <div className="text-muted-foreground">
-                      até {format(parseISO(contract.end_date), "dd/MM/yyyy")}
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {getStatusBadge(contract.status)}
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" className="h-8 w-8 p-0">
-                        {actionLoading === contract.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <MoreHorizontal className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onEdit(contract)}>
-                        <Edit className="mr-2 h-4 w-4" />
-                        Editar
-                      </DropdownMenuItem>
-
-                      {contract.status === "active" && (
-                        <DropdownMenuItem onClick={() => handleGenerateTuitions(contract.id)}>
-                          <Receipt className="mr-2 h-4 w-4" />
-                          Gerar mensalidades
-                        </DropdownMenuItem>
-                      )}
-
-                      {contract.status === "active" && (
-                        <DropdownMenuItem 
-                          onClick={() => setPending({ contract, status: "suspended" })}
-                        >
-                          <Pause className="mr-2 h-4 w-4" />
-                          Suspender
-                        </DropdownMenuItem>
-                      )}
-                      
-                      {contract.status === "suspended" && (
-                        <DropdownMenuItem 
-                          onClick={() => handleStatusChange(contract.id, "active")}
-                        >
-                          <Play className="mr-2 h-4 w-4" />
-                          Reativar
-                        </DropdownMenuItem>
-                      )}
-                      
-                      {contract.status !== "cancelled" && (
-                        <DropdownMenuItem 
-                          onClick={() => setPending({ contract, status: "cancelled" })}
-                          className="text-destructive"
-                        >
-                          <X className="mr-2 h-4 w-4" />
-                          Cancelar
-                        </DropdownMenuItem>
-                      )}
-                      
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        )}
-      </CardContent>
+    <>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={({ raw }) => raw.id}
+        rowName={({ c }) => c.student_name}
+        sort={sort}
+        onSortChange={onSortChange}
+        loading={loading}
+        emptyMessage={emptyMessage ?? "Nenhum contrato encontrado."}
+      />
 
       <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null); }}>
         {pending && (
@@ -363,18 +261,18 @@ export function ContractTable({ data, loading, onEdit, onRefresh }: ContractTabl
             <AlertDialogHeader>
               <AlertDialogTitle>{CONFIRMATIONS[pending.status].title}</AlertDialogTitle>
               <AlertDialogDescription>
-                Contrato de {pending.contract.students?.full_name || "aluno sem nome"}. {CONFIRMATIONS[pending.status].effect}
+                Contrato de {toListContract(pending.contract).student_name}. {CONFIRMATIONS[pending.status].effect}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Voltar</AlertDialogCancel>
-              <AlertDialogAction onClick={() => handleStatusChange(pending.contract.id, pending.status)}>
+              <AlertDialogCancel className="h-11">Voltar</AlertDialogCancel>
+              <AlertDialogAction className="h-11" onClick={() => handleStatusChange(pending.contract, pending.status)}>
                 {CONFIRMATIONS[pending.status].action}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         )}
       </AlertDialog>
-    </Card>
+    </>
   );
 }

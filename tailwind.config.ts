@@ -112,7 +112,12 @@ export default {
 				},
 				chip: {
 					andamento: 'hsl(var(--chip-andamento))',
-					neutro: 'hsl(var(--chip-neutro))'
+					neutro: 'hsl(var(--chip-neutro))',
+					hoje: 'hsl(var(--chip-hoje))'
+				},
+				progresso: {
+					trilho: 'hsl(var(--progresso-trilho))',
+					barra: 'hsl(var(--progresso-barra))'
 				},
 				selo: {
 					'atrasada': {

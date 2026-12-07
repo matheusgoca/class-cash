@@ -25,8 +25,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 
 import { ContractTable } from './ContractTable';
 
+// Vigente em qualquer data real de execução (Agendado não oferece Suspender desde o #112).
 const ativo = {
-  id: 'k1', student_id: 's1', class_id: null, start_date: '2031-01-01', end_date: '2031-12-31', monthly_amount: 1000, discount: 0,
+  id: 'k1', student_id: 's1', class_id: null, start_date: '2020-01-01', end_date: '2099-12-31', monthly_amount: 1000, discount: 0,
   status: 'active' as const, created_at: '', updated_at: '', students: { full_name: 'Ana' }, classes: null,
 };
 
@@ -100,5 +101,15 @@ describe('ContractTable: suspender pede confirmação e não mexe em mensalidade
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(writes).toEqual(['contracts.update:{"status":"suspended"}']);
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContractTable: o menu fecha quando a confirmação abre (#112)', () => {
+  it.each(['Cancelar', 'Suspender'] as const)('%s: o menu some e só o diálogo fica', async (acao) => {
+    await abrir(acao);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toBeTruthy();
+    await waitFor(() => expect(screen.queryAllByRole('menuitem')).toHaveLength(0));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

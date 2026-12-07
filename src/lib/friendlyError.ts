@@ -8,7 +8,7 @@
  * shape isn't recognized — better an ugly-but-truthful message than a wrong
  * friendly one.
  */
-export function getFriendlyErrorMessage(error: any, fallback?: string): string {
+export function getFriendlyErrorMessage(error: any, fallback?: string, overrides?: Record<string, string>): string {
   // fetchAllRows: consulta acima do teto de segurança (lista cortada). Nunca mostrar a lista como se estivesse completa.
   if (error?.name === 'IncompleteDataError') {
     return 'Dados incompletos: não foi possível carregar todos os registros. Recarregue a página; se continuar, fale com o suporte.';
@@ -64,6 +64,7 @@ export function getFriendlyErrorMessage(error: any, fallback?: string): string {
     // Edição de valor do contrato (S6b, bloco B)
     INVALID_AMOUNT: 'O valor da mensalidade precisa ser maior que zero e no máximo R$ 30.000,00.',
     INVALID_DISCOUNT: 'O desconto precisa estar entre 0% e 100%.',
+    // update_contract_amounts levanta NOT_ALLOWED: use CONTRACT_AMOUNTS_ERRORS como overrides (o NOT_ALLOWED acima é o das preferências).
     // Cancelamento de contrato (RPC cancel_contract)
     CONTRACT_NOT_ALLOWED: 'Seu perfil não tem permissão para cancelar contratos desta escola.',
     CONTRACT_NOT_FOUND: 'Contrato não encontrado. Atualize a página e tente de novo.',
@@ -78,6 +79,10 @@ export function getFriendlyErrorMessage(error: any, fallback?: string): string {
     RENEG_PAST_DATE: 'A data da primeira parcela não pode ser anterior a hoje.',
     INVALID_PREFERENCES: 'Não foi possível ler as preferências enviadas. Recarregue a página e tente de novo.',
   };
+  // Códigos genéricos (ex.: NOT_ALLOWED) têm significado diferente em cada RPC: a tela passa o texto do contexto.
+  if (overrides?.[message.trim()]) {
+    return overrides[message.trim()];
+  }
   if (rpcMessages[message.trim()]) {
     return rpcMessages[message.trim()];
   }
@@ -89,6 +94,12 @@ export function getFriendlyErrorMessage(error: any, fallback?: string): string {
 
   return fallback ?? message ?? 'Ocorreu um erro inesperado.';
 }
+
+/** Mensagens do RPC update_contract_amounts (valor e desconto do contrato), para passar em `overrides`. */
+export const CONTRACT_AMOUNTS_ERRORS: Record<string, string> = {
+  NOT_ALLOWED: 'Seu perfil não tem permissão para alterar o valor de contratos desta escola. Fale com um administrador ou com o financeiro.',
+  NOT_FOUND: 'Contrato não encontrado. Atualize a página e tente de novo.',
+};
 
 /**
  * Erros de MFA (TOTP) do Supabase Auth em português. Nunca devolve o texto cru

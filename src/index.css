@@ -79,6 +79,11 @@ All colors MUST be HSL.
     /* Estado do mês no cabeçalho */
     --chip-andamento: 41.8 89.2% 92.7%;
     --chip-neutro: 160 9.7% 93.9%;
+    /* Chip "Hoje" (Contratos): texto em --tone-positivo */
+    --chip-hoje: 150 33.3% 91.8%;
+    /* Barra de progresso de faixa (Rematrícula) */
+    --progresso-trilho: 150 9.7% 87.8%;
+    --progresso-barra: 168 39% 30.2%;
 
     /* Selos de situação (contraste medido: 5,25 a 7,94) */
     --selo-atrasada: 8.6 72.4% 94.3%;
@@ -182,6 +187,9 @@ All colors MUST be HSL.
     --tone-hoje: 39.9 83.8% 63.7%;
     --chip-andamento: 39.1 100% 14%;
     --chip-neutro: 215 25% 27%;
+    --chip-hoje: 160 40% 16%;
+    --progresso-trilho: 215 25% 27%;
+    --progresso-barra: 168 45% 55%;
 
     /* Selos de situação no escuro (contraste medido: 8,54 a 9,36) */
     --selo-atrasada: 7.7 44.8% 17.1%;

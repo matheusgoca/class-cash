@@ -34,12 +34,14 @@ type MonthProps =
   | { selectedMonth?: undefined; onMonthChange?: undefined; monthRange?: undefined; allMonthsValue?: undefined };
 
 /** Título da tela e, quando ela é por mês, o estado do mês e o seletor (até o mês corrente). */
-export function PageHeader({ title, description, actions, stateLabel, selectedMonth, onMonthChange, monthRange, allMonthsValue }: {
+export function PageHeader({ title, description, actions, stateLabel, stateTone, selectedMonth, onMonthChange, monthRange, allMonthsValue }: {
   title: string;
   description?: string;
   actions?: ReactNode;
   /** Estado fixo quando a tela não é por mês. */
   stateLabel?: string;
+  /** "hoje": chip verde do dia (Contratos). Sem ele, o neutro de sempre. */
+  stateTone?: "hoje";
 } & MonthProps) {
   const state =
     stateLabel ??
@@ -51,7 +53,7 @@ export function PageHeader({ title, description, actions, stateLabel, selectedMo
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
         {state && (
-          <span className={`mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${inProgress ? "bg-chip-andamento text-tone-hoje" : "bg-chip-neutro text-kpi-label"}`}>
+          <span className={`mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${inProgress ? "bg-chip-andamento text-tone-hoje" : stateTone === "hoje" ? "bg-chip-hoje text-tone-positivo" : "bg-chip-neutro text-kpi-label"}`}>
             {state}
           </span>
         )}
