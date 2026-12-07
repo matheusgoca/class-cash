@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -13,8 +13,19 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 
 import Reports from "./Reports";
+import { currentMonthSaoPaulo } from "@/lib/dateUtils";
+import { shiftMonth } from "@/lib/dashboardMonth";
 
-afterEach(() => cleanup());
+// Relógio fixo (só o Date): o mês vem de São Paulo pelas funções do app, então o teste vale em qualquer fuso da máquina.
+// No test:dates vale a data dele (FAKE_NOW); fora dele, um meio de mês qualquer.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(process.env.FAKE_NOW ?? "2026-11-15T15:00:00Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const S = "school-1";
 let n = 0;
@@ -25,11 +36,10 @@ const tu = (o: Record<string, unknown>) => ({
 describe("Relatórios, aba Inadimplência (definição única, 3 meses até o mês do seletor)", () => {
   it("mais de 1.000 mensalidades; fora da janela, canceladas e bolsa não contam", async () => {
     n = 0;
-    // O mês padrão do seletor é o mês corrente de São Paulo; o teste usa datas relativas a ele.
-    const now = new Date();
-    const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const m1 = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1)); // dentro da janela, já vencido
-    const old = ym(new Date(now.getFullYear(), now.getMonth() - 4, 1)); // fora da janela
+    // O mês padrão do seletor é o mês corrente de São Paulo; o teste usa datas relativas a ele (mesmas funções do app).
+    const current = currentMonthSaoPaulo();
+    const m1 = shiftMonth(current, -1); // dentro da janela, já vencido
+    const old = shiftMonth(current, -4); // fora da janela
     mocks.tables = {
       students: [{ id: "s1", school_id: S, full_name: "Aluno" }],
       contracts: [{ id: "c1", school_id: S, class_id: "A", classes: { name: "1º Ano" } }],
