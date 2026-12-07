@@ -77,10 +77,14 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 07/12: test:dates no CI, medição (#114 mergeado)
+## 07/12: test:dates no CI (decisão do PM, #114 e #116)
 
-- **Medido no runner do GitHub Actions** (ubuntu-latest, 4 vCPU, 2 processos de teste pelo #114), sem carga: uma execução normal da suíte leva 40 s; o `test:dates` completo (17 datas) leva **11 min 36 s**. Acima dos 10 min combinados: **não entrou no CI**; alternativas propostas ao PM (agendamento noturno ou só em PRs que mexem em datas), aguardando decisão. A dívida "test:dates fora do CI" continua aberta.
-- **Achado da medição: teste que depende do fuso da máquina.** No runner (fuso UTC) falham sempre os mesmos 2 testes de `src/components/dashboard/DashboardCharts.trend.test.tsx`, só nas 6 datas de virada de UTC (São Paulo ainda no dia anterior). O teste monta o mês com `new Date().getMonth()` (fuso da máquina), e o app usa o mês de São Paulo (`currentMonthSaoPaulo`). O app está certo; o teste precisa usar o mês de São Paulo. Localmente não aparecia porque a máquina de desenvolvimento roda no fuso de São Paulo. Reproduz com `TZ=UTC npm run test:dates -- 2026-12-01T02:30:00Z`. Corrigir pede mudança num arquivo de teste em `src` (pendente de autorização).
+- **Decisão:** `test:dates` em **job noturno, informativo, com `TZ=UTC`** (`.github/workflows/test-dates-nightly.yml`): cron diário às 06:00 UTC (03:00 em São Paulo) e disparo manual (`workflow_dispatch`), timeout de 25 min. Não é check obrigatório e não roda em PR; a proteção da `main` e os checks existentes não mudaram.
+- **Medição no runner** (ubuntu-latest, 4 vCPU, 2 processos de teste pelo #114), sem carga: suíte normal **40 s**; `test:dates` completo (17 datas) **11 min 36 s**. Acima dos 10 min combinados para PR, por isso noturno.
+- **Achado do fuso:** no runner (fuso UTC), 2 testes de `DashboardCharts.trend.test.tsx` falhavam nas 6 datas de virada de UTC. O teste montava o mês pelo fuso da máquina; o app usa o de São Paulo (o app estava certo). **Corrigido no #116:** o teste usa `currentMonthSaoPaulo()` e `shiftMonth()`. Verde nos dois fusos; `TZ=UTC npm run test:dates` passou nas 17 datas.
+- **Mesmo padrão em outros 4 testes** (não corrigidos, aguardando decisão do PM): `Reports.delinquency.test.tsx` (risco real, relógio não fixado), `FinancialMetrics.paging.test.tsx` (baixo, relógio fixado ao meio-dia UTC), `AttentionCard.test.tsx` e `Notifications.test.tsx` (espelham o app: `AttentionCard.tsx` compara o aviso com a data local do navegador; mudar a regra para São Paulo é decisão de produto).
+- **Alertas e histórico:** falha do job noturno vira e-mail do GitHub para quem fez o último commit que alterou o cron do workflow (hoje, a conta dona do repositório); execução manual avisa quem disparou. Histórico em GitHub › Actions › "test:dates noturno", ou `gh run list --workflow test-dates-nightly.yml`. O GitHub desativa agendamentos de repositório público sem atividade por 60 dias: reativar na mesma página.
+- **Dívida "test:dates fora do CI": em observação.** Marcar como resolvida só depois da **primeira execução noturna verde** (a execução manual de 07/12 não conta).
 
 ## 07/12: decisões do PM, Contratos (#112)
 
