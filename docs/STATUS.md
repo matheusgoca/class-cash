@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-06 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106 e o #108 mergeados; baseline do CI em 1160 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-06 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108 e o #110 mergeados; baseline do CI em 1222 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -14,6 +14,22 @@
 - **#104** acabamento visual de Mensalidades (sem migration): cartões com borda de destaque, texto relativo sob o Vencimento, Renegociar em roxo, chip do mês, selos de situação claros e um cartão por linha no celular nas duas abas. Baseline: 1103.
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
+
+- **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
+
+## 06/12: decisão do PM, folha mensal com regra única no banco (#110)
+
+- O mês M é identificado pelo dia 1 de M. Professor ativo entra em todos os meses; inativo com `inactive_since` entra em M só se `inactive_since` > dia 1 de M (inativado em 01/12 não entra em dezembro; em 15/12 entra em dezembro e não em janeiro); inativo sem data não entra em mês nenhum. **Sem rateio por dias.** "Hoje" é o de São Paulo.
+- A regra vive em `public.teacher_in_payroll`; o total por mês vem da RPC `get_payroll_by_month` (`fetchPayrollByMonth`). O cliente só espelha a regra no rateio por turma (`classCost.ts`), com teste de paridade contra a matriz SQL (`supabase/tests/payroll_inactive_since_matrix.sql`): mudar a regra exige mudar as duas.
+- Dashboard: o card "Professores" da "Base da escola" é a situação de **hoje** (ativos e "Folha dos ativos", pela RPC antiga `get_active_teachers_salary_sum`). A folha do mês, que inclui quem saiu no mês, fica só nos blocos do mês selecionado e nos gráficos.
+- **Preencher a data de professores já inativados altera retroativamente a folha de meses fechados.** Tratar como correção de dados, com decisão do PM, e não como rotina. O preenchimento é feito pelo formulário de Professores, nunca por script.
+- Ordem de deploy: migration antes do front. A RPC `get_active_teachers_salary_sum` continua em uso (Base da escola e "Salários sem turma").
+
+### Dívidas da folha mensal (#110)
+
+- Sem data de admissão: o professor ativo conta em meses anteriores à contratação.
+- Sem histórico de períodos de atividade (reativar apaga a data e o período inativo some).
+- Sem rateio por dias no mês da saída.
 
 ## 05/12: decisões do PM nos selos de situação (#106)
 
