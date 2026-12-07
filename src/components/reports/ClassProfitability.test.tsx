@@ -15,9 +15,10 @@ vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
   return {
     supabase: {
-      rpc: async (name: string, args: { p_school_id: string }) =>
-        name === "get_active_teachers_salary_sum" && args.p_school_id === "school-1"
-          ? { data: mocks.payroll, error: null }
+      // Folha do mês pedido (p_from..p_to): get_payroll_by_month devolve uma linha por mês.
+      rpc: async (name: string, args: { p_school_id: string; p_from: string; p_to: string }) =>
+        name === "get_payroll_by_month" && args.p_school_id === "school-1"
+          ? { data: [{ month: args.p_from, payroll: mocks.payroll }], error: null }
           : { data: null, error: { message: "rpc desconhecida" } },
       from: (t: string) => {
         const fake = createFakePostgrest(mocks.tables);
@@ -83,7 +84,8 @@ describe("Rentabilidade por Turma (fase 2b)", () => {
 });
 
 describe("Rentabilidade: salários sem turma", () => {
-  const link = (teacherId: string, salary: number, status: string) => ({ teacher_id: teacherId, weekly_hours: null, teachers: { salary, status } });
+  const link = (teacherId: string, salary: number, status: string, inactive_since: string | null = null) =>
+    ({ teacher_id: teacherId, weekly_hours: null, teachers: { salary, status, inactive_since } });
   const text = (el: HTMLElement) => el.textContent!.replace(/\s/g, " ");
   const open = async () => {
     render(<ClassProfitability selectedMonth="2026-11" />);
@@ -103,6 +105,29 @@ describe("Rentabilidade: salários sem turma", () => {
     expect(text(line)).toContain("Professores ativos que ainda não estão vinculados a uma turma.");
     expect(text(line)).toContain("R$ 250,00");
     expect(text(screen.getByTestId("total-cost"))).toBe("R$ 1.250,00");
+  });
+
+  // D6: o professor inativado no meio do mês pesa no custo daquele mês e some do mês seguinte.
+  it.each([
+    ["2026-11", "1.800,00", 1800], // p2 inativado em 20/11: entra em novembro
+    ["2026-12", "1.000,00", 1000], // e não entra em dezembro
+  ])("mês %s: custo de salário da turma %s (inativado no meio do mês)", async (month, texto, folha) => {
+    seed();
+    mocks.tables.classes[0].class_teachers = [link("p1", 1000, "active"), link("p2", 800, "inactive", "2026-11-20")];
+    mocks.payroll = folha; // a folha do mês, pela mesma regra, no servidor
+    render(<ClassProfitability selectedMonth={month} />);
+    await screen.findByTestId("profitability-row-A");
+    expect(rowText()[4]).toContain(texto);
+    expect(screen.queryByTestId("unassigned-salaries")).toBeNull(); // turma + sem turma fecham com a folha do mês
+  });
+
+  it("inativado no dia 1 do mês não entra naquele mês (a folha do mês, 1.000, fecha sem sobra)", async () => {
+    seed();
+    mocks.tables.classes[0].class_teachers = [link("p1", 1000, "active"), link("p2", 800, "inactive", "2026-11-01")];
+    mocks.payroll = 1000;
+    await open();
+    expect(rowText()[4]).toContain("1.000,00");
+    expect(screen.queryByTestId("unassigned-salaries")).toBeNull();
   });
 
   it("não mostra a linha quando o valor é zero", async () => {

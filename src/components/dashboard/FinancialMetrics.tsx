@@ -1,3 +1,4 @@
+import { fetchPayrollByMonth, payrollOf } from "@/lib/payroll";
 import { useState, useEffect, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
@@ -152,9 +153,10 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
 
   const [
     // teachers.salary é restrito a admin/financial no RLS: a contagem vem da view sem salário e a folha, de uma função
-    // que só devolve o agregado.
+    // que só devolve o agregado por mês (regra mensal, D6: quem saiu entra só até o mês da saída).
     { count: teachersCount, error: teachersError },
-    { data: salaryData, error: salaryError },
+    payrollWindow,
+    activePayroll,
     // Só para o "sem dados ainda": existe alguma mensalidade não cancelada com valor? (contagem no servidor)
     { count: tuitionsWithValue, error: anyTuitionError },
     tuitions,
@@ -165,6 +167,9 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
     classes,
   ] = await Promise.all([
     db.from("teachers_directory").select("id", { count: "exact", head: true }).eq("school_id", schoolId).eq("status", "active"),
+    fetchPayrollByMonth(db, schoolId, shiftMonth(selectedMonth, -1), selectedMonth),
+    // "Base da escola" é a situação de HOJE: folha de quem está ativo agora (RPC antiga, um número). A folha do mês
+    // (que inclui quem saiu no mês) fica só nos blocos do mês selecionado.
     db.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
     db.from("tuitions").select("id", { count: "exact", head: true }).eq("school_id", schoolId).neq("status", "cancelled")
       .or("final_amount.gt.0,and(final_amount.is.null,amount.gt.0)"),
@@ -192,18 +197,18 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
     }),
   ]);
   if (teachersError) throw teachersError;
-  if (salaryError) throw salaryError;
+  if (activePayroll.error) throw activePayroll.error;
   if (anyTuitionError) throw anyTuitionError;
 
-  const monthlySalaries = Number(salaryData || 0);
-  const money = { tuitions, serviceCharges, expenses, monthlySalaries };
+  const money = { tuitions, serviceCharges, expenses };
+  const prevKey = shiftMonth(selectedMonth, -1);
   const activeTuitions = tuitions.filter((t) => t.status !== "cancelled");
-  const base = computeSchoolBase({ students, contracts, classes, teachers: teachersCount ?? 0, payroll: monthlySalaries, today });
+  const base = computeSchoolBase({ students, contracts, classes, teachers: teachersCount ?? 0, payroll: Number(activePayroll.data ?? 0), today });
 
   return {
     hasData: students.length > 0 || (tuitionsWithValue ?? 0) > 0,
-    current: computeMonthValues({ ...money, year, month }),
-    previous: computeMonthValues({ ...money, year: prev.year, month: prev.month }),
+    current: computeMonthValues({ ...money, monthlySalaries: payrollOf(payrollWindow, selectedMonth), year, month }),
+    previous: computeMonthValues({ ...money, monthlySalaries: payrollOf(payrollWindow, prevKey), year: prev.year, month: prev.month }),
     // Definição única (delinquency.ts): vencido e não pago ÷ vencido, data de hoje em São Paulo, sem canceladas e sem
     // bolsa 100%. Sem nada vencido: "Sem histórico de cobrança".
     delinquencyMonth: computeDelinquency(activeTuitions, monthWindow(year, month), today),
@@ -251,7 +256,7 @@ function MonthValuesView({ month, kind, data }: { month: string; kind: MonthKind
           </div>
           {closed ? (
             <p className="text-sm mt-2">
-              <Change value={percentChange(cur.result, prev.result)} higherIsBetter suffix={`vs ${prevName} (salário atual)`} />
+              <Change value={percentChange(cur.result, prev.result)} higherIsBetter suffix={`vs ${prevName}`} />
             </p>
           ) : (
             <>
@@ -345,16 +350,16 @@ function SummaryTable({ month, closed, cur, prev, projected }: { month: string; 
     expenses: Math.max(cur.expensesLaunched, prev.otherExpensesPaid),
     result: projected,
   };
-  // Colunas de mês passado usam o salário atual (não há histórico de salário por mês).
-  const columns: { header: string; values: Record<Line["key"], number>; pastSalary: boolean }[] = closed
+  // Cada coluna usa a folha do PRÓPRIO mês (regra mensal, D6): não há mais nota de "salário atual".
+  const columns: { header: string; values: Record<Line["key"], number> }[] = closed
     ? [
-        { header: name, values: realized(cur), pastSalary: true },
-        { header: prevName, values: realized(prev), pastSalary: true },
+        { header: name, values: realized(cur) },
+        { header: prevName, values: realized(prev) },
       ]
     : [
-        { header: "Até agora", values: realized(cur), pastSalary: false },
-        { header: "Previsto no mês", values: forecast, pastSalary: false },
-        { header: `${prevName} fechado`, values: realized(prev), pastSalary: true },
+        { header: "Até agora", values: realized(cur) },
+        { header: "Previsto no mês", values: forecast },
+        { header: `${prevName} fechado`, values: realized(prev) },
       ];
 
   return (
@@ -397,9 +402,6 @@ function SummaryTable({ month, closed, cur, prev, projected }: { month: string; 
                   {columns.map((c) => (
                     <td key={c.header} className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
                       {formatCurrency(c.values[l.key])}
-                      {l.key === "salaries" && c.pastSalary && (
-                        <span className="block text-xs font-normal text-muted-foreground">salário atual</span>
-                      )}
                     </td>
                   ))}
                   {closed && (
@@ -415,7 +417,7 @@ function SummaryTable({ month, closed, cur, prev, projected }: { month: string; 
         <p className="text-xs text-muted-foreground mt-3">
           Recebido e despesas pagas pela data do pagamento.
           {!closed && " Previsto pela data de vencimento; outras despesas previstas = a maior entre as lançadas no mês e as do mês anterior fechado."}{" "}
-          Não há histórico de salário por mês: meses passados usam o salário atual.
+          Salários: a folha de cada mês, pela data de inativação do professor.
         </p>
       </CardContent>
     </Card>
@@ -435,7 +437,7 @@ function SchoolBaseBlock({ base }: { base: SchoolBase }) {
       value: base.activeContracts,
       detail: `${plural(base.activeStudentsWithoutContract, "aluno ativo", "alunos ativos")} sem contrato ativo`,
     },
-    { label: "Professores", value: base.teachers, detail: `Folha atual ${formatCurrency(base.payroll)}` },
+    { label: "Professores", value: base.teachers, detail: `Folha dos ativos ${formatCurrency(base.payroll)}` },
     {
       label: "Turmas",
       value: base.classes,

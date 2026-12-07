@@ -187,7 +187,7 @@ describe("Alunos, professores, master e 2FA", () => {
     const teachers = [["Docente Um", "active"], ["Docente Dois", "inactive"]].map(([full_name, status], i) => ({ id: `${i}`, full_name, status, email: "d@exemplo.test", salary: 1, hire_date: "2020-01-01" }));
     router(<TeacherTable teachers={teachers as never} onEdit={noop} onDelete={noop} searchTerm="" onSearchChange={noop} />);
     expect(inRow("Docente Um", "Ativo")).toBe("sucesso");
-    expect(inRow("Docente Dois", "Inativo")).toBe("neutro");
+    expect(inRow("Docente Dois", "Inativo (sem data)")).toBe("neutro");
   });
 
   it("painel master: Ativa e Suspensa", async () => {

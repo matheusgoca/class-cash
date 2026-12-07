@@ -15,10 +15,11 @@
  *         professor de matéria dá um nº diferente de aulas por turma.
  *       Preenchimento parcial (só algumas turmas com horas) cai no split
  *       igual, pra não fazer conta com dado incompleto.
- *     Só professor com status 'active' gera custo (mesma regra da folha do
- *     Dashboard, RPC get_active_teachers_salary_sum). Não há data de inativação,
- *     então o inativo não conta em mês nenhum. A parte da folha que não chega a
- *     turma nenhuma é calculada por `unassignedSalary`.
+ *     Quem gera custo no mês é decidido por `teacherInPayroll` (payroll.ts), a regra
+ *     mensal da folha (D6): ativo sempre; inativo só no mês anterior ao dia 1 da
+ *     data de inativação; inativo sem data, nunca. É o espelho da função SQL que o
+ *     Dashboard usa (get_payroll_by_month). A parte da folha que não chega a turma
+ *     nenhuma é calculada por `unassignedSalary`.
  *  2. Despesas — uma despesa com `class_id` preenchido é custo direto
  *     daquela turma. Uma despesa geral (class_id nulo) é rateada conforme
  *     `allocation_method` da categoria:
@@ -26,6 +27,8 @@
  *       - 'per_class'   → dividido igualmente entre todas as turmas ativas
  *       - 'per_student' → dividido proporcionalmente por aluno matriculado
  */
+
+import { teacherInPayroll } from './payroll';
 
 export interface ClassCostClassInput {
   id: string;
@@ -36,8 +39,10 @@ export interface ClassCostTeacherAssignment {
   classId: string;
   teacherId: string;
   salary: number;
-  /** teachers.status; só 'active' gera custo. Obrigatório para nenhuma tela esquecer o filtro. */
+  /** teachers.status. Obrigatório (com inactiveSince) para nenhuma tela esquecer o filtro da folha. */
   teacherStatus: string | null;
+  /** teachers.inactive_since ('YYYY-MM-DD'); vazio para ativo e para o inativo antigo, sem data. */
+  inactiveSince: string | null;
   weeklyHours?: number | null;
 }
 
@@ -60,7 +65,9 @@ export interface ClassCostResult {
 export function computeClassCosts(
   classes: ClassCostClassInput[],
   teacherAssignments: ClassCostTeacherAssignment[],
-  expenses: ClassCostExpenseInput[]
+  expenses: ClassCostExpenseInput[],
+  /** Mês da folha, 'yyyy-MM': o mesmo do seletor da tela. */
+  month: string,
 ): ClassCostResult {
   const salaryCost: Record<string, number> = {};
   const expenseCost: Record<string, number> = {};
@@ -72,7 +79,7 @@ export function computeClassCosts(
   // 1. Salário — cada professor divide seu salário entre as turmas em que dá aula
   const assignmentsByTeacher: Record<string, ClassCostTeacherAssignment[]> = {};
   for (const a of teacherAssignments) {
-    if (a.teacherStatus !== 'active') continue;
+    if (!teacherInPayroll(a.teacherStatus, a.inactiveSince, month)) continue;
     (assignmentsByTeacher[a.teacherId] ??= []).push(a);
   }
 
@@ -126,7 +133,7 @@ export function computeClassCosts(
 }
 
 /**
- * "Salários sem turma": folha total dos professores ativos (RPC get_active_teachers_salary_sum, a mesma do Dashboard)
+ * "Salários sem turma": folha do mês (RPC get_payroll_by_month, a mesma do Dashboard)
  * menos o salário já rateado nas turmas exibidas. Entra aqui o professor ativo sem vínculo com turma e qualquer salário
  * ativo não alocado a uma turma da tabela. Por ser a diferença, turmas + esta linha fecham com a folha do Dashboard.
  * Arredondado em centavos (o rateio gera dízima) e nunca negativo.

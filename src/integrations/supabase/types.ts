@@ -1252,6 +1252,7 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          inactive_since: string | null
           phone: string | null
           salary: number | null
           school_id: string | null
@@ -1264,6 +1265,7 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          inactive_since?: string | null
           phone?: string | null
           salary?: number | null
           school_id?: string | null
@@ -1276,6 +1278,7 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          inactive_since?: string | null
           phone?: string | null
           salary?: number | null
           school_id?: string | null
@@ -1452,6 +1455,10 @@ export type Database = {
       generate_daily_notifications: {
         Args: { p_now?: string }
         Returns: number
+      }
+      get_payroll_by_month: {
+        Args: { p_school_id: string; p_from: string; p_to: string }
+        Returns: { month: string; payroll: number }[]
       }
       get_active_teachers_salary_sum: {
         Args: { p_school_id: string }

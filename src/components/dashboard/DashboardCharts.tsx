@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency } from "@/lib/calculations";
 import { buildCashTrend } from "@/lib/cashTrend";
+import { fetchPayrollByMonth } from "@/lib/payroll";
 import { todaySaoPaulo } from "@/lib/dateUtils";
 import { analysisMonths, formatThousands, occupancyBars, type OccupancyBar } from "@/lib/dashboardAnalysis";
 import { monthBounds } from "@/lib/classRevenue";
@@ -57,7 +58,7 @@ export function DashboardCharts({ selectedMonth }: { selectedMonth: string }) {
         enrollments,
         studentRows,
         tuitions,
-        { data: totalSalaryData },
+        payrollByMonth,
         expenses,
         serviceCharges,
       ] = await Promise.all([
@@ -73,8 +74,8 @@ export function DashboardCharts({ selectedMonth }: { selectedMonth: string }) {
         paidSince("tuitions", "final_amount, amount, status, due_date, paid_date", "mensalidades pagas em 6 meses"),
         // teachers.salary é restrito a admin/financial no RLS — o Dashboard é
         // aberto a qualquer role, então usamos uma função que só retorna o
-        // agregado, sem expor salário individual.
-        db.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId }),
+        // agregado por mês (regra mensal, D6), sem expor salário individual.
+        fetchPayrollByMonth(db, schoolId, months[0].key, months[months.length - 1].key),
         paidSince("expenses", "amount, status, due_date, paid_date", "despesas pagas em 6 meses"),
         // Serviços pagos (bloco F2): o cartão "Receita Recebida" soma serviços, então o gráfico também soma.
         paidSince("service_charges", "amount, status, due_date, paid_date", "serviços pagos em 6 meses"),
@@ -96,12 +97,12 @@ export function DashboardCharts({ selectedMonth }: { selectedMonth: string }) {
 
       // ── 2. Receita x custo por mês do pagamento (6 meses fechados) ────
       // Mesma conta do Saldo Realizado do cartão (calculateMonthlyBalance): mensalidades + serviços pagos, menos salários e despesas.
-      // Salário não tem histórico mês a mês: o total atual se repete (como no cartão).
+      // Salário: a folha de cada mês, pela regra mensal (payroll.ts), a mesma do cartão.
       const trend = buildCashTrend(months, {
         tuitions,
         serviceCharges,
         expenses,
-        monthlySalaries: Number(totalSalaryData || 0),
+        payrollByMonth,
       });
       setMonthlyTrend(trend);
     } catch (err) {
@@ -226,7 +227,7 @@ export function DashboardCharts({ selectedMonth }: { selectedMonth: string }) {
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Não há histórico de salário por mês: os meses passados usam o salário atual. Receita = mensalidades e serviços pagos no
+        Salários: a folha de cada mês, pela data de inativação do professor. Receita = mensalidades e serviços pagos no
         mês; custo = salários + despesas pagas no mês.
       </p>
     </div>

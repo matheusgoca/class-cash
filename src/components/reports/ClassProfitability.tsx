@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { computeClassCosts, unassignedSalary } from "@/lib/classCost";
+import { fetchPayrollByMonth, payrollOf } from "@/lib/payroll";
 import { formatDecimal, formatMoney } from "@/lib/format";
 import { useMediaQuery, NARROW_QUERY } from "@/hooks/use-media-query";
 import { computeClassReceivedRevenue, monthBounds, type ReceivedTuition } from "@/lib/classRevenue";
@@ -65,12 +66,12 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
         studentRows,
         expensesData,
         serviceCharges,
-        { data: payroll, error: payrollErr },
+        payrollByMonth,
       ] = await Promise.all([
         // Classes with embedded teacher salary info
         (supabase as any)
           .from("classes")
-          .select(`id, name, level, class_teachers ( teacher_id, weekly_hours, teachers ( salary, status ) )`)
+          .select(`id, name, level, class_teachers ( teacher_id, weekly_hours, teachers ( salary, status, inactive_since ) )`)
           .eq("school_id", schoolId),
         // Paid tuitions joined to class via contracts — só o mês corrente,
         // pra bater com o salário (mensal) usado no custo. Listas paginadas (fetchAllRows): sem o corte de 1.000 linhas.
@@ -121,12 +122,11 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
               .lte("paid_date", monthEnd),
           { label: "serviços pagos no mês" },
         ),
-        // Folha dos professores ativos: a mesma função que o Dashboard desconta.
-        supabase.rpc("get_active_teachers_salary_sum", { p_school_id: schoolId! }),
+        // Folha do mês do seletor, pela regra mensal (D6): a mesma função que o Dashboard desconta.
+        fetchPayrollByMonth(supabase, schoolId!, selectedMonth, selectedMonth),
       ]);
 
       if (classErr) throw classErr;
-      if (payrollErr) throw payrollErr;
       if (checkRowCap("turmas", classes)) {
         setIncomplete(true);
         return;
@@ -160,6 +160,7 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
             teacherId: ct.teacher_id,
             salary: Number(ct.teachers?.salary || 0),
             teacherStatus: ct.teachers?.status ?? null,
+            inactiveSince: ct.teachers?.inactive_since ?? null,
             weeklyHours: ct.weekly_hours ?? null,
           }))
       );
@@ -178,11 +179,12 @@ export function ClassProfitability({ selectedMonth }: { selectedMonth: string })
       const { salaryCost, expenseCost, totalCost, unallocatedSchoolCost } = computeClassCosts(
         classInputs,
         teacherAssignments,
-        expenseInputs
+        expenseInputs,
+        selectedMonth,
       );
       setUnallocatedCost(unallocatedSchoolCost);
       setUnassignedSalaries(
-        unassignedSalary(Number(payroll || 0), salaryCost, classInputs.map((c: { id: string }) => c.id)),
+        unassignedSalary(payrollOf(payrollByMonth, selectedMonth), salaryCost, classInputs.map((c: { id: string }) => c.id)),
       );
 
       const result: ClassRow[] = (classes || []).map((cls: any) => {
