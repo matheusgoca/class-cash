@@ -36,6 +36,8 @@ const reativar = async () => {
   const buttons = row.querySelectorAll('button');
   await user.click(buttons[buttons.length - 1] as HTMLElement);
   await user.click(await screen.findByText('Reativar'));
+  // Reativar também pede confirmação (#112): o menu fecha e o diálogo abre.
+  await user.click(await screen.findByRole('button', { name: 'Reativar contrato' }));
 };
 
 describe('ContractTable: reativar revalida a sobreposição (bloco C2)', () => {
@@ -52,5 +54,19 @@ describe('ContractTable: reativar revalida a sobreposição (bloco C2)', () => {
     overlapRows = [];
     await reativar();
     await waitFor(() => expect(calls).toContain('contracts.update'));
+  });
+});
+
+describe('ContractTable: reativar abre a confirmação com o menu fechado (#112)', () => {
+  it('escolher Reativar: o menu some e o diálogo aparece, sem gravar antes de confirmar', async () => {
+    const user = userEvent.setup();
+    render(<ContractTable data={[suspenso] as never} loading={false} onEdit={vi.fn()} onRefresh={vi.fn()} />);
+    const row = screen.getByText('Ana').closest('tr') as HTMLElement;
+    const buttons = row.querySelectorAll('button');
+    await user.click(buttons[buttons.length - 1] as HTMLElement);
+    await user.click(await screen.findByText('Reativar'));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Reativar contrato?');
+    await waitFor(() => expect(screen.queryAllByRole('menuitem')).toHaveLength(0));
+    expect(calls).not.toContain('contracts.update');
   });
 });

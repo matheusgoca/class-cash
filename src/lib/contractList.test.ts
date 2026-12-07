@@ -132,11 +132,19 @@ describe("faixa de Rematrícula (mesma definição do painel anterior)", () => {
 
 describe("ações do menu por estado", () => {
   const today = "2026-12-07";
-  it("vigente/agendado: editar, gerar, suspender, cancelar; suspenso: editar, reativar, cancelar; encerrado e cancelado: editar", () => {
+  it("Vigente: editar, gerar mensalidades, suspender e cancelar", () => {
     expect(actionsFor(c({}), today)).toEqual(["edit", "generate", "suspend", "cancel"]);
-    expect(actionsFor(c({ start_date: "2027-01-01", end_date: "2027-12-31" }), today)).toEqual(["edit", "generate", "suspend", "cancel"]);
-    expect(actionsFor(c({ status: "suspended" }), today)).toEqual(["edit", "reactivate", "cancel"]);
+  });
+  it("Agendado: só editar e cancelar (sem suspender)", () => {
+    expect(actionsFor(c({ start_date: "2027-01-01", end_date: "2027-12-31" }), today)).toEqual(["edit", "cancel"]);
+  });
+  it("Encerrado: só editar", () => {
     expect(actionsFor(c({ end_date: "2026-11-30" }), today)).toEqual(["edit"]);
+  });
+  it("Suspenso: editar, reativar e cancelar", () => {
+    expect(actionsFor(c({ status: "suspended" }), today)).toEqual(["edit", "reactivate", "cancel"]);
+  });
+  it("Cancelado: só editar", () => {
     expect(actionsFor(c({ status: "cancelled" }), today)).toEqual(["edit"]);
   });
 });

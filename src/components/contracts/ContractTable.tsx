@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/base/StatusBadge";
@@ -56,6 +56,11 @@ const CONFIRMATIONS = {
     effect: "A suspensão não altera as mensalidades deste contrato.",
     action: "Suspender contrato",
   },
+  active: {
+    title: "Reativar contrato?",
+    effect: "O contrato volta a ficar ativo e as mensalidades não mudam. Para criar as que faltam, use \"Gerar mensalidades\" no menu.",
+    action: "Reativar contrato",
+  },
 } as const;
 
 interface ContractTableProps {
@@ -76,6 +81,20 @@ export function ContractTable({ data, loading, onEdit, onRefresh, today = todayS
   const { schoolId } = useSchool();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [pending, setPending] = useState<{ contract: ContractData; status: keyof typeof CONFIRMATIONS } | null>(null);
+  // Menu controlado: a ação com confirmação fecha o menu e o diálogo só abre quando o menu terminou de sair da tela
+  // (onCloseAutoFocus, depois da animação), para as opções do menu não ficarem visíveis por trás da sobreposição.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const queued = useRef<{ contract: ContractData; status: keyof typeof CONFIRMATIONS } | null>(null);
+  const confirm = (contract: ContractData, status: keyof typeof CONFIRMATIONS) => {
+    queued.current = { contract, status };
+    setMenuFor(null);
+  };
+  const openQueued = (e: Event) => {
+    if (!queued.current) return;
+    e.preventDefault(); // o foco vai para o diálogo, não de volta ao botão "…"
+    setPending(queued.current);
+    queued.current = null;
+  };
 
   const handleStatusChange = async (contract: ContractData, newStatus: "active" | "suspended" | "cancelled") => {
     try {
@@ -142,13 +161,13 @@ export function ContractTable({ data, loading, onEdit, onRefresh, today = todayS
     const name = c.student_name;
     const acts = actionsFor(c, today);
     return (
-      <DropdownMenu>
+      <DropdownMenu open={menuFor === raw.id} onOpenChange={(open) => setMenuFor(open ? raw.id : null)}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="h-11 w-11 p-0" aria-label={`Ações do contrato de ${name}`}>
             {actionLoading === raw.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" onCloseAutoFocus={openQueued}>
           {acts.includes("edit") && (
             <DropdownMenuItem className="min-h-11" onClick={() => onEdit(raw)}>
               <Edit className="mr-2 h-4 w-4" />
@@ -162,19 +181,19 @@ export function ContractTable({ data, loading, onEdit, onRefresh, today = todayS
             </DropdownMenuItem>
           )}
           {acts.includes("suspend") && (
-            <DropdownMenuItem className="min-h-11" onClick={() => setPending({ contract: raw, status: "suspended" })}>
+            <DropdownMenuItem className="min-h-11" onSelect={() => confirm(raw, "suspended")}>
               <Pause className="mr-2 h-4 w-4" />
               Suspender
             </DropdownMenuItem>
           )}
           {acts.includes("reactivate") && (
-            <DropdownMenuItem className="min-h-11" onClick={() => handleStatusChange(raw, "active")}>
+            <DropdownMenuItem className="min-h-11" onSelect={() => confirm(raw, "active")}>
               <Play className="mr-2 h-4 w-4" />
               Reativar
             </DropdownMenuItem>
           )}
           {acts.includes("cancel") && (
-            <DropdownMenuItem className="min-h-11 text-destructive" onClick={() => setPending({ contract: raw, status: "cancelled" })}>
+            <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => confirm(raw, "cancelled")}>
               <X className="mr-2 h-4 w-4" />
               Cancelar
             </DropdownMenuItem>

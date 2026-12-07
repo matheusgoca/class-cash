@@ -213,8 +213,10 @@ export type ContractAction = "edit" | "generate" | "suspend" | "reactivate" | "c
 export function actionsFor(c: ListContract, today: string): ContractAction[] {
   switch (contractKind(c, today)) {
     case "vigente":
-    case "agendado":
       return ["edit", "generate", "suspend", "cancel"];
+    case "agendado":
+      // Contrato que ainda não começou: só editar ou cancelar (sem suspender, decisão do PM no #112).
+      return ["edit", "cancel"];
     case "suspenso":
       return ["edit", "reactivate", "cancel"];
     case "encerrado":
