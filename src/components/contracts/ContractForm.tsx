@@ -20,7 +20,7 @@ import { ContractAmountsDialog } from "@/components/contracts/ContractAmountsDia
 import { amountsChanged, type AmountsResult } from "@/lib/contractAmounts";
 import { fetchOverlappingContract, needsOverlapCheck, overlapMessage } from "@/lib/contractOverlap";
 import { generateTuitions } from "@/lib/generateTuitions";
-import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { CONTRACT_AMOUNTS_ERRORS, getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { toDateStr } from "@/lib/dateUtils";
 import { nextTerm } from "@/lib/renewal";
 
@@ -268,9 +268,20 @@ export function ContractForm({ contract, onSubmit, onCancel }: ContractFormProps
         if (error) throw error;
         setPendingAmounts(null);
 
-        // If status changed to active, generate missing tuitions
+        // Contrato ativo: gera as mensalidades que faltam. O contrato já foi salvo; se esta etapa falhar, o usuário
+        // precisa saber (antes o erro era ignorado e a tela dizia "sucesso").
         if (data.status === 'active') {
-          await generateTuitions(contract.id);
+          const { error: genError } = await generateTuitions(contract.id);
+          if (genError) {
+            setPendingAmounts(null);
+            toast({
+              title: "Contrato salvo, mensalidades não geradas",
+              description: `${getFriendlyErrorMessage(new Error(genError), "Erro ao gerar mensalidades")} Use "Gerar mensalidades" no menu do contrato para tentar de novo.`,
+              variant: "destructive",
+            });
+            onSubmit();
+            return;
+          }
         }
 
         toast({ title: "Sucesso", description: "Contrato atualizado com sucesso" });
@@ -307,7 +318,8 @@ export function ContractForm({ contract, onSubmit, onCancel }: ContractFormProps
       onSubmit();
     } catch (error: any) {
       console.error('Error saving contract:', error);
-      toast({ title: "Erro", description: error.message ?? "Erro ao salvar contrato", variant: "destructive" });
+      // NOT_ALLOWED aqui vem do update_contract_amounts (valor/desconto): mensagem de contrato, não a das preferências.
+      toast({ title: "Erro", description: getFriendlyErrorMessage(error, "Erro ao salvar contrato", CONTRACT_AMOUNTS_ERRORS), variant: "destructive" });
     } finally {
       setLoading(false);
     }

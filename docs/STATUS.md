@@ -76,6 +76,17 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 07/12: dívidas abertas no PR 5 (Contratos no padrão), não implementar sem decisão do PM
+
+- **Edição de contrato não é atômica.** Valor/desconto vão pelo RPC `update_contract_amounts`; os demais campos por `update` direto; depois `generateTuitions`. Se a 2ª ou a 3ª etapa falhar, o valor já mudou. Desde o PR 5 o erro de cada etapa aparece ao usuário (antes o de `generateTuitions` era ignorado). Fechar pede uma RPC única (migration).
+- **Suspender e reativar pelo menu não conferem linhas afetadas.** Sem permissão, o RLS devolve zero linhas sem erro e a tela diria "sucesso". Hoje só admin e financeiro abrem a tela (mesma regra do RLS), então não ocorre na prática.
+- **Reativar pelo menu não gera as mensalidades que faltam** (o formulário gera). Avaliar se reativar deve gerar.
+- **Agendado oferece "Suspender"** (mesmas ações do vigente). Confirmar com o PM se faz sentido suspender contrato que ainda não começou.
+- **`NOT_ALLOWED` é código genérico** de vários RPCs e o mapa padrão traduz como preferências de notificação. Tela nova que chame RPC com `NOT_ALLOWED` deve passar `overrides` em `getFriendlyErrorMessage`.
+- **"Encerrado" é só derivado na tela**: o status gravado continua `active` depois do fim (dívida de 02/12, "Status do contrato não muda quando ele termina").
+- O `test:dates` do PR 5 teve falhas intermitentes em 2 das 17 datas: `Tuitions.parity.test.tsx`, `Renewal.test.tsx`, `Reports.summary.test.tsx` e 2 testes de `ContractTable.status.test.tsx` (menus e diálogos do Radix com `userEvent`). Todos passam isolados, 3 de 3 nas mesmas datas: é a instabilidade sob carga da dívida P2, que agora alcança também esses arquivos.
+- A faixa de Rematrícula manteve a definição do painel anterior (ativos com fim até hoje + 90 dias, inclusive os que já terminaram; renovação cancelada não conta), agora com a data de São Paulo em vez da do navegador.
+
 ## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
 
 - Status do contrato não muda quando ele termina.
@@ -85,7 +96,7 @@
 - O servidor da renegociação aceita qualquer mensalidade aberta do aluno, não só "todas as atrasadas" que a tela envia.
 - Aviso de multa na renegociação sem verificação visual (só teste automatizado).
 - `rodada3_matrix.sql` teve os valores ajustados e não foi reexecutada.
-- Mudar o valor do contrato mostra a mensagem de permissão no lugar errado (`update_contract_amounts` levanta `NOT_ALLOWED`, traduzido como preferências de notificação). Corrigir no PR de layout de Contratos.
+- ✅ Resolvida no PR 5 (Contratos no padrão): a edição do valor mostra "Seu perfil não tem permissão para alterar o valor de contratos desta escola" (`CONTRACT_AMOUNTS_ERRORS` em `friendlyError.ts`, passado como `overrides`); antes a tela mostrava o código cru. O servidor já validava o papel (admin/financeiro da escola ou master), igual à rota e ao RLS de `contracts`.
 - Achado no #96: `service_charges` e `student_services` seguem com exclusão em cascata a partir do aluno; a barreira é só do app (`studentLinks.ts`). Fechar pede migration.
 - A importação de turmas sem capacidade e o valor padrão da coluna `classes.max_capacity` ainda gravam capacidade 30 (mudar o padrão da coluna pede migration).
 - O formulário de turma mantém o limite de 50 de capacidade.

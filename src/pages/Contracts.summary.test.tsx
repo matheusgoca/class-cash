@@ -42,16 +42,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const text = (testId: string) => (screen.getByTestId(testId).textContent ?? "").replace(/\s/g, " ");
+// Cartão (KpiCard) pelo rótulo: o texto inteiro do botão, sem espaços duplicados.
+const card = (label: string) => (screen.getByText(label).closest("button")?.textContent ?? "").replace(/\s/g, " ");
 
 describe("Contratos: cartões por vigência", () => {
-  it("Ativos e receita mensal só dos em vigor hoje; Agendados à parte; Total sem receita", async () => {
+  it("Vigentes e receita só dos em vigor hoje; Agendados com a receita futura; encerrado fora dos cartões", async () => {
     render(
       <MemoryRouter>
         <Contracts />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(text("contracts-card-total")).toBe("Total4"));
-    expect(text("contracts-card-active")).toBe("Ativos1R$ 500,00receita mensalAgendados: 1 contrato (início futuro)");
+    await waitFor(() => expect(card("Vigentes hoje")).toContain("1"));
+    expect(card("Vigentes hoje")).toBe("Vigentes hoje1contratos em vigor em 15/11/2026");
+    expect(card("Receita mensal vigente")).toBe("Receita mensal vigenteR$ 500,00soma do valor final dos vigentes");
+    expect(card("Agendados")).toBe("Agendados1R$ 600,00 de receita mensal futura");
+    expect(card("Suspensos / cancelados")).toBe("Suspensos / cancelados1 / 0contratos pausados e cancelados");
   });
 });
