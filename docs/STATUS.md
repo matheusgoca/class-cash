@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-06 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108 e o #110 mergeados; baseline do CI em 1222 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-07 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110 e o #112 mergeados; baseline do CI em 1260 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,6 +15,7 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
 ## 06/12: decisão do PM, folha mensal com regra única no banco (#110)
@@ -76,15 +77,22 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 07/12: dívidas abertas no PR 5 (Contratos no padrão), não implementar sem decisão do PM
+## 07/12: decisões do PM, Contratos (#112)
+
+- **Status derivado do contrato** pela função de vigência do #93 (`contractVigency.ts`), com "hoje" de São Paulo: **Vigente** (ativo e hoje dentro do período), **Agendado** (ativo com início depois de hoje), **Encerrado** (ativo com fim antes de hoje). **Suspenso** e **Cancelado** são os status gravados. Regra em `contractKind` (`src/lib/contractList.ts`); não criar outra.
+- **"Encerrado" existe só derivado**: o status gravado continua `active` depois do fim.
+- Selos: Vigente sucesso, Agendado informativo, Encerrado neutro, Suspenso atenção, **Cancelado neutro**, Bolsa 100% bolsa.
+- **D2 aplicada**: o formulário não oferece "Cancelado"; cancelar e suspender só pelo menu "…", com confirmação que diz o que acontece com as mensalidades (reativar também confirma). Cancelar só pela RPC `cancel_contract`.
+- **Agendado não oferece Suspender**: no menu, só Editar e Cancelar. Vigente: Editar, Gerar mensalidades, Suspender, Cancelar; Suspenso: Editar, Reativar, Cancelar; Encerrado e Cancelado: Editar (`actionsFor`).
+
+## 07/12: dívidas abertas no #112 (Contratos), não implementar sem decisão do PM
 
 - **Edição de contrato não é atômica.** Valor/desconto vão pelo RPC `update_contract_amounts`; os demais campos por `update` direto; depois `generateTuitions`. Se a 2ª ou a 3ª etapa falhar, o valor já mudou. Desde o PR 5 o erro de cada etapa aparece ao usuário (antes o de `generateTuitions` era ignorado). Fechar pede uma RPC única (migration).
 - **Suspender e reativar pelo menu não conferem linhas afetadas.** Sem permissão, o RLS devolve zero linhas sem erro e a tela diria "sucesso". Hoje só admin e financeiro abrem a tela (mesma regra do RLS), então não ocorre na prática.
 - **Reativar pelo menu não gera as mensalidades que faltam** (o formulário gera). Avaliar se reativar deve gerar.
-- **Agendado oferece "Suspender"** (mesmas ações do vigente). Confirmar com o PM se faz sentido suspender contrato que ainda não começou.
 - **`NOT_ALLOWED` é código genérico** de vários RPCs e o mapa padrão traduz como preferências de notificação. Tela nova que chame RPC com `NOT_ALLOWED` deve passar `overrides` em `getFriendlyErrorMessage`.
 - **"Encerrado" é só derivado na tela**: o status gravado continua `active` depois do fim (dívida de 02/12, "Status do contrato não muda quando ele termina").
-- O `test:dates` do PR 5 teve falhas intermitentes em 2 das 17 datas: `Tuitions.parity.test.tsx`, `Renewal.test.tsx`, `Reports.summary.test.tsx` e 2 testes de `ContractTable.status.test.tsx` (menus e diálogos do Radix com `userEvent`). Todos passam isolados, 3 de 3 nas mesmas datas: é a instabilidade sob carga da dívida P2, que agora alcança também esses arquivos.
+- **P1, tratar no próximo PR: `npm run test:dates` instável sob carga.** Rodando a suíte em paralelo nas datas de borda, testes com menus e diálogos do Radix e `userEvent` falham de vez em quando em datas diferentes e passam isolados nas mesmas datas: `Renewal.test.tsx`, `BatchRenewalDialog.test.tsx`, `Tuitions.parity.test.tsx`, `Reports.summary.test.tsx` e `ContractTable.status.test.tsx`. Na última rodada do #112 as 17 datas passaram, mas a instabilidade segue. Investigar tempo dos `findBy`/`waitFor`, timers e paralelismo do `test:dates`.
 - A faixa de Rematrícula manteve a definição do painel anterior (ativos com fim até hoje + 90 dias, inclusive os que já terminaram; renovação cancelada não conta), agora com a data de São Paulo em vez da do navegador.
 
 ## Dívidas abertas em 02/12 (registradas, não implementar sem decisão do PM)
@@ -150,7 +158,7 @@
 | `src/lib/billingStrip.ts` | os quatro totais da cobrança | `isDelinquent` de `delinquency.ts`, `getTuitionValue` |
 
 **Dívida nova:**
-- **P2 — testes instáveis sob carga em `Renewal.test.tsx` e `BatchRenewalDialog.test.tsx`.** No `npm run test:dates` (a suíte roda 13 vezes em paralelo) falham de vez em quando em datas diferentes; isolados, passam sempre nas mesmas datas. Indício de timeout ou espera de `userEvent` apertada sob CPU alta, não de dependência da data. Investigar (tempo dos `findBy`/`waitFor`, timers) antes que apareça no CI.
+- **Subiu para P1 em 07/12 (ver dívidas do #112). Era: P2 — testes instáveis sob carga em `Renewal.test.tsx` e `BatchRenewalDialog.test.tsx`.** No `npm run test:dates` (a suíte roda 13 vezes em paralelo) falham de vez em quando em datas diferentes; isolados, passam sempre nas mesmas datas. Indício de timeout ou espera de `userEvent` apertada sob CPU alta, não de dependência da data. Investigar (tempo dos `findBy`/`waitFor`, timers) antes que apareça no CI.
 
 ## 01/12: o que ficou para a próxima sessão
 
