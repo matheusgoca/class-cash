@@ -66,3 +66,13 @@ export const EDGE_DATES = [
   "2028-03-01T01:00:00Z", // 22h de 29/02/2028 em São Paulo (bissexto)
   "2027-01-01T01:30:00Z", // 22h30 de 31/12 em São Paulo (virada de ano)
 ];
+
+/**
+ * Processos do Vitest no test:dates: metade dos núcleos (mínimo 1). Com o padrão (núcleos − 1) os testes com jsdom e
+ * userEvent disputam CPU e estouram o tempo com a máquina ocupada (P1 de 07/12). TEST_DATES_WORKERS sobrescreve.
+ */
+export function datesWorkers(env, cores) {
+  const fromEnv = Number(env);
+  if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
+  return Math.max(1, Math.floor(cores / 2));
+}

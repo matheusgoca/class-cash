@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolve } from "node:path";
-import { buildVitestCommand, classifyRun, finalMessage, relativeTestFile } from "./test-dates-lib.mjs";
+import { buildVitestCommand, classifyRun, datesWorkers, finalMessage, relativeTestFile } from "./test-dates-lib.mjs";
 
 const CONFIG = "scripts/test-dates/vitest.dates.config.ts";
 
@@ -44,5 +44,18 @@ describe("test:dates: causa da falha", () => {
 describe("test:dates: nome do arquivo com falha", () => {
   it("relativo à raiz, com barras normais", () => {
     expect(relativeTestFile(resolve("src/lib/a.test.ts"), process.cwd())).toBe("src/lib/a.test.ts");
+  });
+});
+
+describe("test:dates: concorrência", () => {
+  it("metade dos núcleos, no mínimo 1", () => {
+    expect(datesWorkers(undefined, 8)).toBe(4);
+    expect(datesWorkers(undefined, 3)).toBe(1);
+    expect(datesWorkers(undefined, 1)).toBe(1);
+  });
+  it("TEST_DATES_WORKERS sobrescreve; valor inválido é ignorado", () => {
+    expect(datesWorkers("2", 8)).toBe(2);
+    expect(datesWorkers("0", 8)).toBe(4);
+    expect(datesWorkers("abc", 8)).toBe(4);
   });
 });
