@@ -8,6 +8,8 @@ import { useToast } from '@/hooks/use-toast';
 import { AddServiceChargeDialog } from '@/components/services/AddServiceChargeDialog';
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { format } from 'date-fns';
+import { chargeKind, KIND_LABEL, type ChargeKind } from '@/lib/serviceList';
+import { todaySaoPaulo } from '@/lib/dateUtils';
 import { ptBR } from 'date-fns/locale';
 
 interface StudentCharge {
@@ -23,19 +25,9 @@ interface StudentServicesSectionProps {
   schoolId: string;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'Pendente',
-  paid: 'Paga',
-  overdue: 'Atrasada',
-  cancelled: 'Cancelada',
-};
-
-const STATUS_TONES: Record<string, StatusTone> = {
-  pending: 'atencao',
-  paid: 'sucesso',
-  overdue: 'perigo',
-  cancelled: 'neutro',
-};
+// Mesma classificação da tela Serviços (serviceList.ts, função única isTuitionLate): pendente já vencida é "Atrasada",
+// não "Pendente" (antes o cadastro mostrava o status gravado e divergia de Serviços).
+const TONES: Record<ChargeKind, StatusTone> = { paid: 'sucesso', late: 'perigo', upcoming: 'informativo', cancelled: 'neutro' };
 
 export function StudentServicesSection({ studentId, schoolId }: StudentServicesSectionProps) {
   const { toast } = useToast();
@@ -45,7 +37,7 @@ export function StudentServicesSection({ studentId, schoolId }: StudentServicesS
 
   useEffect(() => {
     fetchCharges();
-  }, [studentId]);
+  }, [studentId, schoolId]);
 
   const fetchCharges = async () => {
     setLoading(true);
@@ -53,6 +45,7 @@ export function StudentServicesSection({ studentId, schoolId }: StudentServicesS
       const { data, error } = await (supabase as any)
         .from('service_charges')
         .select('id, amount, due_date, status, school_services(name)')
+        .eq('school_id', schoolId)
         .eq('student_id', studentId)
         .neq('status', 'cancelled')
         .order('due_date', { ascending: false })
@@ -102,9 +95,10 @@ export function StudentServicesSection({ studentId, schoolId }: StudentServicesS
                   venc. {format(new Date(c.due_date + 'T00:00:00'), 'dd/MM/yyyy', { locale: ptBR })}
                 </span>
               </div>
-              <StatusBadge tone={STATUS_TONES[c.status] ?? 'neutro'}>
-                {STATUS_LABELS[c.status] ?? c.status}
-              </StatusBadge>
+              {(() => {
+                const kind = chargeKind(c, todaySaoPaulo());
+                return <StatusBadge tone={TONES[kind]}>{KIND_LABEL[kind]}</StatusBadge>;
+              })()}
             </div>
           ))}
         </div>

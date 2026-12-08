@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { MoreHorizontal, Plus, Search } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ServiceChargeDialogs, type ChargeDialog } from "@/components/services/ServiceChargeDialogs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +21,7 @@ import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { paginate, sortRows } from "@/lib/tableState";
 import {
-  ALL_MONTHS, CHIPS, chargeKind, chargeTotals, dueHint, KIND_LABEL, listScope, matchesChip, matchesFilters, parseChip, serviceStrip, sortDefault,
+  actionsFor, ALL_MONTHS, CHIPS, chargeKind, chargeTotals, dueHint, KIND_LABEL, listScope, matchesChip, matchesFilters, parseChip, serviceStrip, sortDefault,
   type ChargeKind, type FILTER_KEYS, type ListCharge,
 } from "@/lib/serviceList";
 
@@ -45,6 +47,21 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
   const { toast } = useToast();
   const { schoolId } = useSchool();
   const [receiving, setReceiving] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<ChargeDialog>(null);
+  // Menu "…" controlado: o diálogo só abre quando o menu terminou de fechar (onCloseAutoFocus), para as opções do menu
+  // não ficarem visíveis por trás da sobreposição (mesmo padrão de Contratos, #112).
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const queued = useRef<ChargeDialog>(null);
+  const choose = (next: NonNullable<ChargeDialog>) => {
+    queued.current = next;
+    setMenuFor(null);
+  };
+  const openQueued = (e: Event) => {
+    if (!queued.current) return;
+    e.preventDefault();
+    setDialog(queued.current);
+    queued.current = null;
+  };
   const today = todaySaoPaulo();
   const all = month === ALL_MONTHS;
   const chip = parseChip(list.filters.status);
@@ -53,7 +70,7 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
   const hasFilters = Boolean(chip || search || servico);
   const setFilters = (values: Partial<Record<(typeof FILTER_KEYS)[number], string>>) => list.setFilters({ ...values, mes: values.mes ?? month });
 
-  const scope = listScope(rows, month, today).filter((c) => matchesFilters(c, { search, servico }));
+  const scope = listScope(rows, month).filter((c) => matchesFilters(c, { search, servico }));
   const visible = scope.filter((c) => matchesChip(c, chip, today));
   const chips = CHIPS.map((c) => ({ value: c.value, label: c.label, count: scope.filter((x) => matchesChip(x, c.value, today)).length }));
 
@@ -116,12 +133,37 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
       key: "acoes", header: "Ações",
       cell: (c) => {
         const kind = chargeKind(c, today);
-        if (kind !== "late" && kind !== "upcoming") return null;
+        const acts = actionsFor(c, today);
+        if (acts.length === 0) return null;
+        const menuItems = acts.filter((a) => a !== "receive");
         return (
-          <Button type="button" className="h-11" variant={kind === "late" ? "default" : "outline"} disabled={receiving === c.id}
-            aria-label={`Receber ${c.serviceName} de ${c.studentName}`} onClick={() => handleReceive(c)}>
-            Receber
-          </Button>
+          <span className="inline-flex items-center gap-2">
+            {acts.includes("receive") && (
+              <Button type="button" className="h-11" variant={kind === "late" ? "default" : "outline"} disabled={receiving === c.id}
+                aria-label={`Receber ${c.serviceName} de ${c.studentName}`} onClick={() => handleReceive(c)}>
+                Receber
+              </Button>
+            )}
+            {menuItems.length > 0 && (
+              <DropdownMenu open={menuFor === c.id} onOpenChange={(open) => setMenuFor(open ? c.id : null)}>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Mais ações: ${c.serviceName} de ${c.studentName}`}>
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onCloseAutoFocus={openQueued}>
+                  {menuItems.includes("edit") && <DropdownMenuItem className="min-h-11" onSelect={() => choose({ kind: "edit", charge: c })}>Editar</DropdownMenuItem>}
+                  {menuItems.includes("cancel") && (
+                    <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => choose({ kind: "cancel", charge: c })}>Cancelar cobrança</DropdownMenuItem>
+                  )}
+                  {menuItems.includes("cancel-subscription") && (
+                    <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => choose({ kind: "cancel-subscription", charge: c })}>Cancelar assinatura</DropdownMenuItem>
+                  )}
+                  {menuItems.includes("reverse") && <DropdownMenuItem className="min-h-11" onSelect={() => choose({ kind: "reverse", charge: c })}>Estornar</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </span>
         );
       },
     },
@@ -202,6 +244,13 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
           {!loading && !empty && <Pager page={page.page} total={sorted.length} onPageChange={list.setPage} />}
         </>
       )}
+
+      <ServiceChargeDialogs dialog={dialog} onClose={() => setDialog(null)}
+        onDone={(message) => {
+          setDialog(null);
+          toast({ title: "Sucesso", description: message });
+          onRefresh();
+        }} />
     </div>
   );
 }

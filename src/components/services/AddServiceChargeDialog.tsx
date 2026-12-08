@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { subscribeStudentToService } from '@/lib/studentServices';
+import { todaySaoPaulo } from '@/lib/dateUtils';
 
 interface AddServiceChargeDialogProps {
   open: boolean;
@@ -27,7 +28,8 @@ interface ServiceOption {
   default_installments: number | null;
 }
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+// Hoje em São Paulo (nunca toISOString, que é UTC e vira o dia às 21h de Brasília).
+const todayStr = () => todaySaoPaulo();
 
 export function AddServiceChargeDialog({
   open, onOpenChange, schoolId, fixedStudentId, onSuccess,
@@ -95,6 +97,11 @@ export function AddServiceChargeDialog({
       toast({ title: 'Preencha todos os campos', variant: 'destructive' });
       return;
     }
+    const amountNum = Number(String(amount).replace(',', '.'));
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      toast({ title: 'Valor inválido', description: 'O valor precisa ser maior que zero.', variant: 'destructive' });
+      return;
+    }
     const installmentsNum = isAnnualInstallments ? Number(installments) : null;
     if (isAnnualInstallments && (!installmentsNum || Number.isNaN(installmentsNum) || installmentsNum <= 0)) {
       toast({ title: 'Informe o número de parcelas', variant: 'destructive' });
@@ -107,7 +114,7 @@ export function AddServiceChargeDialog({
           schoolId,
           studentId,
           serviceId,
-          price: Number(amount),
+          price: amountNum,
           dueDay: Number(dueDay),
           startDate,
           installments: installmentsNum,
@@ -117,13 +124,13 @@ export function AddServiceChargeDialog({
           description: `${inserted} cobrança${inserted !== 1 ? 's' : ''} gerada${inserted !== 1 ? 's' : ''}.`,
         });
       } else {
-        const isOverdue = new Date(dueDate + 'T00:00:00') < new Date(new Date().toDateString());
+        const isOverdue = dueDate < todaySaoPaulo();
         const { error } = await (supabase as any).from('service_charges').insert({
           school_id: schoolId,
           student_id: studentId,
           service_id: serviceId,
           description: selectedService?.name ?? 'Serviço',
-          amount: Number(amount),
+          amount: amountNum,
           due_date: dueDate,
           status: isOverdue ? 'overdue' : 'pending',
         });

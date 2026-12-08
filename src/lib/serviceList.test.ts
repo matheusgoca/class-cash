@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ALL_MONTHS, chargeKind, chargeTotals, dueHint, listScope, matchesChip, matchesFilters, parseChip, serviceStrip, sortDefault, type ListCharge } from "./serviceList";
+import { actionsFor, ALL_MONTHS, chargeKind, chargeTotals, dueHint, listScope, matchesChip, matchesFilters, parseChip, serviceStrip, sortDefault, type ListCharge } from "./serviceList";
 import { isTuitionLate } from "./delinquency";
 import { calculateMonthlyBalance } from "./financialBalance";
 
@@ -54,19 +54,27 @@ describe("cartões", () => {
   });
   it("Em aberto + pagas pelo vencimento = previsto de serviços do Dashboard (sem canceladas)", () => {
     const dash = calculateMonthlyBalance({ tuitions: [], serviceCharges: rows, expenses: [], monthlySalaries: 0, year: 2026, month: 11 });
-    const scope = listScope(rows, "2026-12", today);
+    const scope = listScope(rows, "2026-12");
     const paidByDue = scope.filter((r) => chargeKind(r, today) === "paid").reduce((s, r) => s + r.amount, 0);
     expect(chargeTotals(rows, "2026-12", today).open.value + paidByDue).toBe(dash.forecastRevenue);
   });
 });
 
 describe("lista, chips e faixa por serviço", () => {
-  it("chips: Em aberto + Pagas = Todas; Atrasadas dentro de Em aberto; cancelada fora", () => {
-    const scope = listScope(rows, "2026-12", today);
+  it("chips: a cancelada só aparece em Todas; Em aberto + Pagas + Canceladas = Todas; Atrasadas dentro de Em aberto", () => {
+    const scope = listScope(rows, "2026-12");
     const count = (chip: Parameters<typeof matchesChip>[1]) => scope.filter((r) => matchesChip(r, chip, today)).length;
-    expect([count(""), count("em-aberto"), count("atrasadas"), count("pagas")]).toEqual([5, 4, 2, 1]);
-    expect(count("em-aberto") + count("pagas")).toBe(count(""));
+    const cancelled = scope.filter((r) => chargeKind(r, today) === "cancelled").length;
+    expect([count(""), count("em-aberto"), count("atrasadas"), count("pagas"), cancelled]).toEqual([6, 4, 2, 1, 1]);
+    expect(count("em-aberto") + count("pagas") + cancelled).toBe(count(""));
     expect(parseChip("x")).toBe("");
+  });
+  it("ações por estado: não paga, com e sem assinatura ativa; paga; cancelada", () => {
+    expect(actionsFor(c({}), today)).toEqual(["receive", "edit", "cancel"]);
+    expect(actionsFor(c({ student_service_id: "sub", subscription_active: true }), today)).toEqual(["receive", "edit", "cancel", "cancel-subscription"]);
+    expect(actionsFor(c({ student_service_id: "sub", subscription_active: false }), today)).toEqual(["receive", "edit", "cancel"]);
+    expect(actionsFor(c({ status: "paid", paid_date: today }), today)).toEqual(["reverse"]);
+    expect(actionsFor(c({ status: "cancelled" }), today)).toEqual([]);
   });
   it("a soma do em aberto da faixa é o Em aberto", () => {
     const strip = serviceStrip(rows, "2026-12", today);
@@ -95,7 +103,7 @@ describe("lista, chips e faixa por serviço", () => {
     expect(matchesFilters(c({ service_id: "pas" }), { servico: "uni" })).toBe(false);
   });
   it("ordem padrão: atrasadas, depois vencimento", () => {
-    expect(sortDefault(listScope(rows, "2026-12", today), today).map((r) => r.due_date)).toEqual(["2026-12-03", "2026-12-05", "2026-12-07", "2026-12-20", "2026-12-02"]);
+    expect(sortDefault(listScope(rows, "2026-12"), today).map((r) => r.due_date)).toEqual(["2026-12-03", "2026-12-05", "2026-12-07", "2026-12-20", "2026-12-02", "2026-12-15"]);
   });
   it("texto sob o vencimento", () => {
     expect(dueHint(c({ due_date: today }), today)?.text).toBe("hoje");

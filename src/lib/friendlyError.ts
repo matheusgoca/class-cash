@@ -10,6 +10,8 @@
  */
 export function getFriendlyErrorMessage(error: any, fallback?: string, overrides?: Record<string, string>): string {
   // fetchAllRows: consulta acima do teto de segurança (lista cortada). Nunca mostrar a lista como se estivesse completa.
+  // Ação que não alterou nenhuma linha (serviceChargeApi.ts): a mensagem já é para o usuário.
+  if (error?.name === 'NothingChangedError') return error.message;
   if (error?.name === 'IncompleteDataError') {
     return 'Dados incompletos: não foi possível carregar todos os registros. Recarregue a página; se continuar, fale com o suporte.';
   }
@@ -69,6 +71,16 @@ export function getFriendlyErrorMessage(error: any, fallback?: string, overrides
     CONTRACT_NOT_ALLOWED: 'Seu perfil não tem permissão para cancelar contratos desta escola.',
     CONTRACT_NOT_FOUND: 'Contrato não encontrado. Atualize a página e tente de novo.',
     CONTRACT_ALREADY_CANCELLED: 'Este contrato já está cancelado. Atualize a página.',
+    // Cobranças de serviço e assinaturas (PR 7b, RPCs update/cancel/reverse_service_charge e cancel_student_service)
+    SVC_NOT_ALLOWED: 'Seu perfil não tem permissão para alterar cobranças de serviço desta escola.',
+    SVC_NOT_FOUND: 'Cobrança não encontrada. Atualize a página e tente de novo.',
+    SVC_ALREADY_PAID: 'Esta cobrança já está paga. Para desfazer o pagamento, use Estornar.',
+    SVC_CANCELLED: 'Esta cobrança está cancelada e não pode ser alterada.',
+    SVC_NOT_PAID: 'Esta cobrança não está paga, então não há pagamento para estornar. Atualize a página.',
+    SVC_INVALID_AMOUNT: 'O valor precisa ser maior que zero.',
+    SVC_INVALID_DATE: 'Informe a data de vencimento.',
+    SUB_NOT_FOUND: 'Assinatura não encontrada. Atualize a página e tente de novo.',
+    SUB_ALREADY_CANCELLED: 'Esta assinatura já está cancelada. Atualize a página.',
     // Renegociação (RPC renegotiate_tuitions)
     RENEG_NOT_ALLOWED: 'Seu perfil não tem permissão para renegociar mensalidades desta escola.',
     RENEG_NO_TUITIONS: 'Nenhuma mensalidade selecionada para renegociar.',

@@ -110,7 +110,7 @@ describe("Despesas e Serviços", () => {
     expect(toneOf(within(row).getByText("Pausada"))).toBe("neutro");
   });
 
-  it("lista de serviços cobrados: a vencer, atrasada e paga; cancelada fora da lista (PR 7)", async () => {
+  it("lista de serviços cobrados: a vencer, atrasada, paga e cancelada (neutro, em Todas desde a PR 7b)", async () => {
     mocks.tables = {
       service_charges: entries.map(([studentName, status, due_date], i) => ({
         id: `c${i}`, school_id: S, status, due_date, amount: 10, description: null, paid_date: status === "paid" ? due_date : null, payment_method: null,
@@ -123,15 +123,18 @@ describe("Despesas e Serviços", () => {
     expect(inRow("Item pendente", "A vencer")).toBe("informativo");
     expect(inRow("Item vencido", "Atrasada")).toBe("perigo");
     expect(inRow("Item pago", "Paga")).toBe("sucesso");
-    expect(screen.queryByText("Item cancelado")).toBeNull();
+    expect(inRow("Item cancelado", "Cancelada")).toBe("neutro");
   });
 
-  it("serviços avulsos no cadastro do aluno", async () => {
+  it("serviços avulsos no cadastro do aluno (mesma classificação de Serviços desde a PR 7b)", async () => {
+    // 10/05/2026: pendente com vencimento futuro é "A vencer"; vencida (gravada ou não) é "Atrasada".
     mocks.tables = {
-      service_charges: ["pending", "paid", "overdue"].map((status, i) => ({ id: `c${i}`, student_id: "a", status, amount: 1, due_date: "2026-05-0" + (i + 1), school_services: { name: "Passeio" } })),
+      service_charges: [["pending", "2026-05-20"], ["paid", "2026-05-02"], ["overdue", "2026-05-03"]].map(([status, due_date], i) => ({
+        id: `c${i}`, school_id: S, student_id: "a", status, amount: 1, due_date, school_services: { name: "Passeio" },
+      })),
     };
     router(<StudentServicesSection studentId="a" schoolId={S} />);
-    expect(toneOf(await screen.findByText("Pendente"))).toBe("atencao");
+    expect(toneOf(await screen.findByText("A vencer"))).toBe("informativo");
     expect(toneOf(screen.getByText("Paga"))).toBe("sucesso");
     expect(toneOf(screen.getByText("Atrasada"))).toBe("perigo");
   });
