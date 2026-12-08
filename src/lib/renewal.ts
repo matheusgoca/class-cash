@@ -32,6 +32,8 @@ export interface RenewalContract {
   end_date: string;
   monthly_amount: number;
   discount: number;
+  /** Valor final gravado (coluna gerada contracts.final_amount); a tela de Rematrícula soma por ele (PR 8). */
+  final_amount?: number | null;
   due_day: number;
   period: string;
 }

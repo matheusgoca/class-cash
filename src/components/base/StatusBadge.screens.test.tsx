@@ -178,8 +178,9 @@ describe("Contratos e Rematrícula", () => {
   });
 
   it("rematrícula: Renovado", () => {
-    const rows = [{ contract: { ...contract("a", "Ana"), student_name: "Ana", class_name: null }, state: "renewed" as const }];
-    router(<RenewalTable rows={rows as never} selected={new Set()} onToggle={noop} onTogglePage={noop} onChangeState={noop} />);
+    const rows = [{ contract: { ...contract("a", "Ana"), student_name: "Ana", class_name: null }, state: "renewed" as const, value: 100 }];
+    router(<RenewalTable rows={rows as never} today="2026-12-07" selected={new Set()} onToggle={noop} onTogglePage={noop} onChangeState={noop}
+      sort={null} onSortChange={noop} emptyMessage="" />);
     expect(inRow("Ana", "Renovado")).toBe("sucesso");
   });
 });
