@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-07 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110 e o #112 mergeados; baseline do CI em 1260 testes, `tsc` 5 e `eslint` 219: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112 e o #118 mergeados; baseline do CI em 1287 testes, `tsc` 5 e `eslint` 204: `ci-baseline.json` é a fonte).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,6 +15,7 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
@@ -77,15 +78,21 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 07/12: Despesas no padrão (PR 6), decisões e dívidas
+## 08/12: Despesas no padrão (#118), decisões do PM e dívidas
 
-- **Definições (decididas pelo PM):** mês pelo **vencimento** em São Paulo; canceladas fora dos valores, dos chips e da lista. Cartões: "Lançado no mês" (variação neutra), "Pagas" (vencem no mês e já pagas; "mês em andamento" no lugar de %, barra só em mês encerrado), "A pagar" (não pagas, de hoje em diante) e "Atrasadas (vencidas no mês)". **Lançado = Pagas + A pagar + Atrasadas**, em valor e em quantidade (teste). Regras em `src/lib/expenseList.ts`.
-- "Atrasada" em despesas passou a usar a função única `isTuitionLate` (`delinquency.ts`, #98); `isTuitionOverdue` fica só para cobranças de serviço.
-- **Diferenças esperadas com o Dashboard (não são erro):** "Pagas" é por vencimento, o "Despesas do mês" do Dashboard (mês fechado) é por data de pagamento; "Lançado no mês" é a soma pelo vencimento, as "Outras despesas previstas" do Dashboard (mês em andamento) são a maior entre o lançado e as pagas do mês anterior fechado. Na conferência de 07/12, nas escolas com despesas, o Lançado bateu com a base do previsto do Dashboard e não houve outra divergência.
-- **Dívidas do PR 6:**
-  - Despesa **cancelada não aparece** na lista (não há cancelada em produção hoje); não há tela para ver ou reabrir uma cancelada.
+- **Cartões** (mês pelo **vencimento**, São Paulo; canceladas fora): **Lançado no mês**, **Pagas**, **A pagar** (não pagas, de hoje em diante) e **Atrasadas (vencidas no mês)**, com a identidade **Lançado = Pagas + A pagar + Atrasadas** em valor e quantidade (teste). Regras em `src/lib/expenseList.ts`; "atrasada" pela função única `isTuitionLate` (#98).
+- **"Pagas" é por vencimento** e não mostra % no mês em andamento ("mês em andamento"; barra só em mês encerrado). É diferente do "Despesas do mês" do Dashboard, que é por **data de pagamento**.
+- **"Lançado no mês" não é "Previsto":** o Dashboard tem projeção própria (a maior entre as lançadas no mês e as pagas do mês anterior fechado).
+- **Atrasadas de meses anteriores** aparecem num aviso abaixo dos cartões, com link para o chip Atrasadas; na lista do mês elas ficam no topo.
+- **Abas Lista | Recorrentes | Categorias** só reorganizaram o que existia (sem comportamento novo).
+- **Categoria em uso** bloqueia a exclusão com mensagem ("em uso por N despesas"); o banco já recusa (`ON DELETE RESTRICT`).
+- **Selos:** "A pagar" para despesa; "A vencer" para mensalidade (e para serviço a receber, na PR 7).
+- Reconciliação de 07/12 com o Dashboard: nas escolas com despesas, o Lançado bateu com a base do previsto e não houve divergência fora das duas diferenças acima.
+- **Dívidas do #118:**
+  - Despesas **canceladas não aparecem em nenhuma tela** (hoje não há nenhuma); não há como ver ou reabrir uma cancelada.
+  - O `KpiCard` ganhou a opção `progressLabel` para o texto do percentual da barra ("do lançado"); só Despesas usa. Revisar se outras telas precisam quando ganharem barra.
   - **"Pagar"** marca paga com a data de hoje (São Paulo) e a forma de pagamento já gravada, sem diálogo de data e forma como nas Mensalidades (fluxo mantido).
-  - **Categorias:** salvar nome, cor, tipo e custo fixo mostra o erro cru (`error.message`) e não confere linhas alteradas. A exclusão de categoria em uso agora é bloqueada na tela ("em uso por N despesas"); o banco já recusa (`ON DELETE RESTRICT`), sem migration.
+  - **Categorias:** salvar nome, cor, tipo e custo fixo mostra o erro cru (`error.message`) e não confere linhas alteradas.
   - **Recorrentes:** pausar, ativar e excluir não conferem linhas alteradas (`.select("id")`).
 
 ## 07/12: test:dates no CI (decisão do PM, #114 e #116)
@@ -97,7 +104,7 @@
   - **Baixa:** `FinancialMetrics.paging.test.tsx` monta o mês pelo fuso da máquina, mas fixa o relógio em 20/11 às 15:00 UTC (mesmo dia em UTC e em São Paulo): sem risco hoje. Trocar pelas funções de São Paulo se o horário fixado mudar.
   - **De produto, baixa prioridade:** `AttentionCard.tsx` (e os testes `AttentionCard.test.tsx` e `Notifications.test.tsx`, que espelham o app) comparam o aviso com a **data local do navegador**. Decidir se passam a usar São Paulo quando houver usuário fora do fuso; mudar só o teste quebraria.
 - **Alertas e histórico:** falha do job noturno vira e-mail do GitHub para quem fez o último commit que alterou o cron do workflow (hoje, a conta dona do repositório); execução manual avisa quem disparou. Histórico em GitHub › Actions › "test:dates noturno", ou `gh run list --workflow test-dates-nightly.yml`. O GitHub desativa agendamentos de repositório público sem atividade por 60 dias: reativar na mesma página.
-- **Dívida "test:dates fora do CI": em observação.** Marcar como resolvida só depois da **primeira execução noturna verde** (a execução manual de 07/12 não conta).
+- **Dívida "test:dates fora do CI": em observação.** Marcar como resolvida só depois da **primeira execução noturna verde** (a execução manual de 07/12 não conta). **Em 08/12 a execução agendada das 06:00 UTC não apareceu** no histórico (só a manual de 07/12); conferir de novo nos próximos dias. Agendamento do GitHub pode atrasar ou pular execuções; se continuar sem rodar, investigar.
 
 ## 07/12: decisões do PM, Contratos (#112)
 
