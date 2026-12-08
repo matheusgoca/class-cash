@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118 e o #121 mergeados; `ci-baseline.json` é a fonte da linha de base).
+**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121 e o #122 mergeados; `ci-baseline.json` é a fonte da linha de base).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,6 +15,7 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#122** Serviços: corrigir cobrança (PR 7b, migration `20261208120000`, **aplicada em produção em 08/12**): editar, cancelar, estornar e cancelar assinatura por RPC atômica. Baseline: 1324 testes, tsc 5, eslint 199.
 - **#121** Serviços no padrão (sem migration): cobranças do mês pelo vencimento, cartões Em aberto, Recebido no mês, Vencidas e Serviço com mais receita, faixa por serviço, abas Cobranças e Catálogo.
 - **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
@@ -46,7 +47,7 @@
 ## Dívidas abertas em 05/12 (#106, registradas, não implementar sem decisão do PM)
 
 - Dashboard: "Saúde das Turmas" e as etiquetas de alerta têm selos locais. Resolver no PR do Dashboard.
-- A cobrança vencida aparece como "Pendente" no cadastro do aluno e como "Atrasada" em Serviços. Resolver no PR 7b, com a função única de atrasada.
+- ~~A cobrança vencida aparece como "Pendente" no cadastro do aluno e como "Atrasada" em Serviços.~~ Resolvido no #122 (PR 7b).
 - Equipe: as etiquetas "Financeiro" e "Professor" têm contraste de cerca de 3,8:1 e 2,8:1. Resolver no PR 9.
 - Relatórios: valores grandes em verde e laranja claros com contraste baixo, e selo vazio na coluna "Nível" da Rentabilidade. Resolver no PR 10.
 
@@ -79,16 +80,22 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 08/12: PR 7b aberta (Serviços: corrigir cobrança), migration pendente de aprovação; PR 8 Rematrícula é a próxima
+## 08/12: PR 7b mergeada (#122, Serviços: corrigir cobrança), migration aplicada; PR 8 Rematrícula é a próxima
 
-- **PR 7b aberta, sem merge.** Ações na linha da cobrança: "Receber" (botão) e menu "…" com Editar e Cancelar cobrança (não paga; Cancelar assinatura quando a assinatura está ativa) ou Estornar (paga). Cancelada: sem ações, aparece só em "Todas" com selo neutro, como nas Mensalidades; nunca entra em Em aberto, Vencidas, A vencer, previsto nem Recebido.
-- **Migration `20261208120000_service_charge_actions.sql` NÃO aplicada** (aguarda aprovação do PM): RPCs `update_service_charge`, `cancel_service_charge`, `reverse_service_charge_payment` e `cancel_student_service` (SECURITY DEFINER, `assert_mfa_gate()`, admin/financeiro da escola ou master, trava da linha, validação do estado, auditoria pela trigger genérica, número de linhas devolvido). Matriz `supabase/tests/service_charge_actions_matrix.sql` em `BEGIN … ROLLBACK`, **ainda não executada** (move usuários de teste dentro da transação: rodar só com autorização). A sintaxe foi validada em produção dentro de `BEGIN … ROLLBACK`, sem nada persistido. Ordem de deploy: migration antes do front.
-- **Cancelar assinatura** cancela as cobranças não pagas com vencimento **de hoje em diante** (regra do PM). Diferente de `cancel_contract` e da antiga `cancelStudentService` (cliente, nunca chamada), que só cancelam vencimento **depois** de hoje. A antiga foi substituída pela RPC.
-- **Motivo do cancelamento:** não há coluna para ele em `service_charges`; não é gravado. A "observação" da edição é a `description` da cobrança.
-- **Cadastro do aluno** (`StudentServicesSection.tsx`): mesma classificação de Serviços (A vencer, Atrasada, Paga pela função única) e consulta agora filtrada por `school_id`.
+- **#122 mergeada.** Ações na linha da cobrança: "Receber" (botão) e menu "…" com Editar e Cancelar cobrança (não paga; Cancelar assinatura quando a assinatura está ativa) ou Estornar (paga). Cancelada: sem ações, aparece só em "Todas" com selo neutro, como nas Mensalidades; nunca entra em Em aberto, Vencidas, A vencer, previsto nem Recebido.
+- **Migration `20261208120000_service_charge_actions.sql` aplicada em produção em 08/12** (só ela, após `--dry-run`): RPCs `update_service_charge`, `cancel_service_charge`, `reverse_service_charge_payment` e `cancel_student_service` (com `p_dry_run` para a prévia). Todas `SECURITY DEFINER` com `search_path` vazio, `assert_mfa_gate()` primeiro, admin/financeiro da escola ou master, trava da linha, validação do estado, auditoria pela trigger genérica e número de linhas devolvido (zero linhas levanta `SVC_NOTHING_CHANGED`). EXECUTE só para `authenticated` (e `service_role`), sem `anon` nem `PUBLIC`: conferido no catálogo depois do push.
+- **Matriz `supabase/tests/service_charge_actions_matrix.sql`: 37/37** em `BEGIN … ROLLBACK`, com usuários, escolas e dados 100% sintéticos criados na transação (não altera nenhum dado existente). Contagens de cobranças de serviço, assinaturas e `audit_logs` idênticas antes e depois.
+- **Cadastro do aluno** (`StudentServicesSection.tsx`): mesma classificação de Serviços (A vencer, Atrasada, Paga pela função única) e consulta filtrada por `school_id`. Resolve a dívida de 05/12.
 - **Catálogo:** excluir serviço conta o uso antes ("em uso por N assinaturas e M cobranças"), bloqueia com mensagem e confere linhas apagadas.
 - **Nova cobrança:** valor > 0 validado no formulário; "hoje" de São Paulo (antes UTC).
-- **PR 8 (próxima):** Rematrícula no padrão.
+- **PR 8 (próxima):** Rematrícula no padrão. Não iniciar sem instrução do PM.
+
+### Dívidas da PR 7b (registradas, não implementar sem decisão do PM)
+
+- **Cancelar contrato x cancelar assinatura:** `cancel_contract` cancela só mensalidades com vencimento **depois** de hoje; `cancel_student_service` inclui as que vencem **hoje** (regra do PM). Alinhar na PR "Contratos: operações atômicas".
+- **Cancelamento de cobrança sem motivo:** `service_charges` não tem coluna para o motivo; não é gravado. A "observação" da edição é a `description` da cobrança.
+- **Cobrança de serviço paga sem proteção no banco:** uma gravação direta (fora das RPCs) ainda consegue alterar cobrança paga. Mesma dívida das mensalidades.
+- **Assinatura que ainda não começou** fica só inativa, sem data de fim (o CHECK `end_date > start_date` impede fechar antes do início).
 
 ## 08/12: Serviços no padrão (#121, mergeada) e PR 7b (próxima)
 
@@ -98,7 +105,7 @@
 - **Excluir serviço do Catálogo (lixeira), insumo da PR 7b:** o banco **bloqueia** quando o serviço tem assinatura ou cobrança (`student_services.service_id` e `service_charges.service_id` com `ON DELETE RESTRICT`): não há cascata nem órfão.
   A tela mostra a mesma frase ("já tem alunos assinados ou cobranças lançadas") para qualquer erro, sem contar o uso antes, e a exclusão não confere linhas apagadas (recusa do RLS apareceria como "Serviço removido").
   Já excluir uma **assinatura** (`student_services`) deixa as cobranças dela com `student_service_id` nulo (`ON DELETE SET NULL`): elas continuam, sem vínculo com a assinatura.
-- **PR 7b:** aberta (ver acima).
+- **PR 7b:** mergeada no #122 (ver acima).
 
 ## 08/12: Despesas no padrão (#118), decisões do PM e dívidas
 
