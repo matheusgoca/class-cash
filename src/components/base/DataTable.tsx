@@ -12,6 +12,8 @@ import { LoadError } from "./LoadError";
 
 export interface DataColumn<Row> extends SortableColumn<Row> {
   header: string;
+  /** Cabeçalho em JSX só na tabela (ex.: caixa "selecionar todos desta página"); o cartão usa `header`. */
+  headerNode?: ReactNode;
   cell: (row: Row) => ReactNode;
   align?: "right";
   /** Papel no cartão (abaixo de 640 px); sem papel, a coluna vira um par rótulo/valor. */
@@ -84,7 +86,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
                       {c.header}
                       <Icon className={cn("ml-1 h-4 w-4", !dir && "opacity-40")} aria-hidden="true" />
                     </Button>
-                  ) : c.header}
+                  ) : (c.headerNode ?? c.header)}
                 </TableHead>
               );
             })}

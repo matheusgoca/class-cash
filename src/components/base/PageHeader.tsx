@@ -13,6 +13,13 @@ const monthsBetween = (first: string, last: string) => {
   return (ly - fy) * 12 + (lm - fm) + 1;
 };
 
+// Chip de estado fixo. Prazo usa os tokens dos selos (contraste conferido em StatusBadge.contrast.test.ts).
+const STATE_TONE = {
+  hoje: "bg-chip-hoje text-tone-positivo",
+  perigo: "bg-selo-atrasada text-selo-atrasada-texto",
+  atencao: "bg-selo-atencao text-selo-atencao-texto",
+} as const;
+
 /** "Em andamento · dia X de N", "Encerrado" ou "Mês futuro". */
 function monthStateLabel(month: string, today: string): string {
   const kind = monthKind(month, today);
@@ -40,8 +47,8 @@ export function PageHeader({ title, description, actions, stateLabel, stateTone,
   actions?: ReactNode;
   /** Estado fixo quando a tela não é por mês. */
   stateLabel?: string;
-  /** "hoje": chip verde do dia (Contratos). Sem ele, o neutro de sempre. */
-  stateTone?: "hoje";
+  /** "hoje": chip verde do dia (Contratos); "perigo" e "atencao": prazo (Rematrícula). Sem ele, o neutro de sempre. */
+  stateTone?: "hoje" | "perigo" | "atencao";
 } & MonthProps) {
   const state =
     stateLabel ??
@@ -53,7 +60,7 @@ export function PageHeader({ title, description, actions, stateLabel, stateTone,
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
         {state && (
-          <span className={`mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${inProgress ? "bg-chip-andamento text-tone-hoje" : stateTone === "hoje" ? "bg-chip-hoje text-tone-positivo" : "bg-chip-neutro text-kpi-label"}`}>
+          <span className={`mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${inProgress ? "bg-chip-andamento text-tone-hoje" : stateTone ? STATE_TONE[stateTone] : "bg-chip-neutro text-kpi-label"}`} data-tone={stateTone}>
             {state}
           </span>
         )}

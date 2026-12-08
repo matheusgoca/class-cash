@@ -2,7 +2,7 @@
 // Leituras da tela de rematrícula. Toda consulta filtra school_id (CLAUDE.md), mesmo com RLS.
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllAsResult } from "@/lib/fetchAllRows";
-import { toDateStr } from '@/lib/dateUtils';
+import { addDaysToDateStr, todaySaoPaulo } from '@/lib/dateUtils';
 import type { DecisionRow, RenewalClass, RenewalContract } from '@/lib/renewal';
 
 export interface RenewalService { id: string; name: string; price: number }
@@ -18,13 +18,13 @@ export interface RenewalData {
 
 const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 
-/** Contratos ATIVOS que terminam até hoje + windowDays (inclui os já vencidos e ainda ativos). */
+/** Contratos ATIVOS que terminam até hoje + windowDays (inclui os já vencidos e ainda ativos). "Hoje" = São Paulo. */
 // Limite conhecido: o Supabase devolve no máximo 1000 linhas por consulta e aqui não há paginação.
 // Se a escola passar disso, a consulta de contratos ativos (capacidade por turma) e a de sucessores
 // podem vir truncadas: o aviso de capacidade fica subcontado e um contrato já renovado pode aparecer
 // como pendente. A rede de segurança é o servidor, que ignora o contrato com ALREADY_RENEWED.
-export async function fetchRenewalData(schoolId: string, windowDays: number, today: Date = new Date()): Promise<RenewalData> {
-  const cutoff = toDateStr(new Date(today.getFullYear(), today.getMonth(), today.getDate() + windowDays));
+export async function fetchRenewalData(schoolId: string, windowDays: number, today: string = todaySaoPaulo()): Promise<RenewalData> {
+  const cutoff = addDaysToDateStr(today, windowDays);
 
   const [contractsRes, successorsRes, decisionsRes, classesRes, servicesRes, activeRes] = await Promise.all([
     // Listas que crescem com a escola: paginadas (fetchAllAsResult), sem o corte de 1.000 linhas da API.
@@ -32,7 +32,7 @@ export async function fetchRenewalData(schoolId: string, windowDays: number, tod
       () =>
         supabase
           .from('contracts')
-          .select('id, student_id, class_id, start_date, end_date, monthly_amount, discount, due_day, period, students(name, full_name), classes(name)')
+          .select('id, student_id, class_id, start_date, end_date, monthly_amount, discount, final_amount, due_day, period, students(name, full_name), classes(name)')
           .eq('school_id', schoolId)
           .eq('status', 'active')
           .lte('end_date', cutoff),
@@ -70,6 +70,7 @@ export async function fetchRenewalData(schoolId: string, windowDays: number, tod
       end_date: c.end_date,
       monthly_amount: Number(c.monthly_amount),
       discount: Number(c.discount),
+      final_amount: c.final_amount === null || c.final_amount === undefined ? null : Number(c.final_amount),
       due_day: Number(c.due_day),
       period: c.period,
     };

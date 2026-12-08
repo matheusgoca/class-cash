@@ -61,11 +61,10 @@ describe('Página de rematrícula', () => {
     expect(screen.getByText('Carla')).toBeTruthy();
     expect(screen.getByText('Davi')).toBeTruthy();
     expect(mocks.fetch).toHaveBeenCalledWith('s1', 90);
-    // resumo: 1 sem resposta (Ana), 1 vai renovar, 1 não vai, 1 renovado
-    expect(screen.getByTestId('summary-none').textContent).toBe('1'+STATE_LABELS.none);
-    expect(screen.getByTestId('summary-will_renew').textContent).toBe('1'+STATE_LABELS.will_renew);
-    expect(screen.getByTestId('summary-will_not_renew').textContent).toBe('1'+STATE_LABELS.will_not_renew);
-    expect(screen.getByTestId('summary-renewed').textContent).toBe('1'+STATE_LABELS.renewed);
+    // resumo pelos chips (mesmo conjunto dos cartões): 1 sem resposta (Ana), 1 vai renovar, 1 não vai, 1 renovado
+    const chips = within(screen.getByRole('group', { name: 'Estado da rematrícula' })).getAllByRole('button').map((b) => b.textContent);
+    expect(chips).toEqual(['Todos (4)', `${STATE_LABELS.none} (1)`, `${STATE_LABELS.contacted} (0)`, `${STATE_LABELS.will_renew} (1)`,
+      `${STATE_LABELS.renewed} (1)`, `${STATE_LABELS.will_not_renew} (1)`]);
   });
 
   it('"Renovado" é um selo de texto e a linha não é selecionável; "não vai renovar" também não', async () => {
@@ -101,11 +100,11 @@ describe('Página de rematrícula', () => {
   it('estado vazio e erro com "Tentar de novo"', async () => {
     mocks.fetch.mockResolvedValueOnce(data({ contracts: [] }));
     renderPage();
-    expect(await screen.findByText('Nenhum contrato termina nesta janela.')).toBeTruthy();
+    expect(await screen.findByText('Nenhum contrato termina nos próximos 90 dias.')).toBeTruthy();
     cleanup();
     mocks.fetch.mockRejectedValueOnce(new Error('boom'));
     renderPage();
-    expect(await screen.findByText('Não foi possível carregar a rematrícula.')).toBeTruthy();
+    expect(await screen.findByText(/Não carregou a rematrícula/)).toBeTruthy();
     mocks.fetch.mockResolvedValueOnce(data());
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByText('Ana')).toBeTruthy();
@@ -183,7 +182,7 @@ describe('Página de rematrícula', () => {
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
     // troca a janela: dispara a segunda chamada, que resolve antes da primeira
     await userEvent.click(screen.getByRole('combobox', { name: 'Janela' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Próximos 30 dias' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Término nos próximos 30 dias' }));
     expect(await screen.findByText('Zeca')).toBeTruthy();
     resolveOld(data());
     await new Promise((r) => setTimeout(r, 20));

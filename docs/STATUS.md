@@ -80,6 +80,16 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 08/12: PR 8 aberta (Rematrícula no padrão), sem migration, aguardando aprovação
+
+- **PR 8 aberta, sem merge.** Tela `/rematricula` no padrão: cabeçalho com chip de prazo e "Renovar todos que vão renovar"; quatro cartões (Renovado, Vai renovar, Em conversa = Contatado, Em risco = Não vai renovar) em R$/mês com contagem e % da janela; barra de decisão; chips com contagem; filtros, página e ordenação na URL; barra de lote só com seleção; `DataTable` com cartão no celular. Regras em `src/lib/renewalList.ts`. A renovação em lote, a prévia, o reajuste, o mapa de turmas, as decisões e as RPCs não mudaram.
+- **Conjunto da janela (uma definição):** contratos `active` com término até hoje + janela (São Paulo), filtrados pela turma; já vencidos e ainda ativos entram; suspensos e cancelados não. Igual à faixa de Rematrícula de Contratos (`renewalPanel`). Cartões, barra, chips e prazo usam esse conjunto; a busca e o chip só filtram a lista. Identidade testada: Renovado + Vai renovar + Contatado + Não vai renovar + Sem resposta = Todos, em quantidade e em R$.
+- **Valor:** valor mensal atual = `finalAmount()` de Contratos (`contracts.final_amount`); bolsa 100% conta na quantidade e vale R$ 0. Antes a tabela mostrava `monthly_amount` (valor de tabela, sem desconto).
+- **Prazo:** término mais próximo entre os que pedem ação (Sem resposta, Contatado, Vai renovar). Vencido sem renovação: "N contratos já venceram", vermelho. Até 30 dias vermelho, 31 a 60 atenção, mais de 60 neutro.
+- **Corrigido:** o corte da janela usava a data do navegador; agora usa "hoje" de São Paulo.
+- **Mantido de propósito:** quem está em "Vai renovar" já vem selecionado ao abrir a tela (comportamento anterior), então a barra de lote aparece logo; "Renovar todos que vão renovar" troca a seleção por todos os Vai renovar da janela e turma e abre o mesmo diálogo.
+- **Dívida conhecida, sem piora:** mapa de turmas do diálogo de lote a 375 px.
+
 ## 08/12: PR 7b mergeada (#122, Serviços: corrigir cobrança), migration aplicada; PR 8 Rematrícula é a próxima
 
 - **#122 mergeada.** Ações na linha da cobrança: "Receber" (botão) e menu "…" com Editar e Cancelar cobrança (não paga; Cancelar assinatura quando a assinatura está ativa) ou Estornar (paga). Cancelada: sem ações, aparece só em "Todas" com selo neutro, como nas Mensalidades; nunca entra em Em aberto, Vencidas, A vencer, previsto nem Recebido.
@@ -88,7 +98,7 @@
 - **Cadastro do aluno** (`StudentServicesSection.tsx`): mesma classificação de Serviços (A vencer, Atrasada, Paga pela função única) e consulta filtrada por `school_id`. Resolve a dívida de 05/12.
 - **Catálogo:** excluir serviço conta o uso antes ("em uso por N assinaturas e M cobranças"), bloqueia com mensagem e confere linhas apagadas.
 - **Nova cobrança:** valor > 0 validado no formulário; "hoje" de São Paulo (antes UTC).
-- **PR 8 (próxima):** Rematrícula no padrão. Não iniciar sem instrução do PM.
+- **PR 8:** Rematrícula no padrão, aberta (ver acima).
 
 ### Dívidas da PR 7b (registradas, não implementar sem decisão do PM)
 
