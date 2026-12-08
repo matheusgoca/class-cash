@@ -77,7 +77,7 @@ describe("Serviços no padrão", () => {
     expect(card("Recebido no mês")).toBe("Recebido no mêsR$ 300,001 cobrança paga no mêsmês em andamento");
     expect(card("Vencidas")).toBe("VencidasR$ 50,001 cobrança");
     expect(accentOf("Vencidas")).toContain("border-t-status-atraso");
-    expect(card("Serviço com mais receita")).toBe("Serviço com mais receitaUniformeR$ 100,00 em aberto · 1 aluno");
+    expect(card("Serviço com mais receita")).toBe("Serviço com mais receitaUniformeR$ 400,00 cobrados · R$ 100,00 em aberto · 2 alunos");
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
@@ -85,6 +85,9 @@ describe("Serviços no padrão", () => {
     renderAt("/servicos?mes=2026-11");
     expect(await screen.findByText("Encerrado")).toBeTruthy();
     await waitFor(() => expect(card("Recebido no mês")).toContain("R$ 200,00"));
+    // serviço 100% pago no mês encerrado continua na faixa, com R$ 0 em aberto
+    expect(norm(screen.getByTestId("service-strip").textContent)).toContain("UniformeR$ 0,00 · 0 em aberto");
+    expect(card("Serviço com mais receita")).toBe("Serviço com mais receitaUniformeR$ 200,00 cobrados · R$ 0,00 em aberto · 1 aluno");
     expect(card("Recebido no mês")).toContain("Sem base de comparação");
     expect(accentOf("Vencidas")).toContain("border-t-status-a-vencer");
   });
@@ -109,7 +112,7 @@ describe("Serviços no padrão", () => {
     await user.click(screen.getAllByText("Vencidas").map((el) => el.closest("button")).find(Boolean)!);
     await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("status=atrasadas"));
     const strip = screen.getByTestId("service-strip");
-    expect(norm(strip.textContent)).toContain("UniformeR$ 100,00 · 2 cobranças em aberto");
+    expect(norm(strip.textContent)).toContain("UniformeR$ 100,00 · 2 em aberto");
     await user.click(within(strip).getByRole("button", { name: /Passeio/ }));
     await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("servico=pas"));
   });

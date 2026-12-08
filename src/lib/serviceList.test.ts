@@ -39,7 +39,7 @@ describe("cartões", () => {
     expect(t.upcoming).toEqual({ count: 2, value: 60 });
     expect(t.late).toEqual({ count: 2, value: 120 });
     expect(t.received).toEqual({ count: 2, value: 800 });
-    expect(t.topService).toEqual({ key: "uni", name: "Uniforme", value: 130, count: 3, students: 2 });
+    expect(t.topService).toEqual({ key: "uni", name: "Uniforme", total: 430, value: 130, count: 3, students: 3 });
   });
   it.each(["2026-11", "2026-12", "2027-01", ALL_MONTHS])("%s: Em aberto = A vencer + Vencidas (valor e quantidade)", (m) => {
     const t = chargeTotals(rows, m, today);
@@ -68,10 +68,27 @@ describe("lista, chips e faixa por serviço", () => {
     expect(count("em-aberto") + count("pagas")).toBe(count(""));
     expect(parseChip("x")).toBe("");
   });
-  it("a soma da faixa por serviço é o Em aberto", () => {
+  it("a soma do em aberto da faixa é o Em aberto", () => {
     const strip = serviceStrip(rows, "2026-12", today);
-    expect(strip.map((s) => [s.name, s.value, s.count])).toEqual([["Uniforme", 130, 3], ["Passeio", 50, 1]]);
+    expect(strip.map((s) => [s.name, s.total, s.value, s.count])).toEqual([["Uniforme", 430, 130, 3], ["Passeio", 50, 50, 1]]);
     expect(strip.reduce((s, x) => s + x.value, 0)).toBe(chargeTotals(rows, "2026-12", today).open.value);
+  });
+  it("cartão: ranqueia pelo total cobrado, não pelo em aberto", () => {
+    const set = [
+      c({ service_id: "a", serviceName: "Alfa", amount: 500, status: "paid", paid_date: "2026-12-02" }), // total 500, aberto 0
+      c({ service_id: "b", serviceName: "Beta", amount: 300 }), // total 300, aberto 300
+    ];
+    expect(chargeTotals(set, "2026-12", today).topService).toMatchObject({ name: "Alfa", total: 500, value: 0 });
+  });
+  it("empate no total: desempate pelo nome; sem cobrança no mês: sem serviço", () => {
+    const set = [c({ service_id: "z", serviceName: "Zeta", amount: 200 }), c({ service_id: "m", serviceName: "Mu", amount: 200 })];
+    expect(serviceStrip(set, "2026-12", today).map((s) => s.name)).toEqual(["Mu", "Zeta"]);
+    expect(chargeTotals(set, "2026-12", today).topService?.name).toBe("Mu");
+    expect(chargeTotals(set, "2027-03", today).topService).toBeNull();
+  });
+  it("mês encerrado com serviço 100% pago aparece na faixa com R$ 0 em aberto", () => {
+    const set = [c({ service_id: "p", serviceName: "Passeio", due_date: "2026-11-05", status: "paid", paid_date: "2026-11-05", amount: 90 })];
+    expect(serviceStrip(set, "2026-11", today)).toEqual([{ key: "p", name: "Passeio", total: 90, value: 0, count: 0, students: 1 }]);
   });
   it("busca por aluno ou serviço e filtro de serviço", () => {
     expect(matchesFilters(c({ studentName: "Bia", serviceName: "Passeio" }), { search: "pass" })).toBe(true);

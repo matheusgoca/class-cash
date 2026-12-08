@@ -47,7 +47,7 @@ export interface ChargeTotals {
   late: Total;
   /** Pagas com data de pagamento no mês (critério do Dashboard). */
   received: Total;
-  /** Serviço com maior valor em aberto no mês. */
+  /** Serviço com maior total cobrado no mês (pago + em aberto); empate pelo nome. */
   topService: ServiceOpen | null;
 }
 
@@ -75,29 +75,39 @@ export function chargeTotals(rows: ListCharge[], month: string, today: string): 
 export interface ServiceOpen {
   key: string;
   name: string;
+  /** Total cobrado no mês (pago + em aberto, pelo vencimento, sem canceladas). */
+  total: number;
+  /** Valor em aberto no mês. */
   value: number;
   /** Cobranças em aberto. */
   count: number;
-  /** Alunos distintos com cobrança em aberto. */
+  /** Alunos distintos com cobrança deste serviço no mês. */
   students: number;
 }
 
-/** Faixa por serviço: valor e quantidade em aberto no mês, do maior valor para o menor. */
+/**
+ * Faixa por serviço: TODOS os serviços com cobrança no mês (mesmo sem nada em aberto), pelo total cobrado (desc.) e,
+ * no empate, pelo nome. O primeiro é o "Serviço com mais receita" do cartão.
+ */
 export function serviceStrip(rows: ListCharge[], month: string, today: string): ServiceOpen[] {
   const map = new Map<string, ServiceOpen & { ids: Set<string> }>();
   for (const c of rows) {
     const kind = chargeKind(c, today);
-    if ((kind !== "late" && kind !== "upcoming") || !dueInMonth(c, month)) continue;
+    if (kind === "cancelled" || !dueInMonth(c, month)) continue;
     const key = c.service_id ?? c.serviceName;
-    const cur = map.get(key) ?? { key, name: c.serviceName, value: 0, count: 0, students: 0, ids: new Set<string>() };
-    cur.value += Number(c.amount) || 0;
-    cur.count += 1;
+    const cur = map.get(key) ?? { key, name: c.serviceName, total: 0, value: 0, count: 0, students: 0, ids: new Set<string>() };
+    const v = Number(c.amount) || 0;
+    cur.total += v;
+    if (kind === "late" || kind === "upcoming") {
+      cur.value += v;
+      cur.count += 1;
+    }
     cur.ids.add(c.student_id ?? c.studentName);
     map.set(key, cur);
   }
   return [...map.values()]
     .map(({ ids, ...s }) => ({ ...s, students: ids.size }))
-    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "pt-BR"));
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
 }
 
 export const CHIPS = [

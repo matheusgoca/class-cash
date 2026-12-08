@@ -143,19 +143,21 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
         <KpiCard {...kpi} accent={totals.late.count > 0 ? "atraso" : "a-vencer"} label="Vencidas" value={formatMoney(totals.late.value)}
           hint={cobrancas(totals.late.count)} hintTone={totals.late.count > 0 ? "alerta" : "neutro"} onClick={pick("atrasadas")} pressed={chip === "atrasadas"} />
         <KpiCard {...kpi} accent="atencao" label="Serviço com mais receita" value={totals.topService ? totals.topService.name : "—"}
-          hint={totals.topService ? `${formatMoney(totals.topService.value)} em aberto · ${alunos(totals.topService.students)}` : "nenhuma cobrança em aberto no mês"}
+          hint={totals.topService
+            ? `${formatMoney(totals.topService.total)} cobrados · ${formatMoney(totals.topService.value)} em aberto · ${alunos(totals.topService.students)}`
+            : "nenhuma cobrança no mês"}
           onClick={totals.topService ? () => setFilters({ servico: totals.topService!.key, status: "em-aberto" }) : undefined}
           pressed={!!totals.topService && servico === totals.topService.key} />
       </KpiGrid>
 
       {!failed && !loading && strip.length > 0 && (
-        <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Em aberto por serviço" data-testid="service-strip">
+        <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Serviços cobrados no mês" data-testid="service-strip">
           {strip.map((s) => (
             <li key={s.key} className="shrink-0">
               <button type="button" className="min-h-11 rounded-lg border bg-card px-3 py-2 text-left text-sm shadow-sm hover:bg-muted/50"
                 aria-pressed={servico === s.key} onClick={() => setFilters({ servico: servico === s.key ? "" : s.key })}>
                 <span className="block font-medium">{s.name}</span>
-                <span className="block text-xs text-kpi-label">{`${formatMoney(s.value)} · ${cobrancas(s.count)} em aberto`}</span>
+                <span className="block text-xs text-kpi-label">{`${formatMoney(s.value)} · ${formatInteger(s.count)} em aberto`}</span>
               </button>
             </li>
           ))}

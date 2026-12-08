@@ -166,7 +166,9 @@ export function ServiceCatalogSection() {
                     const value = e.target.value.trim();
                     if (value && value !== s.name) updateService(s.id, { name: value });
                   }}
-                  className="max-w-[180px]"
+                  // Largura flexível: o nome inteiro cabe (linha inteira no celular; cresce no espaço livre nas telas largas).
+                  className="w-full sm:w-auto sm:min-w-[14rem] sm:flex-1"
+                  aria-label="Nome do serviço"
                 />
                 <Input
                   key={`${s.id}-price-${s.price}`}

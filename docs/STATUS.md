@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112 e o #118 mergeados; baseline do CI em 1287 testes, `tsc` 5 e `eslint` 204: `ci-baseline.json` é a fonte).
+**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118 e o #121 mergeados; `ci-baseline.json` é a fonte da linha de base).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,6 +15,7 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#121** Serviços no padrão (sem migration): cobranças do mês pelo vencimento, cartões Em aberto, Recebido no mês, Vencidas e Serviço com mais receita, faixa por serviço, abas Cobranças e Catálogo.
 - **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
@@ -78,12 +79,15 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 08/12: Serviços no padrão (PR 7, aberta) e PR 7b (próxima)
+## 08/12: Serviços no padrão (#121, mergeada) e PR 7b (próxima)
 
-- **PR 7 aberta, aguardando aprovação visual do PM.** Cobranças do mês pelo **vencimento**; canceladas fora. Cartões: **Em aberto** (não pagas no mês, inclui a vencer e vencidas), **Recebido no mês** (por **data de pagamento**, o mesmo número dos "Serviços recebidos" do Dashboard; comparação neutra só em mês encerrado; "mês em andamento" sem % e sem barra), **Vencidas** (não pagas com vencimento antes de hoje, pela função única `isTuitionLate`; destaque verde-claro quando zero, vermelho quando maior que zero) e **Serviço com mais receita** (maior valor em aberto no mês, com a contagem de alunos). Identidade **Em aberto = A vencer + Vencidas** (teste); Em aberto + pagas pelo vencimento = previsto de serviços do Dashboard (teste). Regras em `src/lib/serviceList.ts`. Abas Cobranças | Catálogo na URL; selo "A vencer" para cobrança a receber.
-- **Diagnóstico da PR 7:** antes, "Cobranças em aberto" contava todo o histórico, sem mês. `Services.tsx` e `ServiceChargeTable.tsx` usavam `isTuitionOverdue` (trocado pela função única). **Inconsistência a corrigir na PR 7b:** o cadastro do aluno (`StudentServicesSection.tsx`) mostra o status **gravado**, então uma cobrança pendente já vencida aparece como "Pendente" ali e como "Atrasada" na tela de Serviços.
-- **PR 7b (próxima):** editar, cancelar e estornar cobrança; cancelar assinatura de serviço; usar a função única de atrasada no cadastro do aluno.
-- **Dívida:** o chip de estado do mês diz "Encerrado" (componente compartilhado com Mensalidades e Despesas); o mockup de Serviços usa "Fechado". Decidir um termo para todas as telas.
+- **#121 mergeada.** Cobranças do mês pelo **vencimento**; canceladas fora. Cartões: **Em aberto** (não pagas no mês, a vencer + vencidas), **Recebido no mês** (por **data de pagamento**, o mesmo número dos "Serviços recebidos" do Dashboard; comparação neutra só em mês encerrado; "mês em andamento" sem % e sem barra), **Vencidas** (função única `isTuitionLate`; destaque verde-claro com zero, vermelho acima de zero) e **Serviço com mais receita** (maior **total cobrado** no mês, pago + em aberto; empate pelo nome; apoio "R$ X cobrados · R$ Y em aberto · N alunos"). A faixa por serviço mostra todos os serviços com cobrança no mês, mesmo com R$ 0 em aberto, na mesma ordem. Identidade **Em aberto = A vencer + Vencidas** (teste); Em aberto + pagas pelo vencimento = previsto de serviços do Dashboard (teste). Regras em `src/lib/serviceList.ts`. Abas Cobranças | Catálogo na URL; selo "A vencer" para cobrança a receber.
+- **Termo único para mês fechado: "Encerrado"** (chip do `PageHeader`, igual em Mensalidades, Despesas e Serviços). O "Fechado" do mockup não será usado.
+- **Diagnóstico da #121:** antes, "Cobranças em aberto" contava todo o histórico, sem mês; `Services.tsx` e `ServiceChargeTable.tsx` usavam `isTuitionOverdue` (trocado pela função única). **Inconsistência a corrigir na PR 7b:** o cadastro do aluno (`StudentServicesSection.tsx`) mostra o status **gravado**: pendente já vencida aparece como "Pendente" ali e "Atrasada" em Serviços.
+- **Excluir serviço do Catálogo (lixeira), insumo da PR 7b:** o banco **bloqueia** quando o serviço tem assinatura ou cobrança (`student_services.service_id` e `service_charges.service_id` com `ON DELETE RESTRICT`): não há cascata nem órfão.
+  A tela mostra a mesma frase ("já tem alunos assinados ou cobranças lançadas") para qualquer erro, sem contar o uso antes, e a exclusão não confere linhas apagadas (recusa do RLS apareceria como "Serviço removido").
+  Já excluir uma **assinatura** (`student_services`) deixa as cobranças dela com `student_service_id` nulo (`ON DELETE SET NULL`): elas continuam, sem vínculo com a assinatura.
+- **PR 7b (próxima):** editar, cancelar e estornar cobrança; cancelar assinatura de serviço; função única de atrasada no cadastro do aluno; exclusão de serviço com contagem de uso e mensagem clara.
 
 ## 08/12: Despesas no padrão (#118), decisões do PM e dívidas
 
