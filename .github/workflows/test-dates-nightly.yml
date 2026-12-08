@@ -7,7 +7,8 @@ name: test:dates noturno
 
 on:
   schedule:
-    - cron: "0 6 * * *" # 06:00 UTC = 03:00 em São Paulo
+    # Fora do início da hora: às 06:00 em ponto o GitHub atrasa ou descarta execuções agendadas (a de 08/12 não rodou).
+    - cron: "17 6 * * *" # 06:17 UTC = 03:17 em São Paulo
   workflow_dispatch:
 
 permissions:
