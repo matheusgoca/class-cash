@@ -41,7 +41,6 @@ import { ContractTable } from "@/components/contracts/ContractTable";
 import { DebugReportsSection } from "@/components/master/DebugReportsSection";
 import { RenewalTable } from "@/components/renewal/RenewalTable";
 import { TwoFactorCard } from "@/components/security/TwoFactorCard";
-import { ServiceChargeTable } from "@/components/services/ServiceChargeTable";
 import { StudentServicesSection } from "@/components/students/StudentServicesSection";
 import { StudentTable } from "@/components/students/StudentTable";
 import { TeacherTable } from "@/components/teachers/TeacherTable";
@@ -49,6 +48,7 @@ import Contracts from "@/pages/Contracts";
 import Expenses from "@/pages/Expenses";
 import MasterAdmin from "@/pages/MasterAdmin";
 import Reports from "@/pages/Reports";
+import Services from "@/pages/Services";
 
 const S = "s";
 const noop = () => {};
@@ -110,15 +110,20 @@ describe("Despesas e Serviços", () => {
     expect(toneOf(within(row).getByText("Pausada"))).toBe("neutro");
   });
 
-  it("lista de serviços cobrados", () => {
-    const data = entries.map(([studentName, status, due_date], i) => ({
-      id: `c${i}`, studentName, status, due_date, amount: 10, description: null, serviceName: "Passeio", paid_date: null, payment_method: null,
-    }));
-    router(<ServiceChargeTable data={data as never} loading={false} onRefresh={noop} />);
-    expect(inRow("Item pendente", "Pendente")).toBe("atencao");
+  it("lista de serviços cobrados: a vencer, atrasada e paga; cancelada fora da lista (PR 7)", async () => {
+    mocks.tables = {
+      service_charges: entries.map(([studentName, status, due_date], i) => ({
+        id: `c${i}`, school_id: S, status, due_date, amount: 10, description: null, paid_date: status === "paid" ? due_date : null, payment_method: null,
+        student_id: `s${i}`, service_id: "p", students: { full_name: studentName }, school_services: { name: "Passeio" },
+      })),
+      school_services: [{ id: "p", school_id: S, name: "Passeio" }],
+    };
+    router(<Services />);
+    await screen.findByText("Item pendente");
+    expect(inRow("Item pendente", "A vencer")).toBe("informativo");
     expect(inRow("Item vencido", "Atrasada")).toBe("perigo");
     expect(inRow("Item pago", "Paga")).toBe("sucesso");
-    expect(inRow("Item cancelado", "Cancelada")).toBe("neutro");
+    expect(screen.queryByText("Item cancelado")).toBeNull();
   });
 
   it("serviços avulsos no cadastro do aluno", async () => {

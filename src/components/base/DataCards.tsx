@@ -71,16 +71,20 @@ export function DataCards<Row>({ columns, rows, rowKey, rowName, actions, sort, 
                   {status && <span className={cn("text-sm", WRAP)}>{status.cell(row)}</span>}
                 </div>
               )}
-              {rest.length > 0 && (
-                <dl className="mt-2 space-y-1 text-sm">
-                  {rest.map((c) => (
-                    <div key={c.key} className="flex justify-between gap-3">
-                      <dt className="shrink-0 text-muted-foreground">{c.header}</dt>
-                      <dd className={cn("text-right", WRAP)}>{c.cell(row)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
+              {(() => {
+                // Célula vazia (ex.: "Ações" de uma cobrança paga) não vira linha com rótulo e nada ao lado.
+                const filled = rest.map((c) => ({ c, content: c.cell(row) })).filter(({ content }) => content !== null && content !== undefined && content !== false);
+                return filled.length > 0 && (
+                  <dl className="mt-2 space-y-1 text-sm">
+                    {filled.map(({ c, content }) => (
+                      <div key={c.key} className="flex justify-between gap-3">
+                        <dt className="shrink-0 text-muted-foreground">{c.header}</dt>
+                        <dd className={cn("text-right", WRAP)}>{content}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                );
+              })()}
               {actions && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {actions(row).map((a) => (

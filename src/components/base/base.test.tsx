@@ -266,6 +266,15 @@ describe("DataTable em largura estreita: lista de cartões", () => {
     expect(card.querySelectorAll("dt")).toHaveLength(1);
   });
 
+  it("célula vazia não vira linha: sem o rótulo 'Ações' quando a linha não tem ação", () => {
+    narrow();
+    const withActions = [...columns, { key: "acoes", header: "Ações", cell: (r: R) => (r.situacao === "Paga" ? null : "Receber") }];
+    render(<DataTable columns={withActions} rows={[rows[0], { id: "2", aluno: "Bia", valor: 10, situacao: "Paga", venc: "01/01/2026" }]} rowKey={(r) => r.id} />);
+    const [aberta, paga] = screen.getAllByRole("listitem");
+    expect(within(aberta).getAllByRole("term").map((d) => d.textContent)).toEqual(["Vencimento", "Ações"]);
+    expect(within(paga).getAllByRole("term").map((d) => d.textContent)).toEqual(["Vencimento"]);
+  });
+
   it("ações visíveis de 44 px, com nome acessível", () => {
     narrow();
     renderCards();
