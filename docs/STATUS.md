@@ -78,6 +78,13 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 08/12: Serviços no padrão (PR 7, aberta) e PR 7b (próxima)
+
+- **PR 7 aberta, aguardando aprovação visual do PM.** Cobranças do mês pelo **vencimento**; canceladas fora. Cartões: **Em aberto** (não pagas no mês, inclui a vencer e vencidas), **Recebido no mês** (por **data de pagamento**, o mesmo número dos "Serviços recebidos" do Dashboard; comparação neutra só em mês encerrado; "mês em andamento" sem % e sem barra), **Vencidas** (não pagas com vencimento antes de hoje, pela função única `isTuitionLate`; destaque verde-claro quando zero, vermelho quando maior que zero) e **Serviço com mais receita** (maior valor em aberto no mês, com a contagem de alunos). Identidade **Em aberto = A vencer + Vencidas** (teste); Em aberto + pagas pelo vencimento = previsto de serviços do Dashboard (teste). Regras em `src/lib/serviceList.ts`. Abas Cobranças | Catálogo na URL; selo "A vencer" para cobrança a receber.
+- **Diagnóstico da PR 7:** antes, "Cobranças em aberto" contava todo o histórico, sem mês. `Services.tsx` e `ServiceChargeTable.tsx` usavam `isTuitionOverdue` (trocado pela função única). **Inconsistência a corrigir na PR 7b:** o cadastro do aluno (`StudentServicesSection.tsx`) mostra o status **gravado**, então uma cobrança pendente já vencida aparece como "Pendente" ali e como "Atrasada" na tela de Serviços.
+- **PR 7b (próxima):** editar, cancelar e estornar cobrança; cancelar assinatura de serviço; usar a função única de atrasada no cadastro do aluno.
+- **Dívida:** o chip de estado do mês diz "Encerrado" (componente compartilhado com Mensalidades e Despesas); o mockup de Serviços usa "Fechado". Decidir um termo para todas as telas.
+
 ## 08/12: Despesas no padrão (#118), decisões do PM e dívidas
 
 - **Cartões** (mês pelo **vencimento**, São Paulo; canceladas fora): **Lançado no mês**, **Pagas**, **A pagar** (não pagas, de hoje em diante) e **Atrasadas (vencidas no mês)**, com a identidade **Lançado = Pagas + A pagar + Atrasadas** em valor e quantidade (teste). Regras em `src/lib/expenseList.ts`; "atrasada" pela função única `isTuitionLate` (#98).
