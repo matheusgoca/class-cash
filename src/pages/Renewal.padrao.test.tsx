@@ -166,20 +166,39 @@ describe("Rematrícula no padrão (PR 8)", () => {
     expect(screen.queryByTestId("batch-bar")).toBeNull(); // sem seleção, sem barra de lote
   });
 
-  it("barra de lote: N selecionados = N do botão, preservado entre páginas", async () => {
+  it("abre sem seleção; selecionados fora da lista atual aparecem no aviso; N do botão = N do lote; Limpar filtros mantém a seleção", async () => {
     renderAt();
     await ready();
-    const bar = screen.getByTestId("batch-bar"); // quem vai renovar já vem selecionado (comportamento atual)
-    expect(within(bar).getByText("33 selecionados")).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Renovar selecionados (33)" })).toBeTruthy();
+    expect(screen.queryByTestId("batch-bar")).toBeNull();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("checkbox", { name: "Selecionar Aluno 036" }));
-    expect(within(bar).getByRole("button", { name: "Renovar selecionados (34)" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Próxima página" }));
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("pagina=2"));
-    expect(within(screen.getByTestId("batch-bar")).getByRole("button", { name: "Renovar selecionados (34)" })).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Aluno 036" })); // contatado, página 1
+    expect(within(screen.getByTestId("batch-bar")).getByText("1 selecionado")).toBeTruthy();
+    // troca de chip: Aluno 036 sai da lista, continua selecionado
+    await user.click(screen.getByRole("button", { name: "Vai renovar (33)" }));
+    await waitFor(() => expect(norm(screen.getByTestId("batch-bar").textContent)).toContain("1 selecionado (1 fora da lista atual)"));
+    // "Selecionar todos que vão renovar": todos os 33 da janela, não só os 30 da página
+    await user.click(within(screen.getByTestId("batch-bar")).getByRole("button", { name: "Selecionar todos que vão renovar" }));
+    expect(norm(screen.getByTestId("batch-bar").textContent)).toContain("33 selecionados (3 fora da lista atual)");
+    await user.click(within(screen.getByTestId("batch-bar")).getByRole("button", { name: "Renovar selecionados (33)" }));
+    expect((await screen.findByTestId("batch-dialog")).textContent).toBe("lote com 33");
+    expect(mocks.batch.sources).toHaveLength(33);
+    // Limpar filtros não limpa a seleção
+    await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(""));
+    expect(norm(screen.getByTestId("batch-bar").textContent)).toMatch(/^33 selecionados/);
     await user.click(within(screen.getByTestId("batch-bar")).getByRole("button", { name: "Limpar seleção" }));
     expect(screen.queryByTestId("batch-bar")).toBeNull();
+  });
+
+  it("seleção preservada entre páginas: a de outra página conta como fora da lista", async () => {
+    renderAt();
+    await ready();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Aluno 036" }));
+    await user.click(screen.getByRole("button", { name: "Próxima página" }));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("pagina=2"));
+    expect(norm(screen.getByTestId("batch-bar").textContent)).toContain("1 selecionado (1 fora da lista atual)");
+    expect(within(screen.getByTestId("batch-bar")).getByRole("button", { name: "Renovar selecionados (1)" })).toBeTruthy();
   });
 
   it("erro de carga: 'Não carregou' nos cartões e um único Tentar de novo, sem zeros", async () => {

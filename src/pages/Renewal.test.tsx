@@ -76,17 +76,29 @@ describe('Página de rematrícula', () => {
     expect(within(rowOf('Carla')).getByRole('checkbox').getAttribute('data-disabled') !== null || (within(rowOf('Carla')).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('quem "vai renovar" já vem selecionado e o botão mostra a contagem', async () => {
+  it('a tela abre sem nenhum selecionado (sem barra de lote)', async () => {
     renderPage();
     await screen.findByText('Ana');
-    expect(screen.getByRole('button', { name: /Renovar selecionados \(1\)/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Renovar selecionados/ })).toBeNull();
   });
 
-  it('marcar outro contrato atualiza a contagem; "Selecionar todos que vão renovar" seleciona só os que vão', async () => {
+  it('marcar um contrato mostra a contagem; "Selecionar todos que vão renovar" seleciona só os que vão', async () => {
     renderPage();
     await screen.findByText('Ana');
     await userEvent.click(within(screen.getByText('Ana').closest('tr') as HTMLElement).getByRole('checkbox'));
-    expect(screen.getByRole('button', { name: /Renovar selecionados \(2\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Renovar selecionados \(1\)/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Selecionar todos que vão renovar' }));
+    expect(screen.getByRole('button', { name: /Renovar selecionados \(1\)/ })).toBeTruthy(); // só Bruno
+    expect((within(screen.getByText('Ana').closest('tr') as HTMLElement).getByRole('checkbox')).getAttribute('data-state')).toBe('unchecked');
+  });
+
+  it('N do botão = N do diálogo de lote (diálogo real)', async () => {
+    renderPage();
+    await screen.findByText('Ana');
+    await userEvent.click(within(screen.getByText('Ana').closest('tr') as HTMLElement).getByRole('checkbox'));
+    await userEvent.click(within(screen.getByText('Bruno').closest('tr') as HTMLElement).getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Renovar selecionados (2)' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/2 contratos selecionados/)).toBeTruthy();
   });
 
   it('filtra por estado e por busca', async () => {

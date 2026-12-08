@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121 e o #122 mergeados; `ci-baseline.json` é a fonte da linha de base).
+**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; `ci-baseline.json` é a fonte da linha de base).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,6 +15,7 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#124** Rematrícula no padrão (PR 8, sem migration): conjunto único da janela, cartões em R$/mês, barra de decisão, chips, prazo, tela sem pré-seleção. Baseline: 1347 testes, tsc 5, eslint 199.
 - **#122** Serviços: corrigir cobrança (PR 7b, migration `20261208120000`, **aplicada em produção em 08/12**): editar, cancelar, estornar e cancelar assinatura por RPC atômica. Baseline: 1324 testes, tsc 5, eslint 199.
 - **#121** Serviços no padrão (sem migration): cobranças do mês pelo vencimento, cartões Em aberto, Recebido no mês, Vencidas e Serviço com mais receita, faixa por serviço, abas Cobranças e Catálogo.
 - **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
@@ -80,15 +81,17 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 08/12: PR 8 aberta (Rematrícula no padrão), sem migration, aguardando aprovação
+## 08/12: PR 8 mergeada (#124, Rematrícula no padrão), sem migration; PR 9 (Alunos, Professores, Turmas) é a próxima
 
-- **PR 8 aberta, sem merge.** Tela `/rematricula` no padrão: cabeçalho com chip de prazo e "Renovar todos que vão renovar"; quatro cartões (Renovado, Vai renovar, Em conversa = Contatado, Em risco = Não vai renovar) em R$/mês com contagem e % da janela; barra de decisão; chips com contagem; filtros, página e ordenação na URL; barra de lote só com seleção; `DataTable` com cartão no celular. Regras em `src/lib/renewalList.ts`. A renovação em lote, a prévia, o reajuste, o mapa de turmas, as decisões e as RPCs não mudaram.
+- **#124 mergeada.** Tela `/rematricula` no padrão: cabeçalho com chip de prazo e "Renovar todos que vão renovar"; quatro cartões (Renovado, Vai renovar, Em conversa = Contatado, Em risco = Não vai renovar) em R$/mês com contagem e % da janela; barra de decisão; chips com contagem; filtros, página e ordenação na URL; barra de lote só com seleção; `DataTable` com cartão no celular. Regras em `src/lib/renewalList.ts`. A renovação em lote, a prévia, o reajuste, o mapa de turmas, as decisões e as RPCs não mudaram.
 - **Conjunto da janela (uma definição):** contratos `active` com término até hoje + janela (São Paulo), filtrados pela turma; já vencidos e ainda ativos entram; suspensos e cancelados não. Igual à faixa de Rematrícula de Contratos (`renewalPanel`). Cartões, barra, chips e prazo usam esse conjunto; a busca e o chip só filtram a lista. Identidade testada: Renovado + Vai renovar + Contatado + Não vai renovar + Sem resposta = Todos, em quantidade e em R$.
 - **Valor:** valor mensal atual = `finalAmount()` de Contratos (`contracts.final_amount`); bolsa 100% conta na quantidade e vale R$ 0. Antes a tabela mostrava `monthly_amount` (valor de tabela, sem desconto).
 - **Prazo:** término mais próximo entre os que pedem ação (Sem resposta, Contatado, Vai renovar). Vencido sem renovação: "N contratos já venceram", vermelho. Até 30 dias vermelho, 31 a 60 atenção, mais de 60 neutro.
 - **Corrigido:** o corte da janela usava a data do navegador; agora usa "hoje" de São Paulo.
-- **Mantido de propósito:** quem está em "Vai renovar" já vem selecionado ao abrir a tela (comportamento anterior), então a barra de lote aparece logo; "Renovar todos que vão renovar" troca a seleção por todos os Vai renovar da janela e turma e abre o mesmo diálogo.
+- **Seleção (decisão do PM no #124):** a tela abre **sem** seleção (saiu a pré-seleção dos Vai renovar). "Renovar todos que vão renovar" (cabeçalho) e "Selecionar todos que vão renovar" (barra de lote) selecionam todos os Vai renovar da janela e turma, não só a página. A seleção sobrevive a chip, busca, turma, página e janela; a barra mostra "N selecionados (M fora da lista atual)" e "Renovar selecionados (N)" e o diálogo usam todos os N. "Limpar filtros" não limpa a seleção; "Limpar seleção" sim. Ao recarregar, só sai da seleção quem deixou de poder ser renovado.
 - **Dívida conhecida, sem piora:** mapa de turmas do diálogo de lote a 375 px.
+- **PR 9 (próxima):** Alunos, Professores e Turmas no padrão. Não iniciar sem instrução do PM.
+- **test:dates com falha por tempo sob carga em 3 PRs seguidas (7b, 8 e ajustes do #124):** a cada vez um teste diferente, que passa isolado na mesma data. Decidir um timeout global depois do nightly de 09/12.
 
 ## 08/12: PR 7b mergeada (#122, Serviços: corrigir cobrança), migration aplicada; PR 8 Rematrícula é a próxima
 
@@ -98,7 +101,7 @@
 - **Cadastro do aluno** (`StudentServicesSection.tsx`): mesma classificação de Serviços (A vencer, Atrasada, Paga pela função única) e consulta filtrada por `school_id`. Resolve a dívida de 05/12.
 - **Catálogo:** excluir serviço conta o uso antes ("em uso por N assinaturas e M cobranças"), bloqueia com mensagem e confere linhas apagadas.
 - **Nova cobrança:** valor > 0 validado no formulário; "hoje" de São Paulo (antes UTC).
-- **PR 8:** Rematrícula no padrão, aberta (ver acima).
+- **PR 8:** Rematrícula no padrão, mergeada no #124 (ver acima).
 
 ### Dívidas da PR 7b (registradas, não implementar sem decisão do PM)
 

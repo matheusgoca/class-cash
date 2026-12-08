@@ -50,7 +50,8 @@ const Renewal = () => {
   const [declining, setDeclining] = useState<RenewalContract | null>(null);
   const [saving, setSaving] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
-  const preselected = useRef(false);
+  // Contratos já carregados (todas as janelas vistas): a seleção sobrevive à troca de janela e o lote usa todos.
+  const known = useRef(new Map<string, RenewalContract>());
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -61,17 +62,13 @@ const Renewal = () => {
     try {
       const d = await fetchRenewalData(schoolId, windowDays);
       if (myId !== requestId.current) return; // resposta de uma chamada superada
+      for (const c of d.contracts) known.current.set(c.id, c);
       setData(d);
+      // A tela abre sem seleção (decisão do PM no #124). Ao recarregar, mantém a seleção e poda só quem, nos dados
+      // novos, deixou de poder ser renovado; quem está fora da janela atual continua selecionado.
       setSelected((prev) => {
-        const ok = (id: string) => {
-          const c = d.contracts.find((x) => x.id === id);
-          return !!c && canSelect(renewalState(id, d.decisions, d.renewedIds));
-        };
-        if (!preselected.current) {
-          preselected.current = true;
-          return new Set(d.contracts.filter((c) => renewalState(c.id, d.decisions, d.renewedIds) === 'will_renew').map((c) => c.id));
-        }
-        return new Set([...prev].filter(ok)); // mantém a seleção, poda quem deixou de poder ser renovado
+        const inData = new Set(d.contracts.map((c) => c.id));
+        return new Set([...prev].filter((id) => !inData.has(id) || canSelect(renewalState(id, d.decisions, d.renewedIds))));
       });
     } catch {
       if (myId === requestId.current) setError(true);
@@ -97,7 +94,10 @@ const Renewal = () => {
   const columns = Object.entries(SORT_VALUES).map(([key, sortValue]) => ({ key, sortValue }));
   const ordered = list.sort ? sortRows(filtered, columns, list.sort) : defaultOrder(filtered);
   const page = paginate(ordered, list.page);
-  const selectedContracts = useMemo(() => (data ? data.contracts.filter((c) => selected.has(c.id)) : []), [data, selected]);
+  const selectedContracts = [...selected].map((id) => known.current.get(id)).filter((c): c is RenewalContract => !!c);
+  // Selecionados que não estão na lista visível agora (chip, busca, turma, janela ou página).
+  const visibleIds = new Set(page.rows.map((r) => r.contract.id));
+  const outside = selectedContracts.filter((c) => !visibleIds.has(c.id)).length;
 
   const ready = !!data && !error;
   const failed = error;
@@ -224,6 +224,7 @@ const Renewal = () => {
               className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 sm:flex-row sm:flex-wrap sm:items-center">
               <span className="text-sm font-medium" aria-live="polite">
                 {`${formatInteger(selectedContracts.length)} ${selectedContracts.length === 1 ? 'selecionado' : 'selecionados'}`}
+                {outside > 0 && ` (${formatInteger(outside)} fora da lista atual)`}
               </span>
               <div className="flex flex-wrap gap-2 sm:ml-auto">
                 <Button variant="ghost" className="h-11" onClick={() => setSelected(new Set())}>Limpar seleção</Button>
