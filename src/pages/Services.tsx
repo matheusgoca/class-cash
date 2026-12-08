@@ -45,15 +45,18 @@ const Services = () => {
     try {
       const build = () =>
         db.from("service_charges")
-          .select("id, description, amount, status, due_date, paid_date, payment_method, student_id, service_id, students(full_name), school_services(name)")
+          .select("id, description, amount, status, due_date, paid_date, payment_method, student_id, service_id, student_service_id, students(full_name), school_services(name)")
           .eq("school_id", schoolId);
       // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API. Cartões, chips e filtros usam o conjunto inteiro.
       // Cada consulta numa função assíncrona: um erro ao montar uma delas vira rejeição tratada aqui, sem deixar a outra
       // rejeitar solta (Unhandled Rejection).
-      const [data, svc] = await Promise.all([
+      const [data, svc, subs] = await Promise.all([
         (async () => fetchAllRows<Record<string, unknown>>(build, { label: "serviços", order: [{ column: "due_date", ascending: false }] }))(),
         (async () => db.from("school_services").select("id, name").eq("school_id", schoolId).order("name"))(),
+        // Assinaturas ativas: o menu da cobrança só oferece "Cancelar assinatura" quando a dela ainda está ativa.
+        (async () => fetchAllRows<{ id: string; active: boolean }>(() => db.from("student_services").select("id, active").eq("school_id", schoolId), { label: "assinaturas" }))(),
       ]);
+      const activeSubs = new Set(subs.filter((x) => x.active).map((x) => x.id));
       if (svc.error) throw svc.error;
       setCharges(
         data.map((c) => ({
@@ -66,6 +69,8 @@ const Services = () => {
           payment_method: (c.payment_method as string | null) ?? null,
           student_id: (c.student_id as string | null) ?? null,
           service_id: (c.service_id as string | null) ?? null,
+          student_service_id: (c.student_service_id as string | null) ?? null,
+          subscription_active: !!c.student_service_id && activeSubs.has(c.student_service_id as string),
           studentName: (c.students as { full_name: string } | null)?.full_name ?? "Aluno sem nome",
           serviceName: (c.school_services as { name: string } | null)?.name ?? "Serviço removido",
         })),
@@ -84,7 +89,7 @@ const Services = () => {
 
   const failed = status === "error";
   const ready = status === "ready";
-  const chargeCount = listScope(charges, month, todaySaoPaulo()).length;
+  const chargeCount = listScope(charges, month).length;
   const label = (name: string, n: number) => (ready ? `${name} (${formatInteger(n)})` : name);
   const newButton = (
     <Button onClick={() => setShowAdd(true)} className="h-11 gap-2">

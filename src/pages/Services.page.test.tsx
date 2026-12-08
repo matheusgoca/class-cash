@@ -92,17 +92,20 @@ describe("Serviços no padrão", () => {
     expect(accentOf("Vencidas")).toContain("border-t-status-a-vencer");
   });
 
-  it("chips com contagem, status pela função única, Receber só em não paga, cancelada fora", async () => {
+  it("chips com contagem, status pela função única, Receber só em não paga, cancelada em Todas sem ação (PR 7b)", async () => {
     renderAt();
     await screen.findByText("Bia Atrasada");
     const group = screen.getByRole("group", { name: "Situação" });
     expect(within(group).getAllByRole("button").map((b) => b.textContent!.replace(/\s+/g, " ").trim()).slice(0, 4))
-      .toEqual(["Todas (4)", "Em aberto (3)", "Atrasadas (1)", "Pagas (1)"]);
+      .toEqual(["Todas (5)", "Em aberto (3)", "Atrasadas (1)", "Pagas (1)"]);
     expect(screen.getByRole("button", { name: "Receber Passeio de Bia Atrasada" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Receber .* de Ana Paga/ })).toBeNull();
     expect(screen.getByText("paga em 02/12")).toBeTruthy();
     expect(screen.getByText("há 4 dias")).toBeTruthy();
-    expect(screen.queryByText("Davi Cancelado")).toBeNull();
+    // cancelada aparece em Todas, com selo neutro e sem nenhuma ação
+    const row = screen.getByText("Davi Cancelado").closest("tr") as HTMLElement;
+    expect(within(row).getByText("Cancelada").closest("[data-tone]")?.getAttribute("data-tone")).toBe("neutro");
+    expect(within(row).queryAllByRole("button")).toHaveLength(0);
   });
 
   it("cartão aplica o filtro pela URL; faixa por serviço filtra por serviço", async () => {
@@ -120,7 +123,7 @@ describe("Serviços no padrão", () => {
   it("abas Cobranças e Catálogo com contagem, na URL", async () => {
     renderAt();
     await screen.findByText("Bia Atrasada");
-    expect(screen.getByRole("tab", { name: "Cobranças (4)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cobranças (5)" })).toBeTruthy();
     await userEvent.setup().click(screen.getByRole("tab", { name: "Catálogo (2)" }));
     await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("aba=catalogo"));
   });

@@ -33,6 +33,41 @@ export function ServiceCatalogSection() {
   const [newInstallments, setNewInstallments] = useState('');
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Uso do serviço (assinaturas e cobranças), contado ao pedir a exclusão: o banco recusa (ON DELETE RESTRICT) e a tela
+  // explica antes, em vez de esperar o erro.
+  const [usage, setUsage] = useState<{ subscriptions: number; charges: number } | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+  const askDelete = async (id: string) => {
+    setDeletingId(id);
+    setUsage(null);
+    setCheckingUsage(true);
+    try {
+      const count = (table: string) =>
+        // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any).from(table).select('id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('service_id', id);
+      const [subs, charges] = await Promise.all([count('student_services'), count('service_charges')]);
+      if (subs.error) throw subs.error;
+      if (charges.error) throw charges.error;
+      setUsage({ subscriptions: subs.count ?? 0, charges: charges.count ?? 0 });
+    } catch (err) {
+      console.error('Error counting service usage:', err);
+      setUsage(null);
+    } finally {
+      setCheckingUsage(false);
+    }
+  };
+  const closeDelete = () => {
+    setDeletingId(null);
+    setUsage(null);
+  };
+  const inUse = !!usage && usage.subscriptions + usage.charges > 0;
+  const usageText = usage
+    ? [
+        usage.subscriptions ? `${usage.subscriptions} ${usage.subscriptions === 1 ? 'assinatura' : 'assinaturas'}` : null,
+        usage.charges ? `${usage.charges} ${usage.charges === 1 ? 'cobrança' : 'cobranças'}` : null,
+      ].filter(Boolean).join(' e ')
+    : '';
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
 
@@ -121,18 +156,20 @@ export function ServiceCatalogSection() {
   const handleDelete = async () => {
     if (!deletingId) return;
     try {
-      const { error } = await (supabase as any).from('school_services').delete().eq('id', deletingId).eq('school_id', schoolId);
+      const { data, error } = await (supabase as any).from('school_services').delete().eq('id', deletingId).eq('school_id', schoolId).select('id');
       if (error) throw error;
+      // Sem permissão o RLS não devolve erro, só zero linhas: nunca dizer "removido" nesse caso.
+      if (!data?.length) throw new Error('Nenhum serviço foi removido. Atualize a página e tente de novo.');
       setServices((prev) => prev.filter((s) => s.id !== deletingId));
       toast({ title: 'Serviço removido' });
-    } catch {
+    } catch (err) {
       toast({
         title: 'Não foi possível remover',
-        description: 'Esse serviço já tem alunos assinados ou cobranças lançadas. Desative em vez de remover.',
+        description: getFriendlyErrorMessage(err, 'Esse serviço já tem alunos assinados ou cobranças lançadas. Desative em vez de remover.'),
         variant: 'destructive',
       });
     } finally {
-      setDeletingId(null);
+      closeDelete();
     }
   };
 
@@ -230,8 +267,8 @@ export function ServiceCatalogSection() {
                 <Button
                   size="sm" variant="ghost"
                   className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                  onClick={() => setDeletingId(s.id)}
-                  title="Remover serviço"
+                  onClick={() => askDelete(s.id)}
+                  aria-label={`Remover o serviço ${s.name}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
@@ -287,17 +324,21 @@ export function ServiceCatalogSection() {
       </CardContent>
 
       {deletingId && (
-        <Dialog open onOpenChange={() => setDeletingId(null)}>
+        <Dialog open onOpenChange={closeDelete}>
           <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle>Remover serviço</DialogTitle>
+              <DialogTitle>{inUse ? 'Serviço em uso' : 'Remover serviço'}</DialogTitle>
             </DialogHeader>
-            <p className="text-sm text-muted-foreground">
-              Tem certeza? Serviços com assinaturas ou cobranças já lançadas não podem ser removidos.
+            <p className="text-sm text-muted-foreground" data-testid="service-delete-text">
+              {checkingUsage
+                ? 'Verificando onde o serviço é usado...'
+                : inUse
+                  ? `Não é possível excluir: em uso por ${usageText}. Desative o serviço para que ele não apareça em novas cobranças.`
+                  : 'Tem certeza? Serviços com assinaturas ou cobranças já lançadas não podem ser removidos.'}
             </p>
             <div className="flex justify-end gap-2 pt-4">
-              <Button variant="outline" onClick={() => setDeletingId(null)}>Cancelar</Button>
-              <Button variant="destructive" onClick={handleDelete}>Remover</Button>
+              <Button variant="outline" className="h-11" onClick={closeDelete}>{inUse ? 'Fechar' : 'Cancelar'}</Button>
+              {!inUse && <Button variant="destructive" className="h-11" onClick={handleDelete} disabled={checkingUsage}>Remover</Button>}
             </div>
           </DialogContent>
         </Dialog>

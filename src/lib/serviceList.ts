@@ -16,6 +16,10 @@ export interface ListCharge {
   serviceName: string;
   payment_method: string | null;
   description: string | null;
+  /** Assinatura que gerou a cobrança (null = avulsa). */
+  student_service_id?: string | null;
+  /** A assinatura ainda está ativa (só faz sentido com student_service_id). */
+  subscription_active?: boolean;
 }
 
 export type ChargeKind = "paid" | "late" | "upcoming" | "cancelled";
@@ -122,9 +126,13 @@ export function parseChip(raw: string | null | undefined): ChargeChip {
   return CHIPS.some((c) => c.value === raw) ? (raw as ChargeChip) : "";
 }
 
-/** Lista do mês: cobranças com vencimento no mês, sem canceladas. Em aberto + Pagas = Todas; Atrasadas ⊂ Em aberto. */
-export function listScope(rows: ListCharge[], month: string, today: string): ListCharge[] {
-  return rows.filter((c) => chargeKind(c, today) !== "cancelled" && dueInMonth(c, month));
+/**
+ * Lista do mês: cobranças com vencimento no mês, inclusive as canceladas, que só aparecem em "Todas" (selo neutro, sem
+ * ação), como nas Mensalidades. Em aberto + Pagas + Canceladas = Todas; Atrasadas ⊂ Em aberto. Canceladas nunca entram
+ * nos cartões (chargeTotals as ignora).
+ */
+export function listScope(rows: ListCharge[], month: string): ListCharge[] {
+  return rows.filter((c) => dueInMonth(c, month));
 }
 
 export function matchesChip(c: ListCharge, chip: ChargeChip, today: string): boolean {
@@ -144,6 +152,16 @@ export function matchesFilters(c: ListCharge, f: { search?: string; servico?: st
   }
   if (f.servico && (c.service_id ?? c.serviceName) !== f.servico) return false;
   return true;
+}
+
+export type ChargeAction = "receive" | "edit" | "cancel" | "cancel-subscription" | "reverse";
+
+/** Ações válidas para o estado: não paga = receber, editar, cancelar (e cancelar assinatura ativa); paga = estornar; cancelada = nenhuma. */
+export function actionsFor(c: ListCharge, today: string): ChargeAction[] {
+  const kind = chargeKind(c, today);
+  if (kind === "paid") return ["reverse"];
+  if (kind === "cancelled") return [];
+  return c.student_service_id && c.subscription_active ? ["receive", "edit", "cancel", "cancel-subscription"] : ["receive", "edit", "cancel"];
 }
 
 /** Ordem padrão: atrasadas primeiro, depois vencimento crescente e aluno. */
