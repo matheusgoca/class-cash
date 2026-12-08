@@ -77,6 +77,17 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 07/12: Despesas no padrão (PR 6), decisões e dívidas
+
+- **Definições (decididas pelo PM):** mês pelo **vencimento** em São Paulo; canceladas fora dos valores, dos chips e da lista. Cartões: "Lançado no mês" (variação neutra), "Pagas" (vencem no mês e já pagas; "mês em andamento" no lugar de %, barra só em mês encerrado), "A pagar" (não pagas, de hoje em diante) e "Atrasadas (vencidas no mês)". **Lançado = Pagas + A pagar + Atrasadas**, em valor e em quantidade (teste). Regras em `src/lib/expenseList.ts`.
+- "Atrasada" em despesas passou a usar a função única `isTuitionLate` (`delinquency.ts`, #98); `isTuitionOverdue` fica só para cobranças de serviço.
+- **Diferenças esperadas com o Dashboard (não são erro):** "Pagas" é por vencimento, o "Despesas do mês" do Dashboard (mês fechado) é por data de pagamento; "Lançado no mês" é a soma pelo vencimento, as "Outras despesas previstas" do Dashboard (mês em andamento) são a maior entre o lançado e as pagas do mês anterior fechado. Na conferência de 07/12, nas escolas com despesas, o Lançado bateu com a base do previsto do Dashboard e não houve outra divergência.
+- **Dívidas do PR 6:**
+  - Despesa **cancelada não aparece** na lista (não há cancelada em produção hoje); não há tela para ver ou reabrir uma cancelada.
+  - **"Pagar"** marca paga com a data de hoje (São Paulo) e a forma de pagamento já gravada, sem diálogo de data e forma como nas Mensalidades (fluxo mantido).
+  - **Categorias:** salvar nome, cor, tipo e custo fixo mostra o erro cru (`error.message`) e não confere linhas alteradas. A exclusão de categoria em uso agora é bloqueada na tela ("em uso por N despesas"); o banco já recusa (`ON DELETE RESTRICT`), sem migration.
+  - **Recorrentes:** pausar, ativar e excluir não conferem linhas alteradas (`.select("id")`).
+
 ## 07/12: test:dates no CI (decisão do PM, #114 e #116)
 
 - **Decisão:** `test:dates` em **job noturno, informativo, com `TZ=UTC`** (`.github/workflows/test-dates-nightly.yml`): cron diário às 06:00 UTC (03:00 em São Paulo) e disparo manual (`workflow_dispatch`), timeout de 25 min. Não é check obrigatório e não roda em PR; a proteção da `main` e os checks existentes não mudaram.

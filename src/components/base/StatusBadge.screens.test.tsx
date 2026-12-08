@@ -38,7 +38,6 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 
 import { ContractTable } from "@/components/contracts/ContractTable";
-import { ExpenseTable } from "@/components/expenses/ExpenseTable";
 import { DebugReportsSection } from "@/components/master/DebugReportsSection";
 import { RenewalTable } from "@/components/renewal/RenewalTable";
 import { TwoFactorCard } from "@/components/security/TwoFactorCard";
@@ -85,27 +84,28 @@ afterEach(() => {
 });
 
 describe("Despesas e Serviços", () => {
-  it("lista de despesas: pendente, atrasada, paga e cancelada", () => {
-    const data = entries.map(([description, status, due_date], i) => ({
-      id: `e${i}`, description, status, due_date, amount: 10, category_id: null, class_id: null, paid_date: null, category: null, className: null,
-    }));
-    router(<ExpenseTable data={data as never} loading={false} categories={[]} classes={[]} classFilter="all" onClassFilterChange={noop} onEdit={noop} onRefresh={noop} />);
-    expect(inRow("Item pendente", "Pendente")).toBe("atencao");
+  it("lista de despesas: a pagar, atrasada e paga; cancelada fica fora da lista (PR 6)", async () => {
+    mocks.tables = {
+      expenses: entries.map(([description, status, due_date], i) => ({
+        id: `e${i}`, school_id: S, description, status, due_date, amount: 10, category_id: null, class_id: null, paid_date: status === "paid" ? due_date : null,
+        payment_method: null, notes: null, recurring_expense_id: null, expense_categories: null, classes: null,
+      })),
+      recurring_expenses: [],
+    };
+    router(<Expenses />);
+    await screen.findByText("Item pendente");
+    expect(inRow("Item pendente", "A pagar")).toBe("atencao");
     expect(inRow("Item vencido", "Atrasada")).toBe("perigo");
     expect(inRow("Item pago", "Paga")).toBe("sucesso");
-    expect(inRow("Item cancelado", "Cancelada")).toBe("neutro");
+    expect(screen.queryByText("Item cancelado")).toBeNull();
   });
 
-  it("página de despesas: contagens dos cartões e recorrente pausada", async () => {
+  it("página de despesas: recorrente pausada na aba Recorrentes", async () => {
     mocks.tables = {
       expenses: [],
       recurring_expenses: [{ id: "r", school_id: S, description: "Internet", amount: 1, due_day: 1, start_date: "2026-01-01", end_date: null, active: false, expense_categories: null, classes: null }],
     };
-    router(<Expenses />);
-    expect(countTone("Pendentes")).toBe("atencao");
-    expect(countTone("Pagas")).toBe("sucesso");
-    expect(countTone("Atrasadas")).toBe("perigo");
-    fireEvent.click(await screen.findByText(/Despesas recorrentes/));
+    render(<MemoryRouter initialEntries={["/despesas?aba=recorrentes"]}><Expenses /></MemoryRouter>);
     const row = (await screen.findByText("Internet")).parentElement as HTMLElement;
     expect(toneOf(within(row).getByText("Pausada"))).toBe("neutro");
   });

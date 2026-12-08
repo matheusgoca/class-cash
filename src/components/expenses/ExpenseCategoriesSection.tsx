@@ -32,6 +32,42 @@ export function ExpenseCategoriesSection() {
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Uso da categoria (despesas e recorrentes), contado ao pedir a exclusão: o banco recusa (ON DELETE RESTRICT) e a tela
+  // explica antes, em vez de esperar o erro.
+  const [usage, setUsage] = useState<{ expenses: number; recurring: number } | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+
+  const askDelete = async (id: string) => {
+    setDeletingId(id);
+    setUsage(null);
+    setCheckingUsage(true);
+    try {
+      const count = (table: string) =>
+        // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any).from(table).select('id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('category_id', id);
+      const [exp, rec] = await Promise.all([count('expenses'), count('recurring_expenses')]);
+      if (exp.error) throw exp.error;
+      if (rec.error) throw rec.error;
+      setUsage({ expenses: exp.count ?? 0, recurring: rec.count ?? 0 });
+    } catch (err) {
+      console.error('Error counting category usage:', err);
+      setUsage(null);
+    } finally {
+      setCheckingUsage(false);
+    }
+  };
+  const closeDelete = () => {
+    setDeletingId(null);
+    setUsage(null);
+  };
+  const inUse = !!usage && usage.expenses + usage.recurring > 0;
+  const usageText = usage
+    ? [
+        usage.expenses ? `${usage.expenses} ${usage.expenses === 1 ? 'despesa' : 'despesas'}` : null,
+        usage.recurring ? `${usage.recurring} ${usage.recurring === 1 ? 'despesa recorrente' : 'despesas recorrentes'}` : null,
+      ].filter(Boolean).join(' e ')
+    : '';
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
 
@@ -99,8 +135,9 @@ export function ExpenseCategoriesSection() {
   const handleDelete = async () => {
     if (!deletingId) return;
     try {
-      const { error } = await (supabase as any).from('expense_categories').delete().eq('id', deletingId);
+      const { data, error } = await (supabase as any).from('expense_categories').delete().eq('id', deletingId).eq('school_id', schoolId).select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('Nenhuma categoria foi removida');
       setCategories((prev) => prev.filter((c) => c.id !== deletingId));
       toast({ title: 'Categoria removida' });
     } catch (err: any) {
@@ -110,7 +147,7 @@ export function ExpenseCategoriesSection() {
         variant: 'destructive',
       });
     } finally {
-      setDeletingId(null);
+      closeDelete();
     }
   };
 
@@ -180,8 +217,8 @@ export function ExpenseCategoriesSection() {
                   size="sm"
                   variant="ghost"
                   className="ml-auto text-red-500 hover:text-red-600 hover:bg-red-50"
-                  onClick={() => setDeletingId(cat.id)}
-                  title="Remover categoria"
+                  onClick={() => askDelete(cat.id)}
+                  aria-label={`Remover a categoria ${cat.name}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
@@ -209,17 +246,23 @@ export function ExpenseCategoriesSection() {
       </CardContent>
 
       {deletingId && (
-        <Dialog open onOpenChange={() => setDeletingId(null)}>
+        <Dialog open onOpenChange={closeDelete}>
           <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle>Remover categoria</DialogTitle>
+              <DialogTitle>{inUse ? 'Categoria em uso' : 'Remover categoria'}</DialogTitle>
             </DialogHeader>
-            <p className="text-sm text-muted-foreground">
-              Tem certeza? Categorias com despesas já lançadas não podem ser removidas.
+            <p className="text-sm text-muted-foreground" data-testid="category-delete-text">
+              {checkingUsage
+                ? 'Verificando onde a categoria é usada...'
+                : inUse
+                  ? `Não é possível excluir: em uso por ${usageText}. Troque a categoria dessas despesas antes de excluir.`
+                  : 'Tem certeza? Categorias com despesas já lançadas não podem ser removidas.'}
             </p>
             <div className="flex justify-end gap-2 pt-4">
-              <Button variant="outline" onClick={() => setDeletingId(null)}>Cancelar</Button>
-              <Button variant="destructive" onClick={handleDelete}>Remover</Button>
+              <Button variant="outline" className="h-11" onClick={closeDelete}>{inUse ? 'Fechar' : 'Cancelar'}</Button>
+              {!inUse && (
+                <Button variant="destructive" className="h-11" onClick={handleDelete} disabled={checkingUsage}>Remover</Button>
+              )}
             </div>
           </DialogContent>
         </Dialog>
