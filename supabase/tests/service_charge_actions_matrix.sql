@@ -1,8 +1,9 @@
 -- supabase/tests/service_charge_actions_matrix.sql
 -- Matriz das RPCs de cobrança de serviço (PR 7b). Migration: 20261208120000_service_charge_actions.sql.
 -- Tudo dentro de BEGIN ... ROLLBACK: nada persiste. NUNCA remova o "rollback;".
--- ATENÇÃO: roda contra PRODUÇÃO e, dentro da transação, cria escolas de teste e move dois usuários de teste para a escola X
--- (mesmo método de cancel_contract_matrix.sql). Só rodar com autorização do PM. Não rodar perto das 03:00 e 08:00 UTC.
+-- ATENÇÃO: roda contra PRODUÇÃO. Tudo é sintético e criado dentro da transação: usuários (auth.users, o perfil vem
+-- do handle_new_user), escolas X e Y, alunos, serviços, assinaturas e cobranças. Nenhum dado existente é alterado.
+-- Só rodar com autorização do PM. Não rodar perto das 03:00 e 08:00 UTC.
 -- Migration ainda NÃO aplicada: trocar a linha marcadora MIGRATION (sozinha na linha) pelo conteúdo do arquivo.
 -- Saída: uma linha por verificação; "ok" deve ser true em TODAS.
 
@@ -36,28 +37,27 @@ $f$;
 
 do $$
 declare
-  u_master uuid; u_admin uuid; u_fin uuid; s_orig uuid; s_x uuid; s_y uuid;
+  u_master uuid := gen_random_uuid(); u_admin uuid := gen_random_uuid(); u_fin uuid := gen_random_uuid();
+  s_x uuid; s_y uuid;
   st uuid; svc uuid; sub uuid; sub_y uuid;
   c_aberta uuid; c_paga uuid; c_vencida uuid; c_cancelar uuid; c_y uuid;
   f_hoje uuid; f_amanha uuid; f_vencida uuid; f_paga uuid;
   hoje date := (now() at time zone 'America/Sao_Paulo')::date;
   v text;
+  n_audit int;
 begin
   perform set_config('request.jwt.claims', '', true);
-  select p.user_id, p.school_id into u_master, s_orig from public.profiles p where p.is_master_admin and p.school_id is not null order by p.user_id limit 1;
-  select p.user_id into u_admin from public.profiles p join public.user_roles r on r.user_id = p.user_id
-   where p.school_id = s_orig and not p.is_master_admin and r.role = 'admin' order by p.user_id limit 1;
-  select p.user_id into u_fin from public.profiles p join public.user_roles r on r.user_id = p.user_id
-   where p.school_id = s_orig and not p.is_master_admin and r.role in ('admin', 'financial') and p.user_id <> u_admin order by p.user_id limit 1;
-  if u_master is null or u_admin is null or u_fin is null then raise exception 'personagens nao encontrados'; end if;
+  -- usuários sintéticos (o perfil é criado pelo trigger handle_new_user)
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (u_master, 'matriz-master-' || u_master || '@example.invalid', '{"full_name":"Matriz master"}'),
+    (u_admin,  'matriz-admin-'  || u_admin  || '@example.invalid', '{"full_name":"Matriz admin"}'),
+    (u_fin,    'matriz-prof-'   || u_fin    || '@example.invalid', '{"full_name":"Matriz professor"}');
 
-  insert into public.schools (name, owner_user_id) values ('Escola Matriz Servicos X', u_master) returning id into s_x;
-  insert into public.schools (name, owner_user_id) values ('Escola Matriz Servicos Y', u_master) returning id into s_y;
+  insert into public.schools (name, owner_user_id, require_2fa) values ('Escola Matriz Servicos X', u_master, false) returning id into s_x;
+  insert into public.schools (name, owner_user_id, require_2fa) values ('Escola Matriz Servicos Y', u_master, false) returning id into s_y;
   update public.profiles set school_id = s_x where user_id in (u_admin, u_fin);
-  delete from auth.mfa_factors where user_id in (u_admin, u_fin);
-  delete from public.mfa_grace where user_id in (u_admin, u_fin);
-  -- u_fin vira professor: papel sem permissão
-  update public.user_roles set role = 'teacher' where user_id = u_fin;
+  update public.profiles set school_id = s_x, is_master_admin = true where user_id = u_master;
+  insert into public.user_roles (user_id, role) values (u_admin, 'admin'), (u_fin, 'teacher');
 
   insert into public.students (full_name, birth_date, school_id) values ('Aluno matriz', date '2015-01-01', s_x) returning id into st;
   insert into public.school_services (school_id, name, price, type) values (s_x, 'Servico matriz', 100, 'mensal') returning id into svc;
@@ -94,13 +94,16 @@ begin
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.update_service_charge(%L, %L, 150, %L::date, %L)::text', s_x, c_aberta, hoje + 15, 'obs nova'));
   perform pg_temp.rec('1a não paga edita (1 linha)', v::jsonb->>'updated', '1');
   perform pg_temp.rec('1b valor, vencimento e observação gravados',
-    (select amount::text || '|' || (due_date - hoje)::text || '|' || description from public.service_charges where id = c_aberta), '150.00|15|obs nova');
+    (select (amount = 150)::text || '|' || (due_date - hoje)::text || '|' || description from public.service_charges where id = c_aberta), 'true|15|obs nova');
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.update_service_charge(%L, %L, 150, %L::date, null)::text', s_x, c_paga, hoje));
   perform pg_temp.rec('1c paga não edita', v, 'ERR:22023:SVC_ALREADY_PAID');
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.update_service_charge(%L, %L, 0, %L::date, null)::text', s_x, c_aberta, hoje));
   perform pg_temp.rec('1d valor zero recusado', v, 'ERR:22023:SVC_INVALID_AMOUNT');
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.update_service_charge(%L, %L, 50, %L::date, null)::text', s_x, c_vencida, hoje + 5));
   perform pg_temp.rec('1e vencida com novo vencimento futuro volta a pending', (select status from public.service_charges where id = c_vencida), 'pending');
+  v := pg_temp.run_as(u_admin, 'aal1', format('select public.update_service_charge(%L, %L, -10, %L::date, null)::text', s_x, c_aberta, hoje));
+  perform pg_temp.rec('1f valor negativo recusado', v, 'ERR:22023:SVC_INVALID_AMOUNT');
+  perform pg_temp.rec('1g recusas não gravaram (valor continua 150)', (select (amount = 150)::text from public.service_charges where id = c_aberta), 'true');
 
   -- 2. cancelar -----------------------------------------------------------------------------------------------------
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.cancel_service_charge(%L, %L)::text', s_x, c_cancelar));
@@ -120,6 +123,11 @@ begin
   perform pg_temp.rec('3b paga estorna (1 linha)', v::jsonb->>'reversed', '1');
   perform pg_temp.rec('3c volta a pending sem data nem forma de pagamento',
     (select status || '|' || coalesce(paid_date::text, 'null') || '|' || coalesce(payment_method, 'null') from public.service_charges where id = c_paga), 'pending|null|null');
+  select count(*) into n_audit from public.audit_logs where table_name = 'service_charges' and record_id::text = c_paga::text;
+  v := pg_temp.run_as(u_admin, 'aal1', format('select public.reverse_service_charge_payment(%L, %L)::text', s_x, c_paga));
+  perform pg_temp.rec('3d repetir o estorno: erro, nada gravado', v, 'ERR:22023:SVC_NOT_PAID');
+  perform pg_temp.rec('3e repetir o estorno: nenhuma linha nova de auditoria',
+    (select (count(*) = n_audit)::text from public.audit_logs where table_name = 'service_charges' and record_id::text = c_paga::text), 'true');
 
   -- 4. cancelar assinatura ------------------------------------------------------------------------------------------
   v := pg_temp.run_as(u_admin, 'aal1', format('select public.cancel_student_service(%L, %L, true)::text', s_x, sub));
@@ -145,9 +153,33 @@ begin
   perform pg_temp.rec('5d assinatura de Y pela escola X: não encontrada', v, 'ERR:22023:SUB_NOT_FOUND');
   perform pg_temp.rec('5e nada mudou em Y', (select status from public.service_charges where id = c_y), 'pending');
 
+  -- 7. 2FA e master --------------------------------------------------------------------------------------------------
+  update public.schools set require_2fa = true where id = s_x;
+  v := pg_temp.run_as(u_admin, 'aal1', format('select public.cancel_service_charge(%L, %L)::text', s_x, c_vencida));
+  perform pg_temp.rec('7a admin sem 2FA (aal1, escola exige) recusado', v, 'ERR:42501:MFA_REQUIRED');
+  v := pg_temp.run_as(u_admin, 'aal2', format('select public.update_service_charge(%L, %L, 60, %L::date, null)::text', s_x, c_vencida, hoje + 5));
+  perform pg_temp.rec('7b admin com 2FA (aal2) edita', v::jsonb->>'updated', '1');
+  v := pg_temp.run_as(u_master, 'aal1', format('select public.cancel_service_charge(%L, %L)::text', s_y, c_y));
+  perform pg_temp.rec('7c master sem 2FA recusado', v, 'ERR:42501:MFA_REQUIRED');
+  perform pg_temp.rec('7d Y intacta depois das recusas', (select status from public.service_charges where id = c_y), 'pending');
+  v := pg_temp.run_as(u_master, 'aal2', format('select public.cancel_service_charge(%L, %L)::text', s_y, c_y));
+  perform pg_temp.rec('7e master com 2FA cancela em outra escola', v::jsonb->>'cancelled', '1');
+
   -- 6. auditoria ----------------------------------------------------------------------------------------------------
   perform pg_temp.rec('6a auditoria das mudanças em X (origem manual)',
     (select (count(*) > 0)::text from public.audit_logs where table_name = 'service_charges' and record_id::text = c_paga::text and action = 'update' and source = 'manual'), 'true');
+  perform pg_temp.rec('6b auditoria do estorno tem antes paid e depois pending',
+    (select string_agg((old_data->>'status') || '>' || (new_data->>'status'), ',') from public.audit_logs
+      where table_name = 'service_charges' and record_id::text = c_paga::text and action = 'update'), 'paid>pending');
+
+  -- 8. catálogo (dentro da transação, depois da migration) ------------------------------------------------------------
+  perform pg_temp.rec('8a as 4 funções: security definer e search_path vazio',
+    (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosecdef and p.proconfig = array['search_path=""']
+        and p.proname in ('update_service_charge','cancel_service_charge','reverse_service_charge_payment','cancel_student_service')), '4');
+  perform pg_temp.rec('8b anon sem EXECUTE nas 4',
+    (select bool_or(has_function_privilege('anon', p.oid, 'execute'))::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname in ('update_service_charge','cancel_service_charge','reverse_service_charge_payment','cancel_student_service')), 'false');
 end $$;
 
 select n, cenario, got, esperado, ok from t_res order by n;

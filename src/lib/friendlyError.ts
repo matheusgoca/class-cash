@@ -81,6 +81,7 @@ export function getFriendlyErrorMessage(error: any, fallback?: string, overrides
     SVC_INVALID_DATE: 'Informe a data de vencimento.',
     SUB_NOT_FOUND: 'Assinatura não encontrada. Atualize a página e tente de novo.',
     SUB_ALREADY_CANCELLED: 'Esta assinatura já está cancelada. Atualize a página.',
+    SVC_NOTHING_CHANGED: 'Nada foi alterado: outra pessoa pode ter mudado esta cobrança. Atualize a página e tente de novo.',
     // Renegociação (RPC renegotiate_tuitions)
     RENEG_NOT_ALLOWED: 'Seu perfil não tem permissão para renegociar mensalidades desta escola.',
     RENEG_NO_TUITIONS: 'Nenhuma mensalidade selecionada para renegociar.',

@@ -140,6 +140,18 @@ describe("Serviços: ações da cobrança (PR 7b)", () => {
     expect((await within(dialog).findByTestId("dialog-error")).textContent).toBe("Esta cobrança já está paga. Para desfazer o pagamento, use Estornar.");
   });
 
+  it("repetir a operação: a RPC recusa com SVC_NOTHING_CHANGED e o diálogo mostra em português", async () => {
+    mocks.rpcError = { message: "SVC_NOTHING_CHANGED" };
+    renderPage();
+    await screen.findByText("Aluno C");
+    const user = userEvent.setup();
+    await openMenu(user, "Aluno C");
+    await user.click(screen.getByRole("menuitem", { name: "Estornar" }));
+    const dialog = await screen.findByTestId("dialog-reverse");
+    await user.click(within(dialog).getByRole("button", { name: "Estornar" }));
+    expect((await within(dialog).findByTestId("dialog-error")).textContent).toMatch(/^Nada foi alterado/);
+  });
+
   it("cancelar: sai do Em aberto e a identidade Em aberto = A vencer + Vencidas continua fechando", async () => {
     renderPage();
     await screen.findByText("Aluno A");

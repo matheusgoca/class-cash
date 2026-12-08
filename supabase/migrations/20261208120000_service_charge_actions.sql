@@ -2,7 +2,8 @@
 -- Mesmo molde de reverse_tuition_payment e cancel_contract: SECURITY DEFINER, assert_mfa_gate() primeiro, papel admin ou
 -- financeiro da escola (ou master), trava da linha (FOR UPDATE), validação do estado antes de gravar, auditoria pela
 -- trigger genérica (audit_trigger em service_charges e student_services; origem 'manual'). Cada RPC devolve o número
--- de linhas afetadas; a tela trata zero como erro.
+-- de linhas afetadas; zero linhas levanta SVC_NOTHING_CHANGED (e a tela também trata zero como erro).
+-- search_path vazio: todo objeto é qualificado com schema (as auxiliares fixam o próprio search_path).
 -- "Hoje" é a data de São Paulo (public.today_sp()).
 -- Códigos de erro próprios (SVC_*, SUB_*): o NOT_ALLOWED genérico é traduzido como preferências de notificação no front.
 
@@ -17,7 +18,7 @@ create or replace function public.update_service_charge(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   c public.service_charges%rowtype;
@@ -58,6 +59,9 @@ begin
          status = case when c.status = 'overdue' and p_due_date >= public.today_sp() then 'pending' else c.status end
    where id = c.id and school_id = p_school_id;
   get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'SVC_NOTHING_CHANGED' using errcode = 'P0002';
+  end if;
 
   return jsonb_build_object('updated', n);
 end;
@@ -68,7 +72,7 @@ create or replace function public.cancel_service_charge(p_school_id uuid, p_char
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   c public.service_charges%rowtype;
@@ -97,6 +101,9 @@ begin
 
   update public.service_charges set status = 'cancelled' where id = c.id and school_id = p_school_id;
   get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'SVC_NOTHING_CHANGED' using errcode = 'P0002';
+  end if;
 
   return jsonb_build_object('cancelled', n);
 end;
@@ -108,7 +115,7 @@ create or replace function public.reverse_service_charge_payment(p_school_id uui
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   c public.service_charges%rowtype;
@@ -136,6 +143,9 @@ begin
      set status = 'pending', paid_date = null, payment_method = null
    where id = c.id and school_id = p_school_id;
   get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'SVC_NOTHING_CHANGED' using errcode = 'P0002';
+  end if;
 
   return jsonb_build_object(
     'reversed', n,
@@ -151,7 +161,7 @@ create or replace function public.cancel_student_service(p_school_id uuid, p_stu
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   s public.student_services%rowtype;
@@ -194,6 +204,9 @@ begin
          end_date = case when v_today > s.start_date then least(coalesce(s.end_date, v_today), v_today) else s.end_date end
    where id = s.id and school_id = p_school_id;
   get diagnostics n_sub = row_count;
+  if n_sub = 0 then
+    raise exception 'SVC_NOTHING_CHANGED' using errcode = 'P0002';
+  end if;
 
   update public.service_charges
      set status = 'cancelled'
