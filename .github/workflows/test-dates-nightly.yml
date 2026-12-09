@@ -1,11 +1,25 @@
-# test:dates noturno (informativo): roda a suíte com o relógio nas 17 datas de borda, com o fuso da máquina em UTC
+# test:dates (informativo): roda a suíte com o relógio nas 17 datas de borda, com o fuso da máquina em UTC
 # (pega teste ou código que dependa do fuso do computador em vez de São Paulo). NÃO é check obrigatório e não roda em PR:
 # o test:dates leva cerca de 12 min no runner, acima do limite combinado para o CI de PR.
+# Disparos: push em main (só quando mudam código, testes ou dependências), execução manual e o agendamento diário.
+# O agendamento do GitHub Actions não disparou neste repositório em 09/12 (nem o do noturno nem uma sonda de 30 em
+# 30 minutos); por isso o push em main é o gatilho que vale. O agendamento fica como tentativa extra.
 # Falha: o GitHub manda e-mail para quem fez o último commit que alterou o cron deste arquivo; histórico em
 # Actions > "test:dates noturno" (ou `gh run list --workflow test-dates-nightly.yml`).
 name: test:dates noturno
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/test-dates.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "vitest.config.ts"
+      - "tsconfig*.json"
+      - ".github/workflows/test-dates-nightly.yml"
   schedule:
     # Fora do início da hora: às 06:00 em ponto o GitHub atrasa ou descarta execuções agendadas (a de 08/12 não rodou).
     - cron: "17 6 * * *" # 06:17 UTC = 03:17 em São Paulo
