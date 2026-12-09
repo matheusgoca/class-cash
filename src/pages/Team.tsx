@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { ROLE_BADGE_CLASS } from "@/lib/roleBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSchool } from "@/contexts/SchoolContext";
@@ -43,10 +44,10 @@ const ROLE_LABELS: Record<string, string> = {
 
 const roleBadge = (role: string) => {
   switch (role) {
-    case "owner":     return <Badge className="bg-purple-600 text-white">Owner</Badge>;
-    case "admin":     return <Badge className="bg-blue-600 text-white">Admin</Badge>;
-    case "financial": return <Badge className="bg-emerald-600 text-white">Financeiro</Badge>;
-    case "teacher":   return <Badge className="bg-orange-500 text-white">Professor</Badge>;
+    case "owner":     return <Badge className={ROLE_BADGE_CLASS.owner}>Owner</Badge>;
+    case "admin":     return <Badge className={ROLE_BADGE_CLASS.admin}>Admin</Badge>;
+    case "financial": return <Badge className={ROLE_BADGE_CLASS.financial}>Financeiro</Badge>;
+    case "teacher":   return <Badge className={ROLE_BADGE_CLASS.teacher}>Professor</Badge>;
     default:          return <Badge variant="secondary">{role}</Badge>;
   }
 };

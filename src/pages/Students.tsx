@@ -1,322 +1,285 @@
-import React, { useState, useEffect } from 'react';
+// Alunos no padrão das telas internas (PR 9a). Regras puras em src/lib/studentList.ts; sem mudança de regra de negócio,
+// RPC ou schema. O cadastro (StudentForm + matrícula) grava como antes.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { fetchAllRows } from "@/lib/fetchAllRows";
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useSchool } from '@/contexts/SchoolContext';
-import { StudentForm } from '@/components/students/StudentForm';
-import { buildStudentPayload } from '@/lib/studentPayload';
-import { pickCurrentContract, studentTuitionView } from '@/lib/studentTuition';
-import { StudentTable } from '@/components/students/StudentTable';
-import { getFriendlyErrorMessage } from '@/lib/friendlyError';
-import { PlanLimitBanner } from '@/components/PlanLimitBanner';
-import { isOverPlanLimit, STARTER_LIMITS } from '@/lib/planLimits';
-import { toDateStr } from '@/lib/dateUtils';
 import { useRole } from '@/hooks/use-role';
-import { deleteStudentSafely, fetchLinkedStudentIds, inactivateStudent } from '@/lib/studentLinks';
+import { useUrlListState } from '@/hooks/use-url-list-state';
+import { PageHeader } from '@/components/base/PageHeader';
+import { KpiCard } from '@/components/base/KpiCard';
+import { KpiGrid } from '@/components/base/KpiGrid';
+import { FilterChips } from '@/components/base/FilterChips';
+import { Pager } from '@/components/base/Pager';
+import { LoadError } from '@/components/base/LoadError';
+import { StudentForm } from '@/components/students/StudentForm';
+import { StudentTable } from '@/components/students/StudentTable';
+import { RenegotiationModal } from '@/components/tuitions/RenegotiationModal';
+import { PlanLimitBanner } from '@/components/PlanLimitBanner';
+import { buildStudentPayload } from '@/lib/studentPayload';
+import { getFriendlyErrorMessage } from '@/lib/friendlyError';
+import { isOverPlanLimit, STARTER_LIMITS } from '@/lib/planLimits';
+import { todaySaoPaulo } from '@/lib/dateUtils';
+import { formatInteger, formatMoney, formatMoneyWhole } from '@/lib/format';
+import { deleteStudentSafely, fetchLinkedStudentIds, inactivateStudent, reactivateStudent, type ActionResult } from '@/lib/studentLinks';
+import {
+  CHIPS, CONTRACT_CHIP, DEFAULT_CHIP, FILTER_KEYS, FINANCE_CHIPS, FINANCE_SORT_KEYS, NO_CLASS, SORT_VALUES, buildStudentRows, chipCounts, defaultOrder, listRows,
+  parseChip, studentCards, type RawContract, type RawStudent, type StudentRow,
+} from '@/lib/studentList';
+import { paginate, sortRows } from '@/lib/tableState';
+
+// Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+type ClassRow = { id: string; name: string; monthly_fee?: number | null };
+type RawRecord = RawStudent & Record<string, unknown>;
 
 const Students = () => {
   const { schoolId, school } = useSchool();
-  const { isTeacher } = useRole();
-  const [students, setStudents] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [classFilter, setClassFilter] = useState('');
+  const { isTeacher, roleResolved } = useRole();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  // Professor não vê dado financeiro de aluno (regra decidida no PR 9a): nem cartões em R$, nem colunas, nem chips, e a tela
+  // nem consulta contratos e mensalidades. A carga espera o papel resolver: `role` nulo no começo é "ainda não sei", não "sem papel".
+  const showFinance = !isTeacher;
+  const list = useUrlListState({ filterKeys: FILTER_KEYS });
+  const visibleChips = showFinance ? CHIPS : CHIPS.filter((c) => !FINANCE_CHIPS.includes(c.value));
+  const parsedChip = parseChip(list.filters.situacao);
+  const chip = visibleChips.some((c) => c.value === parsedChip) ? parsedChip : DEFAULT_CHIP;
+  const search = list.filters.search ?? '';
+  const classFilter = list.filters.turma ?? '';
+  const today = todaySaoPaulo();
+  const [raw, setRaw] = useState<RawRecord[]>([]);
+  const [rows, setRows] = useState<StudentRow[]>([]);
+  const [classes, setClasses] = useState<ClassRow[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [renegotiating, setRenegotiating] = useState<StudentRow | null>(null);
+  const request = useRef(0);
+  // A carga não depende da identidade do toast (evita recarregar a cada render se o hook devolver função nova).
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
-  useEffect(() => {
-    if (schoolId) {
-      fetchStudents();
-      fetchClasses();
-    }
-  }, [schoolId]);
-
-  const fetchStudents = async () => {
+  const load = useCallback(async () => {
+    if (!schoolId || !roleResolved) return;
+    const id = ++request.current;
     try {
-      // Fetch all students
-      const buildStudents = () =>
-        supabase
-        .from('students')
-        .select('*')
-        .eq('school_id', schoolId);
-      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
-      const studentsData = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildStudents>>['data']>[number]>(buildStudents, { label: 'alunos', order: [{ column: 'name', ascending: true }] });
-
-      // Fetch enrollments with class info
-      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
-      const enrollmentsData = await fetchAllRows<{ student_id: string; classes: { id: string; name: string } | null }>(
-        () =>
-          supabase.from('enrollments' as never).select(`
-          student_id,
-          classes (
-            id,
-            name
-          )
-        `),
-        { label: 'matrículas' },
-      );
-
-      // Item I: o contrato é a fonte do valor. A coluna "Mensalidade" mostra o valor do contrato vigente
-      // ou, sem contrato, a referência da turma; os campos legados do cadastro do aluno não são usados.
-      const buildContracts = () =>
-        (supabase as any)
-        .from('contracts')
-        .select('id, student_id, status, start_date, end_date, final_amount, discount')
-        .eq('school_id', schoolId)
-        .eq('status', 'active');
-      // Paginado (fetchAllRows): sem o corte de 1.000 linhas da API.
-      const contractsData = await fetchAllRows<NonNullable<Awaited<ReturnType<typeof buildContracts>>['data']>[number]>(buildContracts, { label: 'contratos ativos' });
-
-      // Vínculos decidem entre Excluir e Inativar. Sem a resposta, ninguém é tratado como "sem histórico".
+      // Cada consulta numa função assíncrona: erro ao montar uma vira rejeição tratada aqui (sem Unhandled Rejection).
+      const none = async () => [] as never[];
+      const [students, enrollments, contracts, tuitions, cls] = await Promise.all([
+        (async () => fetchAllRows<RawRecord>(() => db.from('students').select('*').eq('school_id', schoolId), { label: 'alunos', order: [{ column: 'full_name', ascending: true }] }))(),
+        // enrollments não tem school_id: o RLS limita pelo aluno e aqui ficam só os alunos desta escola (abaixo).
+        (async () => fetchAllRows<{ student_id: string; classes: { id: string; name: string } | null }>(() => db.from('enrollments').select('student_id, classes(id, name)'), { label: 'matrículas' }))(),
+        (async () => !showFinance ? none() : fetchAllRows<RawContract>(() => db.from('contracts').select('id, student_id, status, start_date, end_date, final_amount, monthly_amount, discount').eq('school_id', schoolId), { label: 'contratos' }))(),
+        // Só pendentes e vencidas mudam o Em atraso (overdueByStudent ignora pagas e canceladas).
+        (async () => !showFinance ? none() : fetchAllRows<Record<string, unknown>>(() => db.from('tuitions').select('id, student_id, amount, final_amount, status, due_date, payment_method, renegotiation_id').eq('school_id', schoolId).in('status', ['pending', 'overdue']), { label: 'mensalidades' }))(),
+        (async () => {
+          const { data, error } = await db.from('classes').select('*').eq('school_id', schoolId).order('name');
+          if (error) throw error;
+          return (data ?? []) as ClassRow[];
+        })(),
+      ]);
+      // Vínculos decidem entre Excluir e Inativar (e consultam contratos e mensalidades): só para quem gerencia.
+      // Sem a resposta, ninguém fica liberado para excluir.
       let linkedIds: Set<string> | null = null;
       try {
-        linkedIds = await fetchLinkedStudentIds(supabase, schoolId);
+        if (showFinance) linkedIds = await fetchLinkedStudentIds(supabase, schoolId);
       } catch {
-        toast({
-          title: 'Erro',
-          description: 'Não foi possível verificar o histórico dos alunos; a exclusão fica indisponível até recarregar.',
-          variant: 'destructive',
-        });
+        toastRef.current({ title: 'Erro', description: 'Não foi possível verificar o histórico dos alunos; a exclusão fica indisponível até recarregar.', variant: 'destructive' });
       }
-
-      // Merge student data with enrollment and active-contract data
-      const studentsWithClasses = (studentsData || []).map(student => {
-        const enrollment = (enrollmentsData || []).find((e: any) => e.student_id === student.id);
-        return {
-          ...student,
-          enrollment_class_id: enrollment?.classes?.id,
-          enrollment_class_name: enrollment?.classes?.name,
-          active_contracts: (contractsData || []).filter((c: any) => c.student_id === student.id),
-          hasHistory: linkedIds === null || linkedIds.has(student.id),
-        };
-      });
-
-      setStudents(studentsWithClasses);
-    } catch (error: any) {
-      toast({
-        title: 'Erro',
-        description: getFriendlyErrorMessage(error, 'Erro ao carregar alunos: ' + error.message),
-        variant: 'destructive',
-      });
+      if (id !== request.current) return;
+      const mine = new Set(students.map((s) => s.id));
+      const classOf = new Map<string, { id: string; name: string }>();
+      for (const e of enrollments) if (mine.has(e.student_id) && e.classes) classOf.set(e.student_id, e.classes);
+      setRaw(students);
+      setClasses(cls);
+      setRows(buildStudentRows({ students, contracts, tuitions: tuitions as never, classOf, linkedIds, today: todaySaoPaulo() }));
+      setStatus('ready');
+    } catch (error) {
+      console.error('Error fetching students:', error);
+      if (id === request.current) setStatus('error');
     }
-  };
+  }, [schoolId, roleResolved, showFinance]);
 
-  const fetchClasses = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('classes')
-        .select('*')
-        .eq('school_id', schoolId)
-        .order('name');
+  useEffect(() => {
+    setStatus('loading');
+    load();
+  }, [load]);
 
-      if (error) throw error;
-      setClasses(data || []);
-    } catch (error: any) {
-      toast({
-        title: 'Erro',
-        description: getFriendlyErrorMessage(error, 'Erro ao carregar turmas: ' + error.message),
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleSubmit = async (formData) => {
-    setIsLoading(true);
+  const handleSubmit = async (formData: Record<string, unknown>) => {
+    setSaving(true);
     try {
       // Item I: o aluno não grava valor (nem calcula final_tuition_value); ver studentPayload.ts.
-      const { payload: dataToSubmit, classId: class_id } = buildStudentPayload(formData, schoolId);
-
-      if (editingStudent) {
-        // Update student
-        const { error: studentError } = await supabase
-          .from('students')
-          .update(dataToSubmit)
-          .eq('id', editingStudent.id)
-          .eq('school_id', schoolId);
-
-        if (studentError) throw studentError;
-
-        // Handle enrollment
-        if (class_id) {
-          // Check if enrollment exists
-          const { data: existingEnrollment } = await supabase
-            .from('enrollments' as any)
-            .select('id')
-            .eq('student_id', editingStudent.id)
-            .maybeSingle() as any;
-
-          if (existingEnrollment) {
-            // Update existing enrollment
-            const { error: enrollmentError } = await supabase
-              .from('enrollments' as any)
-              .update({ class_id })
-              .eq('student_id', editingStudent.id) as any;
-
-            if (enrollmentError) throw enrollmentError;
-          } else {
-            // Create new enrollment
-            const { error: enrollmentError } = await supabase
-              .from('enrollments' as any)
-              .insert({ student_id: editingStudent.id, class_id }) as any;
-
-            if (enrollmentError) throw enrollmentError;
-          }
+      const { payload, classId } = buildStudentPayload(formData as never, schoolId!);
+      if (editing) {
+        const studentId = editing.id as string;
+        const { error } = await db.from('students').update(payload).eq('id', studentId).eq('school_id', schoolId);
+        if (error) throw error;
+        if (classId) {
+          const { data: existing } = await db.from('enrollments').select('id').eq('student_id', studentId).maybeSingle();
+          const { error: e } = existing
+            ? await db.from('enrollments').update({ class_id: classId }).eq('student_id', studentId)
+            : await db.from('enrollments').insert({ student_id: studentId, class_id: classId });
+          if (e) throw e;
         } else {
-          // Remove enrollment if class_id is null
-          await supabase
-            .from('enrollments' as any)
-            .delete()
-            .eq('student_id', editingStudent.id) as any;
+          // "Sem turma": a matrícula sai (students não tem class_id; a turma do aluno é a linha de enrollments).
+          await db.from('enrollments').delete().eq('student_id', studentId);
         }
-
         toast({ title: 'Sucesso', description: 'Aluno atualizado com sucesso!' });
       } else {
-        // Create new student
-        const { data: newStudent, error: studentError } = await supabase
-          .from('students')
-          .insert([dataToSubmit as any])
-          .select()
-          .single();
-
-        if (studentError) throw studentError;
-
-        // Create enrollment if class_id provided
-        if (class_id && newStudent) {
-          const { error: enrollmentError } = await supabase
-            .from('enrollments' as any)
-            .insert({ student_id: newStudent.id, class_id }) as any;
-
-          if (enrollmentError) throw enrollmentError;
+        const { data: created, error } = await db.from('students').insert([payload]).select().single();
+        if (error) throw error;
+        if (classId && created) {
+          const { error: e } = await db.from('enrollments').insert({ student_id: created.id, class_id: classId });
+          if (e) throw e;
         }
-
         toast({ title: 'Sucesso', description: 'Aluno criado com sucesso!' });
       }
-
-      fetchStudents();
+      load();
       setIsFormOpen(false);
-      setEditingStudent(null);
-    } catch (error: any) {
-      toast({
-        title: 'Erro',
-        description: getFriendlyErrorMessage(error, 'Erro ao salvar aluno: ' + error.message),
-        variant: 'destructive',
-      });
+      setEditing(null);
+    } catch (error) {
+      toast({ title: 'Erro', description: getFriendlyErrorMessage(error, 'Erro ao salvar aluno.'), variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      setSaving(false);
     }
   };
 
-  const handleEdit = (student) => {
-    setEditingStudent(student);
+  const act = async (action: typeof deleteStudentSafely, row: StudentRow, texts: { success: string; failTitle: string }) => {
+    let result: ActionResult;
+    try {
+      result = await action(supabase, schoolId!, row.id);
+    } catch {
+      result = { ok: false, message: 'Não foi possível concluir. Tente novamente.' };
+    }
+    if (result.ok === false) toast({ title: texts.failTitle, description: result.message, variant: 'destructive' });
+    else toast({ title: 'Sucesso', description: texts.success });
+    // Recarrega também na falha: o histórico pode ter mudado desde a última carga.
+    load();
+    return result.ok;
+  };
+
+  const openForm = (row: StudentRow | null) => {
+    const record = row ? raw.find((s) => s.id === row.id) : null;
+    setEditing(record ? { ...record, enrollment_class_id: row?.classId ?? null } : null);
     setIsFormOpen(true);
   };
 
-  const runStudentAction = async (
-    action: typeof deleteStudentSafely,
-    studentId: string,
-    texts: { success: string; failTitle: string; failure: string },
-  ) => {
-    try {
-      const result = await action(supabase, schoolId, studentId);
-      if (result.ok === false) {
-        toast({ title: texts.failTitle, description: result.message, variant: 'destructive' });
-      } else {
-        toast({ title: 'Sucesso', description: texts.success });
-      }
-      // Recarrega também na falha: o histórico pode ter mudado desde a última carga.
-      fetchStudents();
-    } catch {
-      toast({ title: texts.failTitle, description: texts.failure, variant: 'destructive' });
-    }
-  };
+  const ready = status === 'ready';
+  const failed = status === 'error';
+  const cards = studentCards(rows);
+  const counts = chipCounts(rows);
+  const filtered = listRows(rows, chip, search, classFilter);
+  // Ordenar por coluna financeira revelaria a ordem dos valores: para o professor essas colunas nem existem.
+  const columns = Object.entries(SORT_VALUES).filter(([key]) => showFinance || !FINANCE_SORT_KEYS.includes(key)).map(([key, sortValue]) => ({ key, sortValue }));
+  const sort = list.sort && columns.some((c) => c.key === list.sort!.column) ? list.sort : null;
+  const ordered = sort ? sortRows(filtered, columns, sort) : defaultOrder(filtered, showFinance);
+  const page = paginate(ordered, list.page);
+  const hasFilters = Boolean(list.filters.situacao || search || classFilter);
+  const pick = (value: string) => () => list.setFilters({ situacao: value === DEFAULT_CHIP ? '' : value });
+  const kpi = { error: failed, loading: !ready && !failed };
+  const canManage = !isTeacher;
 
-  const handleDelete = (studentId: string) =>
-    runStudentAction(deleteStudentSafely, studentId, {
-      success: 'Aluno excluído com sucesso!',
-      failTitle: 'Aluno não excluído',
-      failure: 'Não foi possível excluir o aluno. Tente novamente.',
-    });
+  const newButton = (
+    <Button className="h-11 gap-2" onClick={() => openForm(null)}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      Novo aluno
+    </Button>
+  );
 
-  const handleInactivate = (studentId: string) =>
-    runStudentAction(inactivateStudent, studentId, {
-      success: 'Aluno inativado. O histórico foi mantido.',
-      failTitle: 'Aluno não inativado',
-      failure: 'Não foi possível inativar o aluno. Tente novamente.',
-    });
-
-  // Item I: valor do contrato vigente ou referência da turma (meio período). Calculado aqui porque
-  // as turmas e os contratos chegam por consultas separadas.
-  const today = toDateStr(new Date());
-  const studentsWithTuition = students.map((student: any) => ({
-    ...student,
-    tuition: studentTuitionView(
-      pickCurrentContract(student.active_contracts ?? [], today),
-      classes.find((c: any) => c.id === student.enrollment_class_id)?.monthly_fee,
-    ),
-  }));
-
-  const filteredStudents = studentsWithTuition.filter(student => {
-    const matchesSearch = ( student.full_name ?? '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesClass = !classFilter || classFilter === 'all' || student.enrollment_class_id === classFilter;
-    return matchesSearch && matchesClass;
-  });
+  const emptyMessage = rows.length === 0
+    ? 'Nenhum aluno cadastrado ainda. Use "Novo aluno" para começar.'
+    : search || classFilter
+      ? 'Nenhum aluno com esses filtros.'
+      : { ativos: 'Nenhum aluno ativo.', 'em-atraso': 'Nenhum aluno ativo com mensalidade em atraso.', bolsa: 'Nenhum aluno ativo com bolsa 100%.',
+        'sem-contrato': 'Todos os alunos ativos têm contrato vigente.', inativos: 'Nenhum aluno inativo.' }[chip];
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Gestão de Alunos</h1>
-          <p className="text-muted-foreground">
-            Gerencie os alunos matriculados na escola
-          </p>
-        </div>
-        <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={() => setEditingStudent(null)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Novo Aluno
-            </Button>
-          </DialogTrigger>
-          {isFormOpen && (
-            <StudentForm
-              student={editingStudent}
-              onSubmit={handleSubmit}
-              onCancel={() => {
-                setIsFormOpen(false);
-                setEditingStudent(null);
-              }}
-              classes={classes}
-              isLoading={isLoading}
-            />
-          )}
-        </Dialog>
-      </div>
+      <PageHeader title="Alunos" description={showFinance ? "Cadastro, situação financeira e contrato de cada aluno" : "Cadastro e turma de cada aluno"} actions={newButton} />
 
-      {isOverPlanLimit(school?.plan, 'students', students.length) && (
-        <PlanLimitBanner
-          message={`Você atingiu o limite de ${STARTER_LIMITS.students} alunos do plano Starter.`}
-        />
+      {isOverPlanLimit(school?.plan, 'students', raw.length) && (
+        <PlanLimitBanner message={`Você atingiu o limite de ${STARTER_LIMITS.students} alunos do plano Starter.`} />
       )}
 
-      <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-6">
-        <StudentTable
-          students={filteredStudents}
-          classes={classes}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onInactivate={handleInactivate}
-          canRemove={!isTeacher}
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          classFilter={classFilter}
-          onClassFilterChange={setClassFilter}
-        />
-      </div>
+      {failed && <LoadError onRetry={() => { setStatus('loading'); load(); }} message="Não carregou a lista de alunos. Verifique a conexão e tente de novo." />}
+
+      <KpiGrid columns={showFinance ? 4 : 3} stacked>
+        <KpiCard {...kpi} accent="previsto" label="Alunos ativos" value={formatInteger(cards.active)}
+          hint={`em ${formatInteger(cards.classes)} ${cards.classes === 1 ? 'turma' : 'turmas'} com alunos · ${formatInteger(cards.inactive)} ${cards.inactive === 1 ? 'inativo' : 'inativos'}`}
+          onClick={pick('ativos')} pressed={chip === 'ativos'} />
+        {showFinance && <KpiCard {...kpi} accent="a-vencer" label="Mensalidade média" value={cards.averageMonthly === null ? '—' : formatMoney(cards.averageMonthly)}
+          hint="valor final dos contratos vigentes, sem bolsa" />}
+        {showFinance && <KpiCard {...kpi} accent={cards.overdueStudents > 0 ? 'atraso' : 'a-vencer'} label="Com mensalidade em atraso" value={formatInteger(cards.overdueStudents)}
+          hint={`${cards.overduePct ?? 0}% dos alunos · ${formatMoneyWhole(cards.overdueValue)} · só mensalidades (serviços não entram)`}
+          onClick={pick('em-atraso')} pressed={chip === 'em-atraso'} />}
+        {showFinance && <KpiCard {...kpi} accent="atencao" label="Sem contrato vigente" value={formatInteger(cards.withoutContract)}
+          hint="precisam de contrato para gerar mensalidade" onClick={pick('sem-contrato')} pressed={chip === 'sem-contrato'} />}
+      </KpiGrid>
+
+      {!failed && (
+        <>
+          <FilterChips label="Situação do aluno" chips={visibleChips.map((c) => ({ value: c.value, label: c.label, count: ready ? counts[c.value] : undefined }))}
+            selected={chip} hasActiveFilters={hasFilters}
+            onChange={(value) => list.setFilters({ situacao: !value || value === DEFAULT_CHIP ? '' : value })}
+            onClear={() => list.clearFilters()} />
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative min-w-0 sm:w-72">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input className="h-11 pl-9" aria-label="Buscar aluno" placeholder="Buscar aluno..." value={search}
+                onChange={(e) => list.setFilters({ search: e.target.value })} />
+            </div>
+            <Select value={classFilter || 'all'} onValueChange={(v) => list.setFilters({ turma: v === 'all' ? '' : v })}>
+              <SelectTrigger className="h-11 sm:w-56" aria-label="Turma"><SelectValue placeholder="Turma" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas as turmas</SelectItem>
+                <SelectItem value={NO_CLASS}>Sem turma</SelectItem>
+                {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <StudentTable rows={page.rows} today={today} canManage={canManage} showFinance={showFinance}
+            hasOpenContract={(r) => r.contract !== null || r.reason === 'agendado'}
+            onEdit={openForm}
+            onViewContract={(r) => {
+              const params = new URLSearchParams({ search: r.name });
+              const status = CONTRACT_CHIP[r.contract ? 'vigente' : r.reason ?? 'sem'];
+              if (status) params.set('status', status);
+              navigate(`/contratos?${params.toString()}`);
+            }}
+            onRenegotiate={setRenegotiating}
+            onInactivate={(r) => act(inactivateStudent, r, { success: 'Aluno inativado. O histórico foi mantido.', failTitle: 'Aluno não inativado' })}
+            onReactivate={(r) => act(reactivateStudent, r, { success: 'Aluno reativado.', failTitle: 'Aluno não reativado' })}
+            onDelete={(r) => act(deleteStudentSafely, r, { success: 'Aluno excluído.', failTitle: 'Aluno não excluído' })}
+            sort={sort} onSortChange={list.setSort} loading={!ready} emptyMessage={emptyMessage} />
+          {ready && <Pager page={page.page} total={ordered.length} onPageChange={list.setPage} />}
+          {ready && rows.length === 0 && <div className="flex justify-center">{newButton}</div>}
+        </>
+      )}
+
+      <Dialog open={isFormOpen} onOpenChange={(open) => { setIsFormOpen(open); if (!open) setEditing(null); }}>
+        {isFormOpen && (
+          <StudentForm student={editing as never} showFinance={showFinance} onSubmit={handleSubmit as never} classes={classes as never} isLoading={saving}
+            onCancel={() => { setIsFormOpen(false); setEditing(null); }} />
+        )}
+      </Dialog>
+
+      {renegotiating && schoolId && (
+        <RenegotiationModal studentId={renegotiating.id} studentName={renegotiating.name} schoolId={schoolId}
+          onSuccess={() => { setRenegotiating(null); load(); }} onClose={() => setRenegotiating(null)} />
+      )}
     </div>
   );
 };

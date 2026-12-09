@@ -77,3 +77,10 @@ export async function inactivateStudent(db: Db, schoolId: string, studentId: str
   if (!data?.length) return { ok: false, message: "Nada foi alterado: o aluno não existe mais ou seu perfil não tem permissão." };
   return { ok: true };
 }
+
+export async function reactivateStudent(db: Db, schoolId: string, studentId: string): Promise<ActionResult> {
+  const { data, error } = await db.from("students").update({ status: "active" }).eq("id", studentId).eq("school_id", schoolId).select("id");
+  if (error) return { ok: false, message: getFriendlyErrorMessage(error, "Não foi possível reativar o aluno. Tente novamente.") };
+  if (!data?.length) return { ok: false, message: "Nada foi alterado: o aluno não existe mais ou seu perfil não tem permissão." };
+  return { ok: true };
+}

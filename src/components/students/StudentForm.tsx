@@ -19,6 +19,9 @@ import { StudentServicesSection } from './StudentServicesSection';
 import { StudentTuitionInfo } from './StudentTuitionInfo';
 import { useSchool } from '@/contexts/SchoolContext';
 
+
+/** Valor do item "Sem turma" no Select (o Radix não aceita valor vazio). */
+const NO_CLASS_VALUE = '__sem_turma__';
 const studentSchema = z.object({
   full_name:          z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   email:              z.string().email('Email inválido').optional().or(z.literal('')),
@@ -38,10 +41,12 @@ interface StudentFormProps {
   onCancel: () => void;
   classes: any[];
   isLoading?: boolean;
+  /** false (professor): sem o valor do contrato nem os serviços cobrados, e sem consultar contratos. */
+  showFinance?: boolean;
 }
 
 export const StudentForm: React.FC<StudentFormProps> = ({
-  student, onSubmit, onCancel, classes, isLoading,
+  student, onSubmit, onCancel, classes, isLoading, showFinance = true,
 }) => {
   const { schoolId } = useSchool();
   const form = useForm<StudentFormData>({
@@ -176,11 +181,13 @@ export const StudentForm: React.FC<StudentFormProps> = ({
               <FormField control={form.control} name="class_id" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Turma</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
+                  {/* "Sem turma" grava null: a matrícula do aluno é apagada ao salvar (students não tem class_id). */}
+                  <Select onValueChange={(v) => field.onChange(v === NO_CLASS_VALUE ? null : v)} value={field.value ?? NO_CLASS_VALUE}>
                     <FormControl>
                       <SelectTrigger><SelectValue placeholder="Selecione uma turma" /></SelectTrigger>
                     </FormControl>
                     <SelectContent>
+                      <SelectItem value={NO_CLASS_VALUE}>Sem turma</SelectItem>
                       {classes.map((cls) => (
                         <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>
                       ))}
@@ -208,10 +215,10 @@ export const StudentForm: React.FC<StudentFormProps> = ({
             </div>
 
             {/* Item I: o contrato é a fonte do valor; o aluno não digita preço (somente leitura) */}
-            <StudentTuitionInfo className="mt-4" studentId={student?.id} classId={classId} classes={classes} />
+            {showFinance && <StudentTuitionInfo className="mt-4" studentId={student?.id} classId={classId} classes={classes} />}
           </div>
 
-          {student?.id && schoolId && (
+          {showFinance && student?.id && schoolId && (
             <>
               <Separator />
               <StudentServicesSection studentId={student.id} schoolId={schoolId} />
