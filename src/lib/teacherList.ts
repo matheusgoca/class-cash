@@ -44,8 +44,11 @@ export interface TeacherRow {
   deleteBlock: string | null;
 }
 
+// Ativo ainda tem o caminho "Inativar"; quem já está inativo não: o texto não manda inativar de novo.
 export const DELETE_BLOCK_CLASSES = "Professor com turmas: desvincule das turmas ou use Inativar";
 export const DELETE_BLOCK_PAYROLL = "Professor com histórico de folha: use Inativar";
+export const DELETE_BLOCK_CLASSES_INACTIVE = "Professor com turmas: desvincule das turmas antes de excluir";
+export const DELETE_BLOCK_PAYROLL_INACTIVE = "Professor com histórico de folha: não pode ser excluído";
 
 /**
  * Exclusão bloqueada por turma ou por histórico de folha. A folha de cada mês sai da linha do professor, então apagar quem já
@@ -53,14 +56,16 @@ export const DELETE_BLOCK_PAYROLL = "Professor com histórico de folha: use Inat
  * atual. Cadastrado neste mês, sem turma e sem saída ainda pode ser excluído (erro de cadastro).
  */
 export function deleteBlockReason(
-  teacher: { created_at?: string | null; inactive_since?: string | null },
+  teacher: { created_at?: string | null; inactive_since?: string | null; status?: string | null },
   classCount: number,
   today: string = todaySaoPaulo(),
 ): string | null {
-  if (classCount > 0) return DELETE_BLOCK_CLASSES;
-  if (teacher.inactive_since) return DELETE_BLOCK_PAYROLL;
+  const inactive = teacher.status !== undefined && teacher.status !== "active";
+  if (classCount > 0) return inactive ? DELETE_BLOCK_CLASSES_INACTIVE : DELETE_BLOCK_CLASSES;
+  const payrollText = inactive ? DELETE_BLOCK_PAYROLL_INACTIVE : DELETE_BLOCK_PAYROLL;
+  if (teacher.inactive_since) return payrollText;
   const created = teacher.created_at ? todaySaoPaulo(new Date(teacher.created_at)) : null;
-  if (created && created < `${today.slice(0, 7)}-01`) return DELETE_BLOCK_PAYROLL;
+  if (created && created < `${today.slice(0, 7)}-01`) return payrollText;
   return null;
 }
 
@@ -87,7 +92,7 @@ export function buildTeacherRows({ teachers, links, today = todaySaoPaulo() }: {
       status: t.status,
       classes,
       noClass: active && classes.length === 0,
-      deleteBlock: deleteBlockReason(t, classes.length, today),
+      deleteBlock: deleteBlockReason({ created_at: t.created_at, inactive_since: t.inactive_since, status: t.status }, classes.length, today),
     };
   });
 }

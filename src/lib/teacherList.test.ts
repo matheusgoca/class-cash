@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildTeacherRows, chipCounts, deleteBlockReason, listRows, parseChip, teacherCards, topTeacher, DELETE_BLOCK_CLASSES, DELETE_BLOCK_PAYROLL,
+  DELETE_BLOCK_CLASSES_INACTIVE, DELETE_BLOCK_PAYROLL_INACTIVE, buildTeacherRows, chipCounts, deleteBlockReason, listRows, parseChip, teacherCards, topTeacher, DELETE_BLOCK_CLASSES, DELETE_BLOCK_PAYROLL,
   type RawTeacher, type TeacherClassLink,
 } from "./teacherList";
 
@@ -106,5 +106,14 @@ describe("Professores: quando a exclusão fica bloqueada", () => {
   });
   it("virada de UTC: cadastro às 01:00Z do dia 1º é 30/11 em São Paulo (mês anterior)", () => {
     expect(deleteBlockReason({ created_at: "2026-12-01T01:00:00Z" }, 0, TODAY)).toBe(DELETE_BLOCK_PAYROLL);
+  });
+  it("professor já inativo: o texto não manda inativar de novo (turma ou folha)", () => {
+    expect(deleteBlockReason({ created_at: "2026-01-01T12:00:00Z", inactive_since: "2026-11-20", status: "inactive" }, 0, TODAY)).toBe(DELETE_BLOCK_PAYROLL_INACTIVE);
+    expect(deleteBlockReason({ created_at: "2026-12-02T12:00:00Z", status: "inactive" }, 2, TODAY)).toBe(DELETE_BLOCK_CLASSES_INACTIVE);
+    expect(DELETE_BLOCK_PAYROLL_INACTIVE).not.toMatch(/use inativar/i);
+    expect(DELETE_BLOCK_CLASSES_INACTIVE).not.toMatch(/use inativar/i);
+  });
+  it("professor ativo mantém o caminho Inativar no texto", () => {
+    expect(deleteBlockReason({ created_at: "2026-01-01T12:00:00Z", status: "active" }, 0, TODAY)).toBe(DELETE_BLOCK_PAYROLL);
   });
 });

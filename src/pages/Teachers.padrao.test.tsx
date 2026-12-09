@@ -192,4 +192,20 @@ describe("Professores no padrão: estados e ações", () => {
     await user.click(await screen.findByRole("button", { name: "Inativar" }));
     await waitFor(() => expect(mocks.actions).toEqual([{ fn: "inactivate", id: "b" }]));
   });
+  it("professor já inativo com histórico de folha: menu com Reativar, Excluir desabilitado e texto sem 'use Inativar'", async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText("Bia");
+    await user.click(screen.getByRole("button", { name: "Mais ações: Dora" }));
+    expect(await screen.findByRole("menuitem", { name: "Reativar" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Inativar" })).toBeNull();
+    const reason = screen.getByTestId("delete-blocked-reason");
+    expect(reason.textContent).toBe("Professor com histórico de folha: não pode ser excluído");
+    expect(reason.textContent).not.toMatch(/inativar/i);
+    // Explicação ligada ao item (leitor de tela) e em texto secundário, fora do item que esmaece (contraste ≥ 4,5:1, ver professoresTabela.contrast.test.ts).
+    expect(screen.getByTestId("delete-disabled").getAttribute("aria-describedby")).toBe(reason.id);
+    expect(reason.className).toContain("text-muted-foreground");
+    expect(reason.className).not.toMatch(/opacity/);
+    expect(reason.closest("[aria-disabled=true]")).toBeNull();
+  });
 });

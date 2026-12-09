@@ -1,7 +1,7 @@
 // Inativar, reativar e excluir professor (PR 9b). Inativar e reativar só trocam o status: a data de saída (D6) é gravada e
 // apagada pela trigger do banco, como já era pelo formulário. Excluir confere turma e histórico de folha de novo na hora.
 import { getFriendlyErrorMessage } from "./friendlyError";
-import { DELETE_BLOCK_CLASSES, DELETE_BLOCK_PAYROLL, deleteBlockReason } from "./teacherList";
+import { DELETE_BLOCK_CLASSES, DELETE_BLOCK_CLASSES_INACTIVE, DELETE_BLOCK_PAYROLL, DELETE_BLOCK_PAYROLL_INACTIVE, deleteBlockReason } from "./teacherList";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
 
@@ -27,7 +27,7 @@ export async function deleteTeacherSafely(db: Db, schoolId: string, teacherId: s
   try {
     const { count, error: linkError } = await db.from("class_teachers").select("teacher_id", { count: "exact", head: true }).eq("teacher_id", teacherId).eq("school_id", schoolId);
     if (linkError) throw linkError;
-    const { data: teacher, error } = await db.from("teachers").select("created_at, inactive_since").eq("id", teacherId).eq("school_id", schoolId).maybeSingle();
+    const { data: teacher, error } = await db.from("teachers").select("created_at, inactive_since, status").eq("id", teacherId).eq("school_id", schoolId).maybeSingle();
     if (error) throw error;
     if (!teacher) return { ok: false, message: "Nada foi excluído: o professor não existe mais ou seu perfil não tem permissão." };
     block = deleteBlockReason(teacher, count ?? 0);
@@ -35,7 +35,9 @@ export async function deleteTeacherSafely(db: Db, schoolId: string, teacherId: s
     return { ok: false, message: "Não foi possível verificar o histórico do professor, por isso nada foi excluído. Tente novamente." };
   }
   if (block === DELETE_BLOCK_CLASSES) return { ok: false, message: "Este professor está atribuído a turmas e não pode ser excluído. Desvincule das turmas ou use Inativar." };
+  if (block === DELETE_BLOCK_CLASSES_INACTIVE) return { ok: false, message: "Este professor está atribuído a turmas e não pode ser excluído. Desvincule das turmas antes." };
   if (block === DELETE_BLOCK_PAYROLL) return { ok: false, message: "Este professor tem histórico de folha e não pode ser excluído. Use Inativar." };
+  if (block === DELETE_BLOCK_PAYROLL_INACTIVE) return { ok: false, message: "Este professor tem histórico de folha e não pode ser excluído." };
 
   const { data, error } = await db.from("teachers").delete().eq("id", teacherId).eq("school_id", schoolId).select("id");
   if (error) {
