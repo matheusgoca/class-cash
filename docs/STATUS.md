@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-09 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; PR 9a mergeada; `ci-baseline.json` é a fonte da linha de base).
+**Atualizado em:** 2026-12-09 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 179, 1440 testes).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -15,12 +15,21 @@
 - **#106** `StatusBadge` compartilhado (sem migration): um componente para os selos de situação de todas as telas, com tom pelo significado e contraste conferido por teste. Baseline: 1155.
 - **#108** Turmas: lotação alinhada ao Dashboard (sem migration, visual). Decisão: **corte de lotação único, compartilhado entre Dashboard e Turmas**: `OCCUPANCY_CUTS.good` (60%) em `src/lib/classHealth.ts` separa "Disponível" de "Moderada" em Turmas e é o "Bom" do Dashboard; não criar número próprio em tela nenhuma. Faixas de Turmas: abaixo de 60% Disponível (atenção); de 60% a menos de 90% Moderada (sucesso); de 90% até a capacidade Quase Lotada (informativo); acima da capacidade "Acima da capacidade" (perigo); sem capacidade "Capacidade não definida" (neutro). Os 90% de "Quase Lotada" (`FULL_OCCUPANCY_PCT`) existem só em Turmas: o Dashboard tem ainda 80% (Ótimo) e 40% (Atenção/Crítico), que Turmas não replica. Baseline: 1160.
 
+- **#127** leitura por papel endurecida e rota inicial do professor (migration `20261209160000`, **aplicada em produção em 09/12**; reversão em `docs/db/reversao_endurece_leitura_por_papel.sql`). O Dashboard é de admin e financeiro; a tela inicial do professor e o destino de rota negada é `/alunos`. Baseline: 1440 testes, tsc 5, eslint 179.
+- **#128** infra: o `test:dates` também roda em push para `main` (informativo); a sonda de agendamento foi removida.
+- **#125** Alunos no padrão (PR 9a, sem migration).
 - **#124** Rematrícula no padrão (PR 8, sem migration): conjunto único da janela, cartões em R$/mês, barra de decisão, chips, prazo, tela sem pré-seleção. Baseline: 1347 testes, tsc 5, eslint 199.
 - **#122** Serviços: corrigir cobrança (PR 7b, migration `20261208120000`, **aplicada em produção em 08/12**): editar, cancelar, estornar e cancelar assinatura por RPC atômica. Baseline: 1324 testes, tsc 5, eslint 199.
 - **#121** Serviços no padrão (sem migration): cobranças do mês pelo vencimento, cartões Em aberto, Recebido no mês, Vencidas e Serviço com mais receita, faixa por serviço, abas Cobranças e Catálogo.
 - **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
+
+## 09/12: test:dates fora do CI, agendamento do Actions e push em main (#128)
+
+- O agendamento (`schedule`) do GitHub Actions não disparou neste repositório em 09/12: o noturno (cron diário às 06:17 UTC) nunca teve execução agendada, e uma sonda de 30 em 30 minutos, na branch padrão desde 14:06Z, não teve nenhuma em 4 janelas seguidas (até 16:15Z). Só existe a execução manual de 07/12.
+- **Decisão:** o workflow `test:dates noturno` passou a rodar também em **push para `main`**, com filtro de caminhos (código, testes, dependências e o próprio workflow), além de execução manual e do cron (mantido como tentativa extra). Continua informativo: não é check obrigatório e não roda em PR. A sonda foi removida.
+- **Dívida "test:dates fora do CI": ainda aberta.** Fecha depois de uma execução agendada ou disparada (push em `main` ou manual) que termine verde. A do merge do #128 estava em andamento no momento da escrita.
 
 ## 06/12: decisão do PM, folha mensal com regra única no banco (#110)
 
