@@ -29,7 +29,7 @@
 
 - O agendamento (`schedule`) do GitHub Actions não disparou neste repositório em 09/12: o noturno (cron diário às 06:17 UTC) nunca teve execução agendada, e uma sonda de 30 em 30 minutos, na branch padrão desde 14:06Z, não teve nenhuma em 4 janelas seguidas (até 16:15Z). Só existe a execução manual de 07/12.
 - **Decisão:** o workflow `test:dates noturno` passou a rodar também em **push para `main`**, com filtro de caminhos (código, testes, dependências e o próprio workflow), além de execução manual e do cron (mantido como tentativa extra). Continua informativo: não é check obrigatório e não roda em PR. A sonda foi removida.
-- **Dívida "test:dates fora do CI": ainda aberta.** Fecha depois de uma execução agendada ou disparada (push em `main` ou manual) que termine verde. A do merge do #128 estava em andamento no momento da escrita.
+- **Dívida "test:dates fora do CI": resolvida em 09/12.** A execução disparada pelo push do merge do #128 terminou verde: 17/17 datas, 1440 testes em cada, cerca de 22 min no runner. O agendamento em si (`schedule`) continua sem disparar; o gatilho que vale é o push em `main`.
 
 ## 06/12: decisão do PM, folha mensal com regra única no banco (#110)
 
