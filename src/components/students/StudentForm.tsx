@@ -41,10 +41,12 @@ interface StudentFormProps {
   onCancel: () => void;
   classes: any[];
   isLoading?: boolean;
+  /** false (professor): sem o valor do contrato nem os serviços cobrados, e sem consultar contratos. */
+  showFinance?: boolean;
 }
 
 export const StudentForm: React.FC<StudentFormProps> = ({
-  student, onSubmit, onCancel, classes, isLoading,
+  student, onSubmit, onCancel, classes, isLoading, showFinance = true,
 }) => {
   const { schoolId } = useSchool();
   const form = useForm<StudentFormData>({
@@ -213,10 +215,10 @@ export const StudentForm: React.FC<StudentFormProps> = ({
             </div>
 
             {/* Item I: o contrato é a fonte do valor; o aluno não digita preço (somente leitura) */}
-            <StudentTuitionInfo className="mt-4" studentId={student?.id} classId={classId} classes={classes} />
+            {showFinance && <StudentTuitionInfo className="mt-4" studentId={student?.id} classId={classId} classes={classes} />}
           </div>
 
-          {student?.id && schoolId && (
+          {showFinance && student?.id && schoolId && (
             <>
               <Separator />
               <StudentServicesSection studentId={student.id} schoolId={schoolId} />

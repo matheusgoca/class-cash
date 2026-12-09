@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; PR 9a aberta; `ci-baseline.json` é a fonte da linha de base).
+**Atualizado em:** 2026-12-09 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; PR 9a mergeada; `ci-baseline.json` é a fonte da linha de base).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -81,10 +81,10 @@
 - O modal de renegociação não tem rolagem interna.
 
 
-## 08/12: PR 9a aberta (Alunos no padrão), sem migration, aguardando aprovação visual do PM
+## 09/12: PR 9a mergeada (Alunos no padrão, #125), sem migration
 
-- **PR 9a (aberta, sem merge):** tela `/alunos` no padrão. Regras puras em `src/lib/studentList.ts`; sem mudança de regra de negócio, RPC ou schema.
-  - Quatro cartões globais (não mudam com filtro): Alunos ativos ("N em M turmas · K inativos"; M = turmas com pelo menos um aluno ativo), Mensalidade média (valor final dos contratos vigentes de alunos ativos, sem bolsa 100%), Com mensalidade em atraso (alunos ativos; % dos ativos e R$; serviços não entram) e Sem contrato vigente. Três deles aplicam o chip ao clicar.
+- **PR 9a (mergeada):** tela `/alunos` no padrão. Regras puras em `src/lib/studentList.ts`; sem mudança de regra de negócio, RPC ou schema.
+  - Quatro cartões globais (não mudam com filtro): Alunos ativos ("em M turmas com alunos · K inativos"; M = turmas com pelo menos um aluno ativo), Mensalidade média (valor final dos contratos vigentes de alunos ativos, sem bolsa 100%), Com mensalidade em atraso (alunos ativos; % dos ativos e R$; serviços não entram) e Sem contrato vigente. Três deles aplicam o chip ao clicar.
   - Chips: Ativos (padrão), Em atraso, Bolsa 100%, Sem contrato vigente e Inativos, com contagem. Chip, busca, turma (com "Sem turma"), página e ordenação na URL; mudar filtro volta à página 1.
   - Definições reaproveitadas: ativo = `students.status = 'active'` (igual ao Dashboard); contrato vigente = `isContractInForceToday`; mensalidade = `finalAmount()` do vigente; atraso = `overdueByStudent` (o mesmo da aba Em atraso de Mensalidades). O total em atraso de Alunos é o de Mensalidades **menos o atraso de alunos inativos**.
   - Sem contrato vigente mostra o motivo: agendado, suspenso, encerrado ou nenhum (contrato só cancelado conta como nenhum). A coluna Mensalidade **não mostra mais a referência da turma** (entrou no #29): sem vigente, mostra o motivo.
@@ -93,8 +93,14 @@
   - Formulário do aluno ganhou "Sem turma" (grava nulo; a matrícula sai, como já acontecia no código).
   - Corrigido: "hoje" da tela era a data do navegador; agora é São Paulo.
   - Equipe: etiquetas "Financeiro" e "Professor" passaram aos tokens `selo-paga` e `selo-atencao` (`src/lib/roleBadge.ts`), com contraste conferido por teste nos dois temas. Resolve a dívida de 05/12.
+- **Ajustes de 09/12 (PM):**
+  - Linha da tabela: Ações numa linha só (`w-px` + `whitespace-nowrap`), cabem Ver contrato, Renegociar, editar e "…" em 1280, 1440 e 1920 px sem rolagem horizontal. Para isso o `DataTable` ganhou `dense` (padding lateral de 8 px; o título do botão de ordenar pode quebrar em 2 linhas) e `DataColumn.className`. Aluno e Turma cedem com 2 linhas e `title`; todas as linhas têm a mesma altura, com ou sem Renegociar. E-mail trunca com reticências (valor inteiro no `title`); telefone em linha própria. O `title` não aparece no foco do teclado: não existe padrão de tooltip no projeto.
+  - Contato: valor real (e-mail, telefone ou os dois) usa o texto principal; só "Sem contato" é secundário. Contraste do texto secundário (Sem contato, Sem turma, Sem contrato, Contrato encerrado/agendado/suspenso) ≥ 4,5:1 nos dois temas sobre card, página, linha em hover e menu, em `alunosTabela.contrast.test.ts`.
+  - Excluir desabilitado: o item continua desabilitado, mas o motivo ("Aluno com histórico: use Inativar") é um texto de apoio fora do item (com `aria-describedby`), no texto secundário legível, sem o esmaecido de desabilitado.
+  - **Professor não vê dado financeiro de aluno.** Vê só o cartão Alunos ativos (sem R$), os chips Ativos e Inativos e as colunas Aluno, Turma, Contato, Status e Ações (Editar). Não dispara consulta de contratos, mensalidades nem dos vínculos (`fetchLinkedStudentIds`), e o formulário de edição dele não mostra o valor do contrato nem os serviços cobrados. Link antigo com filtro ou ordem financeira cai na lista normal. A carga espera o papel resolver (`useRole` ganhou `roleResolved`; antes disso `role` nulo é "ainda não sei"). Falha de qualquer consulta mostra "Não carregou", nunca zeros.
+- **Segurança:** item aberto, tratado fora do repositório.
 - **Movido para a PR "Contratos: operações atômicas":** o botão "Inativar e cancelar contrato" (inativar o aluno e cancelar o contrato numa transação só). A PR 9a não oferece esse botão.
-- **Próximas:** PR 9b (Professores no padrão) e PR 9c (Turmas no padrão). Não iniciar sem instrução do PM.
+- **Próximas:** PR 9b (Professores no padrão) e PR 9c (Turmas no padrão). Não iniciar sem instrução do PM. 9a mergeada; 9b (Professores) é a próxima, depois da auditoria de segurança.
 
 ## 08/12: PR 8 mergeada (#124, Rematrícula no padrão), sem migration; PR 9 (Alunos, Professores, Turmas) é a próxima
 

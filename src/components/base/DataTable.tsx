@@ -18,6 +18,8 @@ export interface DataColumn<Row> extends SortableColumn<Row> {
   align?: "right";
   /** Papel no cartão (abaixo de 640 px); sem papel, a coluna vira um par rótulo/valor. */
   card?: "title" | "value" | "status";
+  /** Classes extras do cabeçalho e das células na tabela (o cartão não as usa). Ex.: largura mínima, sem quebra. */
+  className?: string;
 }
 
 export interface RowAction {
@@ -37,7 +39,7 @@ export interface RowAction {
  * Abaixo de 640 px vira lista de cartões (DataCards). Tabela controlada: quem usa ordena e pagina (sortRows e paginate), com o estado na URL. Coluna com `sortValue` é
  * ordenável. Ações sempre com texto; o nome acessível inclui a linha (`rowName`).
  */
-export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort = null, onSortChange, loading = false, error = false, onRetry, emptyMessage = "Nada encontrado" }: {
+export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort = null, onSortChange, loading = false, error = false, onRetry, emptyMessage = "Nada encontrado", dense = false }: {
   columns: DataColumn<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
@@ -50,6 +52,8 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
   error?: boolean;
   onRetry?: () => void;
   emptyMessage?: string;
+  /** Padding lateral de 8 px (em vez de 16) nas células e no botão de ordenar, que pode quebrar o título em 2 linhas (cabem nos 44 px): para tabelas com muitas colunas e ações (só na tabela; o cartão não muda). */
+  dense?: boolean;
 }) {
   const narrow = useMediaQuery(NARROW_QUERY);
   if (error) return <LoadError onRetry={onRetry} />;
@@ -78,10 +82,10 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
               const dir = sort?.column === c.key ? sort.dir : null;
               const Icon = dir === "asc" ? ArrowUp : dir === "desc" ? ArrowDown : ArrowUpDown;
               return (
-                <TableHead key={c.key} className={cn(c.align === "right" && "text-right")}
+                <TableHead key={c.key} className={cn(dense && "px-2", c.align === "right" && "text-right", c.className)}
                   aria-sort={sortable ? (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none") : undefined}>
                   {sortable ? (
-                    <Button type="button" variant="ghost" className="-ml-3 h-11 px-3 font-medium"
+                    <Button type="button" variant="ghost" className={cn("font-medium", !dense && "h-11", dense ? "-ml-2 h-auto min-h-11 whitespace-normal px-2 py-0 text-left leading-tight" : "-ml-3 px-3")}
                       onClick={() => onSortChange!({ column: c.key, dir: dir === "asc" ? "desc" : "asc" })}>
                       {c.header}
                       <Icon className={cn("ml-1 h-4 w-4", !dir && "opacity-40")} aria-hidden="true" />
@@ -102,7 +106,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
             rows.map((row) => (
               <TableRow key={rowKey(row)}>
                 {columns.map((c) => (
-                  <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums")}>{c.cell(row)}</TableCell>
+                  <TableCell key={c.key} className={cn(dense && "px-2", c.align === "right" && "text-right tabular-nums", c.className)}>{c.cell(row)}</TableCell>
                 ))}
                 {actions && (
                   <TableCell className="text-right">

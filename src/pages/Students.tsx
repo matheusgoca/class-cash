@@ -30,7 +30,7 @@ import { todaySaoPaulo } from '@/lib/dateUtils';
 import { formatInteger, formatMoney, formatMoneyWhole } from '@/lib/format';
 import { deleteStudentSafely, fetchLinkedStudentIds, inactivateStudent, reactivateStudent, type ActionResult } from '@/lib/studentLinks';
 import {
-  CHIPS, CONTRACT_CHIP, DEFAULT_CHIP, FILTER_KEYS, NO_CLASS, SORT_VALUES, buildStudentRows, chipCounts, defaultOrder, listRows,
+  CHIPS, CONTRACT_CHIP, DEFAULT_CHIP, FILTER_KEYS, FINANCE_CHIPS, FINANCE_SORT_KEYS, NO_CLASS, SORT_VALUES, buildStudentRows, chipCounts, defaultOrder, listRows,
   parseChip, studentCards, type RawContract, type RawStudent, type StudentRow,
 } from '@/lib/studentList';
 import { paginate, sortRows } from '@/lib/tableState';
@@ -44,15 +44,19 @@ type RawRecord = RawStudent & Record<string, unknown>;
 
 const Students = () => {
   const { schoolId, school } = useSchool();
-  const { isTeacher } = useRole();
+  const { isTeacher, roleResolved } = useRole();
   const { toast } = useToast();
   const navigate = useNavigate();
+  // Professor não vê dado financeiro de aluno (regra decidida no PR 9a): nem cartões em R$, nem colunas, nem chips, e a tela
+  // nem consulta contratos e mensalidades. A carga espera o papel resolver: `role` nulo no começo é "ainda não sei", não "sem papel".
+  const showFinance = !isTeacher;
   const list = useUrlListState({ filterKeys: FILTER_KEYS });
-  const chip = parseChip(list.filters.situacao);
+  const visibleChips = showFinance ? CHIPS : CHIPS.filter((c) => !FINANCE_CHIPS.includes(c.value));
+  const parsedChip = parseChip(list.filters.situacao);
+  const chip = visibleChips.some((c) => c.value === parsedChip) ? parsedChip : DEFAULT_CHIP;
   const search = list.filters.search ?? '';
   const classFilter = list.filters.turma ?? '';
   const today = todaySaoPaulo();
-
   const [raw, setRaw] = useState<RawRecord[]>([]);
   const [rows, setRows] = useState<StudentRow[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
@@ -67,27 +71,29 @@ const Students = () => {
   toastRef.current = toast;
 
   const load = useCallback(async () => {
-    if (!schoolId) return;
+    if (!schoolId || !roleResolved) return;
     const id = ++request.current;
     try {
       // Cada consulta numa função assíncrona: erro ao montar uma vira rejeição tratada aqui (sem Unhandled Rejection).
+      const none = async () => [] as never[];
       const [students, enrollments, contracts, tuitions, cls] = await Promise.all([
         (async () => fetchAllRows<RawRecord>(() => db.from('students').select('*').eq('school_id', schoolId), { label: 'alunos', order: [{ column: 'full_name', ascending: true }] }))(),
         // enrollments não tem school_id: o RLS limita pelo aluno e aqui ficam só os alunos desta escola (abaixo).
         (async () => fetchAllRows<{ student_id: string; classes: { id: string; name: string } | null }>(() => db.from('enrollments').select('student_id, classes(id, name)'), { label: 'matrículas' }))(),
-        (async () => fetchAllRows<RawContract>(() => db.from('contracts').select('id, student_id, status, start_date, end_date, final_amount, monthly_amount, discount').eq('school_id', schoolId), { label: 'contratos' }))(),
+        (async () => !showFinance ? none() : fetchAllRows<RawContract>(() => db.from('contracts').select('id, student_id, status, start_date, end_date, final_amount, monthly_amount, discount').eq('school_id', schoolId), { label: 'contratos' }))(),
         // Só pendentes e vencidas mudam o Em atraso (overdueByStudent ignora pagas e canceladas).
-        (async () => fetchAllRows<Record<string, unknown>>(() => db.from('tuitions').select('id, student_id, amount, final_amount, status, due_date, payment_method, renegotiation_id').eq('school_id', schoolId).in('status', ['pending', 'overdue']), { label: 'mensalidades' }))(),
+        (async () => !showFinance ? none() : fetchAllRows<Record<string, unknown>>(() => db.from('tuitions').select('id, student_id, amount, final_amount, status, due_date, payment_method, renegotiation_id').eq('school_id', schoolId).in('status', ['pending', 'overdue']), { label: 'mensalidades' }))(),
         (async () => {
           const { data, error } = await db.from('classes').select('*').eq('school_id', schoolId).order('name');
           if (error) throw error;
           return (data ?? []) as ClassRow[];
         })(),
       ]);
-      // Vínculos decidem entre Excluir e Inativar. Sem a resposta, ninguém fica liberado para excluir.
+      // Vínculos decidem entre Excluir e Inativar (e consultam contratos e mensalidades): só para quem gerencia.
+      // Sem a resposta, ninguém fica liberado para excluir.
       let linkedIds: Set<string> | null = null;
       try {
-        linkedIds = await fetchLinkedStudentIds(supabase, schoolId);
+        if (showFinance) linkedIds = await fetchLinkedStudentIds(supabase, schoolId);
       } catch {
         toastRef.current({ title: 'Erro', description: 'Não foi possível verificar o histórico dos alunos; a exclusão fica indisponível até recarregar.', variant: 'destructive' });
       }
@@ -103,7 +109,7 @@ const Students = () => {
       console.error('Error fetching students:', error);
       if (id === request.current) setStatus('error');
     }
-  }, [schoolId]);
+  }, [schoolId, roleResolved, showFinance]);
 
   useEffect(() => {
     setStatus('loading');
@@ -174,8 +180,10 @@ const Students = () => {
   const cards = studentCards(rows);
   const counts = chipCounts(rows);
   const filtered = listRows(rows, chip, search, classFilter);
-  const columns = Object.entries(SORT_VALUES).map(([key, sortValue]) => ({ key, sortValue }));
-  const ordered = list.sort ? sortRows(filtered, columns, list.sort) : defaultOrder(filtered);
+  // Ordenar por coluna financeira revelaria a ordem dos valores: para o professor essas colunas nem existem.
+  const columns = Object.entries(SORT_VALUES).filter(([key]) => showFinance || !FINANCE_SORT_KEYS.includes(key)).map(([key, sortValue]) => ({ key, sortValue }));
+  const sort = list.sort && columns.some((c) => c.key === list.sort!.column) ? list.sort : null;
+  const ordered = sort ? sortRows(filtered, columns, sort) : defaultOrder(filtered, showFinance);
   const page = paginate(ordered, list.page);
   const hasFilters = Boolean(list.filters.situacao || search || classFilter);
   const pick = (value: string) => () => list.setFilters({ situacao: value === DEFAULT_CHIP ? '' : value });
@@ -198,7 +206,7 @@ const Students = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Alunos" description="Cadastro, situação financeira e contrato de cada aluno" actions={newButton} />
+      <PageHeader title="Alunos" description={showFinance ? "Cadastro, situação financeira e contrato de cada aluno" : "Cadastro e turma de cada aluno"} actions={newButton} />
 
       {isOverPlanLimit(school?.plan, 'students', raw.length) && (
         <PlanLimitBanner message={`Você atingiu o limite de ${STARTER_LIMITS.students} alunos do plano Starter.`} />
@@ -206,22 +214,22 @@ const Students = () => {
 
       {failed && <LoadError onRetry={() => { setStatus('loading'); load(); }} message="Não carregou a lista de alunos. Verifique a conexão e tente de novo." />}
 
-      <KpiGrid columns={4} stacked>
+      <KpiGrid columns={showFinance ? 4 : 3} stacked>
         <KpiCard {...kpi} accent="previsto" label="Alunos ativos" value={formatInteger(cards.active)}
-          hint={`em ${formatInteger(cards.classes)} ${cards.classes === 1 ? 'turma' : 'turmas'} · ${formatInteger(cards.inactive)} ${cards.inactive === 1 ? 'inativo' : 'inativos'}`}
+          hint={`em ${formatInteger(cards.classes)} ${cards.classes === 1 ? 'turma' : 'turmas'} com alunos · ${formatInteger(cards.inactive)} ${cards.inactive === 1 ? 'inativo' : 'inativos'}`}
           onClick={pick('ativos')} pressed={chip === 'ativos'} />
-        <KpiCard {...kpi} accent="a-vencer" label="Mensalidade média" value={cards.averageMonthly === null ? '—' : formatMoney(cards.averageMonthly)}
-          hint="valor final dos contratos vigentes, sem bolsa" />
-        <KpiCard {...kpi} accent={cards.overdueStudents > 0 ? 'atraso' : 'a-vencer'} label="Com mensalidade em atraso" value={formatInteger(cards.overdueStudents)}
+        {showFinance && <KpiCard {...kpi} accent="a-vencer" label="Mensalidade média" value={cards.averageMonthly === null ? '—' : formatMoney(cards.averageMonthly)}
+          hint="valor final dos contratos vigentes, sem bolsa" />}
+        {showFinance && <KpiCard {...kpi} accent={cards.overdueStudents > 0 ? 'atraso' : 'a-vencer'} label="Com mensalidade em atraso" value={formatInteger(cards.overdueStudents)}
           hint={`${cards.overduePct ?? 0}% dos alunos · ${formatMoneyWhole(cards.overdueValue)} · só mensalidades (serviços não entram)`}
-          onClick={pick('em-atraso')} pressed={chip === 'em-atraso'} />
-        <KpiCard {...kpi} accent="atencao" label="Sem contrato vigente" value={formatInteger(cards.withoutContract)}
-          hint="precisam de contrato para gerar mensalidade" onClick={pick('sem-contrato')} pressed={chip === 'sem-contrato'} />
+          onClick={pick('em-atraso')} pressed={chip === 'em-atraso'} />}
+        {showFinance && <KpiCard {...kpi} accent="atencao" label="Sem contrato vigente" value={formatInteger(cards.withoutContract)}
+          hint="precisam de contrato para gerar mensalidade" onClick={pick('sem-contrato')} pressed={chip === 'sem-contrato'} />}
       </KpiGrid>
 
       {!failed && (
         <>
-          <FilterChips label="Situação do aluno" chips={CHIPS.map((c) => ({ value: c.value, label: c.label, count: ready ? counts[c.value] : undefined }))}
+          <FilterChips label="Situação do aluno" chips={visibleChips.map((c) => ({ value: c.value, label: c.label, count: ready ? counts[c.value] : undefined }))}
             selected={chip} hasActiveFilters={hasFilters}
             onChange={(value) => list.setFilters({ situacao: !value || value === DEFAULT_CHIP ? '' : value })}
             onClear={() => list.clearFilters()} />
@@ -242,7 +250,7 @@ const Students = () => {
             </Select>
           </div>
 
-          <StudentTable rows={page.rows} today={today} canManage={canManage}
+          <StudentTable rows={page.rows} today={today} canManage={canManage} showFinance={showFinance}
             hasOpenContract={(r) => r.contract !== null || r.reason === 'agendado'}
             onEdit={openForm}
             onViewContract={(r) => {
@@ -255,7 +263,7 @@ const Students = () => {
             onInactivate={(r) => act(inactivateStudent, r, { success: 'Aluno inativado. O histórico foi mantido.', failTitle: 'Aluno não inativado' })}
             onReactivate={(r) => act(reactivateStudent, r, { success: 'Aluno reativado.', failTitle: 'Aluno não reativado' })}
             onDelete={(r) => act(deleteStudentSafely, r, { success: 'Aluno excluído.', failTitle: 'Aluno não excluído' })}
-            sort={list.sort} onSortChange={list.setSort} loading={!ready} emptyMessage={emptyMessage} />
+            sort={sort} onSortChange={list.setSort} loading={!ready} emptyMessage={emptyMessage} />
           {ready && <Pager page={page.page} total={ordered.length} onPageChange={list.setPage} />}
           {ready && rows.length === 0 && <div className="flex justify-center">{newButton}</div>}
         </>
@@ -263,7 +271,7 @@ const Students = () => {
 
       <Dialog open={isFormOpen} onOpenChange={(open) => { setIsFormOpen(open); if (!open) setEditing(null); }}>
         {isFormOpen && (
-          <StudentForm student={editing as never} onSubmit={handleSubmit as never} classes={classes as never} isLoading={saving}
+          <StudentForm student={editing as never} showFinance={showFinance} onSubmit={handleSubmit as never} classes={classes as never} isLoading={saving}
             onCancel={() => { setIsFormOpen(false); setEditing(null); }} />
         )}
       </Dialog>

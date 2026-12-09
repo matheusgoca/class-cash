@@ -9,14 +9,19 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 const mocks = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   fail: false,
-  teacher: false,
+  role: "admin" as "admin" | "financial" | "teacher",
+  resolved: true,
+  /** Tabelas consultadas na carga, na ordem (para provar que o professor não toca em contratos e mensalidades). */
+  queried: [] as string[],
+  /** Tabela cuja consulta falha (padrão: alunos). */
+  failTable: "students",
   actions: [] as { fn: string; id: string }[],
   result: { ok: true } as { ok: true } | { ok: false; message: string },
   modal: [] as Record<string, unknown>[],
 }));
 vi.setConfig({ testTimeout: 15_000 });
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1", school: { plan: "pro" } }) }));
-vi.mock("@/hooks/use-role", () => ({ useRole: () => ({ isTeacher: mocks.teacher }) }));
+vi.mock("@/hooks/use-role", () => ({ useRole: () => ({ role: mocks.role, isTeacher: mocks.role === "teacher", roleResolved: mocks.resolved }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/tuitions/RenegotiationModal", () => ({
   RenegotiationModal: (props: Record<string, unknown>) => {
@@ -37,8 +42,9 @@ vi.mock("@/integrations/supabase/client", async () => {
   return {
     supabase: {
       from: (t: string) => {
+        mocks.queried.push(t);
         const fake = createFakePostgrest(mocks.tables);
-        if (mocks.fail && t === "students") fake.failOn("students", 0, { message: "rede" });
+        if (mocks.fail && t === mocks.failTable) fake.failOn(t, 0, { message: "rede" });
         return fake.client.from(t);
       },
     },
@@ -77,7 +83,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-08T15:00:00Z"));
   mocks.fail = false;
-  mocks.teacher = false;
+  mocks.role = "admin";
+  mocks.resolved = true;
+  mocks.queried = [];
+  mocks.failTable = "students";
   mocks.actions = [];
   mocks.result = { ok: true };
   mocks.modal = [];
@@ -106,7 +115,7 @@ describe("Alunos no padrão: cartões e chips", () => {
   it("quatro cartões globais com as identidades", async () => {
     open();
     await screen.findByText("Aluno Atrasado");
-    expect(cardText("Alunos ativos")).toMatch(/5.*em 1 turma · 1 inativo/);
+    expect(cardText("Alunos ativos")).toMatch(/5.*em 1 turma com alunos · 1 inativo/);
     expect(cardText("Mensalidade média")).toMatch(/R\$ 1\.000,00.*sem bolsa/); // (900 + 1.100) / 2; bolsa e agendado fora
     expect(cardText("Com mensalidade em atraso")).toMatch(/1.*20% dos alunos · R\$ 900.*serviços não entram/); // inativo fora
     expect(cardText("Sem contrato vigente")).toMatch(/2.*precisam de contrato/); // agendado e sem nenhum contrato
@@ -188,7 +197,8 @@ describe("Alunos no padrão: ações", () => {
     await user.click(screen.getByRole("button", { name: "Mais ações: Aluno Em Dia" }));
     const item = await screen.findByTestId("delete-disabled");
     expect(item.getAttribute("aria-disabled")).toBe("true");
-    expect(item.textContent).toContain(DELETE_BLOCKED);
+    expect(item.textContent).toBe("Excluir");
+    expect(screen.getByTestId("delete-blocked-reason").textContent).toBe(DELETE_BLOCKED);
   });
 
   it("Excluir sem vínculo: confirma; zero linhas (falha) mantém o diálogo aberto", async () => {
@@ -215,14 +225,81 @@ describe("Alunos no padrão: ações", () => {
     await waitFor(() => expect(mocks.actions).toEqual([{ fn: "reactivate", id: "e" }]));
   });
 
-  it("professor: sem Ver contrato, Renegociar nem menu", async () => {
-    mocks.teacher = true;
+  it("financeiro e admin: tudo visível (cartões em R$, colunas e chips financeiros)", async () => {
+    for (const role of ["admin", "financial"]) {
+      cleanup();
+      mocks.role = role as "admin" | "financial";
+      mocks.queried = [];
+      open();
+      await screen.findByText("Aluno Atrasado");
+      for (const label of ["Mensalidade média", "Com mensalidade em atraso", "Sem contrato vigente"]) expect(screen.getByText(label)).toBeTruthy();
+      for (const h of ["Mensalidade", "Situação financeira"]) expect(screen.getByRole("columnheader", { name: new RegExp(h) })).toBeTruthy();
+      for (const c of ["Em atraso", "Bolsa 100%", "Sem contrato vigente"]) expect(screen.getAllByText(new RegExp(`^${c}`)).length).toBeGreaterThan(0);
+      expect(mocks.queried).toEqual(expect.arrayContaining(["contracts", "tuitions"]));
+    }
+  });
+});
+
+describe("Alunos no padrão: perfil professor (sem dado financeiro)", () => {
+  beforeEach(() => {
+    mocks.role = "teacher";
+  });
+
+  it("não vê cartão em R$, colunas financeiras nem chips financeiros", async () => {
+    open();
+    await screen.findByText("Aluno Atrasado");
+    // Só o cartão Alunos ativos, sem R$.
+    expect(screen.getByText("Alunos ativos")).toBeTruthy();
+    for (const label of ["Mensalidade média", "Com mensalidade em atraso", "Sem contrato vigente"]) expect(screen.queryByText(label)).toBeNull();
+    expect(cardText("Alunos ativos")).not.toMatch(/R\$/);
+    // Colunas: Aluno, Turma, Contato, Status e Ações.
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent?.trim())).toEqual(["Aluno", "Turma", "Contato", "Status", "Ações"]);
+    // Chips: só Ativos e Inativos.
+    const group = screen.getByRole("group", { name: "Situação do aluno" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent?.replace(/[\d()]+/g, "").trim())).toEqual(["Ativos", "Inativos"]);
+    // Nada de situação financeira nem valores nas linhas.
+    expect(screen.queryByText("Atrasada")).toBeNull();
+    expect(screen.queryByText("Em dia")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/R\$/);
+  });
+
+  it("não dispara consulta de contratos, mensalidades nem vínculos financeiros", async () => {
+    open();
+    await screen.findByText("Aluno Atrasado");
+    expect(mocks.queried).toEqual(expect.arrayContaining(["students", "enrollments", "classes"]));
+    for (const t of ["contracts", "tuitions", "renegotiations", "service_charges", "student_services"]) expect(mocks.queried).not.toContain(t);
+  });
+
+  it("continua com Editar; sem Ver contrato, Renegociar nem menu", async () => {
     open();
     await screen.findByText("Aluno Atrasado");
     expect(screen.queryByRole("button", { name: /^Renegociar / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Ver contrato/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Mais ações/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Editar Aluno Atrasado" })).toBeTruthy();
+  });
+
+  it("link antigo com filtro ou ordem financeira cai na lista normal (não vaza a ordem dos valores)", async () => {
+    open("/alunos?situacao=em-atraso&ordem=mensalidade&dir=desc");
+    await screen.findByText("Aluno Atrasado");
+    expect(names()).toEqual(["Aluno Atrasado", "Aluno Bolsista", "Aluno Em Dia", "Aluno Agendado", "Aluno Novo"].sort((a, b) => a.localeCompare(b, "pt-BR")));
+  });
+
+  it("espera o papel resolver antes de consultar (nenhuma chamada financeira no começo)", async () => {
+    mocks.resolved = false;
+    open();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mocks.queried).toEqual([]);
+  });
+
+  it("o formulário de edição não mostra o valor do contrato nem consulta contratos", async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText("Aluno Atrasado");
+    await user.click(screen.getByRole("button", { name: "Editar Aluno Atrasado" }));
+    await screen.findByRole("dialog");
+    expect(screen.queryByText(/Valor do contrato|Referência da turma/)).toBeNull();
+    expect(mocks.queried).not.toContain("contracts");
   });
 });
 
@@ -234,6 +311,28 @@ describe("Alunos no padrão: erro e vazio", () => {
     expect(screen.getAllByText("Não carregou").length).toBeGreaterThanOrEqual(4);
     expect(cardText("Alunos ativos")).not.toMatch(/\b0\b/);
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("falha na consulta de mensalidades ou contratos: Não carregou, nunca zeros", async () => {
+    for (const table of ["tuitions", "contracts"]) {
+      cleanup();
+      mocks.fail = true;
+      mocks.failTable = table;
+      mocks.queried = [];
+      open();
+      expect(await screen.findByRole("button", { name: /Tentar de novo/ })).toBeTruthy();
+      expect(screen.getAllByText("Não carregou").length).toBeGreaterThanOrEqual(4);
+      expect(screen.queryByRole("table")).toBeNull();
+    }
+  });
+
+  it("professor: falha em alunos também mostra Não carregou", async () => {
+    mocks.role = "teacher";
+    mocks.fail = true;
+    open();
+    expect(await screen.findByRole("button", { name: /Tentar de novo/ })).toBeTruthy();
+    expect(screen.getAllByText("Não carregou").length).toBeGreaterThanOrEqual(1);
+    expect(cardText("Alunos ativos")).not.toMatch(/\b0\b/);
   });
 
   it("vazio: mensagem e + Novo aluno", async () => {

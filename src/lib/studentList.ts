@@ -140,6 +140,10 @@ export const CHIPS = [
 export type Chip = (typeof CHIPS)[number]["value"];
 export const DEFAULT_CHIP: Chip = "ativos";
 
+/** Chips e colunas de ordem que dependem de contrato ou mensalidade: o professor não os vê. */
+export const FINANCE_CHIPS: readonly string[] = ["em-atraso", "bolsa", "sem-contrato"];
+export const FINANCE_SORT_KEYS: readonly string[] = ["mensalidade", "situacao"];
+
 export function parseChip(raw: string | undefined): Chip {
   return (CHIPS.find((c) => c.value === raw)?.value ?? DEFAULT_CHIP) as Chip;
 }
@@ -209,9 +213,9 @@ export function listRows(rows: StudentRow[], chip: Chip, search: string, classFi
 
 const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
 
-/** Ordem padrão: em atraso primeiro (mais dias no topo), depois por nome. */
-export function defaultOrder(rows: StudentRow[]): StudentRow[] {
-  return [...rows].sort((a, b) => (b.overdue?.days ?? -1) - (a.overdue?.days ?? -1) || collator.compare(a.name, b.name));
+/** Ordem padrão: em atraso primeiro (mais dias no topo), depois por nome. Sem dado financeiro (professor), só por nome. */
+export function defaultOrder(rows: StudentRow[], withFinance = true): StudentRow[] {
+  return [...rows].sort((a, b) => (withFinance ? (b.overdue?.days ?? -1) - (a.overdue?.days ?? -1) : 0) || collator.compare(a.name, b.name));
 }
 
 const FINANCE_ORDER: Record<FinanceKind, number> = { atrasada: 0, "sem-contrato": 1, bolsa: 2, "em-dia": 3, inativo: 4 };

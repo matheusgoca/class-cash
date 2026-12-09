@@ -10,6 +10,9 @@ export const useRole = () => {
   const { school } = useSchool();
   const [fetchedRole, setFetchedRole] = useState<AppRole | null>(null);
   const [roleLoading, setRoleLoading] = useState(false);
+  // Só vira true depois que a busca do papel terminou (ou o usuário é dono). Antes disso `role` é null por falta de
+  // resposta, não por ausência de papel: telas que não podem consultar dados financeiros como professor esperam este sinal.
+  const [roleResolved, setRoleResolved] = useState(false);
 
   // Owner of the school is always admin — no user_roles entry required
   const isOwner = !!(user && school && school.owner_user_id === user.id);
@@ -18,9 +21,11 @@ export const useRole = () => {
     if (!user || isOwner) {
       setFetchedRole(null);
       setRoleLoading(false);
+      setRoleResolved(!!user);
       return;
     }
     setRoleLoading(true);
+    setRoleResolved(false);
     supabase
       .from('user_roles')
       .select('role')
@@ -29,6 +34,7 @@ export const useRole = () => {
       .then(({ data }) => {
         setFetchedRole((data?.role as AppRole) ?? null);
         setRoleLoading(false);
+        setRoleResolved(true);
       });
   }, [user?.id, isOwner]);
 
@@ -42,5 +48,5 @@ export const useRole = () => {
   const hasRole = (...roles: AppRole[]): boolean =>
     role === null || role === 'admin' || roles.includes(role);
 
-  return { role, isOwner, isAdmin, isFinancial, isTeacher, hasRole, roleLoading };
+  return { role, isOwner, isAdmin, isFinancial, isTeacher, hasRole, roleLoading, roleResolved };
 };

@@ -34,6 +34,8 @@ interface Props {
   today: string;
   /** Perfil que pode inativar, excluir, renegociar e abrir Contratos (owner, admin, financeiro). */
   canManage: boolean;
+  /** false (professor): sem as colunas Mensalidade e Situação financeira. */
+  showFinance?: boolean;
   /** Contrato vigente ou agendado: o aviso do Inativar. */
   hasOpenContract: (row: StudentRow) => boolean;
   onEdit: (row: StudentRow) => void;
@@ -49,7 +51,7 @@ interface Props {
 }
 
 export function StudentTable({
-  rows, today, canManage, hasOpenContract, onEdit, onViewContract, onRenegotiate, onInactivate, onReactivate, onDelete,
+  rows, today, canManage, showFinance = true, hasOpenContract, onEdit, onViewContract, onRenegotiate, onInactivate, onReactivate, onDelete,
   sort, onSortChange, loading, emptyMessage,
 }: Props) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -77,9 +79,9 @@ export function StudentTable({
   };
 
   const columns: DataColumn<StudentRow>[] = [
-    { key: 'aluno', header: 'Aluno', card: 'title', sortValue: SORT_VALUES.aluno, cell: (r) => <span className="font-medium">{r.name}</span> },
-    { key: 'turma', header: 'Turma', sortValue: SORT_VALUES.turma, cell: (r) => r.className ?? <span className="text-muted-foreground">Sem turma</span> },
-    {
+    { key: 'aluno', header: 'Aluno', card: 'title', sortValue: SORT_VALUES.aluno, cell: (r) => <span className="line-clamp-2 min-w-[5.5rem] font-medium" title={r.name}>{r.name}</span> },
+    { key: 'turma', header: 'Turma', sortValue: SORT_VALUES.turma, cell: (r) => r.className ? <span className="line-clamp-2 min-w-[4rem]" title={r.className}>{r.className}</span> : <span className="text-muted-foreground">Sem turma</span> },
+    ...(showFinance ? [{
       key: 'mensalidade',
       header: 'Mensalidade',
       align: 'right',
@@ -87,10 +89,10 @@ export function StudentTable({
       sortValue: SORT_VALUES.mensalidade,
       cell: (r) =>
         r.monthly !== null ? formatMoney(r.monthly) : <span className="text-sm font-normal text-muted-foreground">{r.reason ? NO_CONTRACT_LABEL[r.reason] : '—'}</span>,
-    },
-    {
+    }, {
       key: 'situacao',
       header: 'Situação financeira',
+      className: 'whitespace-nowrap',
       card: 'status',
       sortValue: SORT_VALUES.situacao,
       cell: (r) =>
@@ -102,15 +104,17 @@ export function StudentTable({
             {r.overdue && <span className="text-xs text-tone-alerta">{lateLabel(r.overdue.oldestDue, today)}</span>}
           </span>
         ),
-    },
+    }] as DataColumn<StudentRow>[] : []),
     {
       key: 'contato',
       header: 'Contato',
       cell: (r) =>
         r.email || r.phone ? (
-          <span className="inline-flex flex-col text-sm leading-tight">
-            {r.email && <span className="[overflow-wrap:anywhere]">{r.email}</span>}
-            {r.phone && <span className="text-muted-foreground">{r.phone}</span>}
+          // Valor real de contato usa o texto principal (só "Sem contato" é secundário). O e-mail nunca quebra no meio da palavra:
+          // trunca com reticências, com o valor inteiro no title. O telefone fica em linha própria.
+          <span className="flex min-w-0 flex-col text-sm leading-tight">
+            {r.email && <span className="block max-w-[7rem] truncate min-[1400px]:max-w-[11rem] 2xl:max-w-[16rem]" title={r.email}>{r.email}</span>}
+            {r.phone && <span className="block whitespace-nowrap">{r.phone}</span>}
           </span>
         ) : (
           <span className="text-sm text-muted-foreground" data-testid="sem-contato">Sem contato</span>
@@ -125,15 +129,18 @@ export function StudentTable({
     {
       key: 'acoes',
       header: 'Ações',
+      // w-px + nowrap: a coluna fica com a largura do conteúdo (Ver contrato, Renegociar, editar e "…" numa linha só);
+      // quem cede espaço são Aluno e Contato.
+      className: 'w-px whitespace-nowrap',
       cell: (r) => (
-        <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="inline-flex flex-nowrap items-center gap-1 whitespace-nowrap">
           {canManage && r.hasAnyContract && (
-            <Button type="button" variant="outline" className="h-11" aria-label={`Ver contrato de ${r.name}`} onClick={() => onViewContract(r)}>
+            <Button type="button" variant="outline" className="h-11 px-2.5" aria-label={`Ver contrato de ${r.name}`} onClick={() => onViewContract(r)}>
               Ver contrato
             </Button>
           )}
           {canManage && r.overdue && (
-            <Button type="button" className={cn('h-11', RENEGOTIATE_BUTTON)} aria-label={`Renegociar ${r.name}`} onClick={() => onRenegotiate(r)}>
+            <Button type="button" className={cn('h-11 px-2.5', RENEGOTIATE_BUTTON)} aria-label={`Renegociar ${r.name}`} onClick={() => onRenegotiate(r)}>
               Renegociar
             </Button>
           )}
@@ -154,10 +161,11 @@ export function StudentTable({
                   <DropdownMenuItem className="min-h-11" onSelect={() => choose({ kind: 'reactivate', row: r })}>Reativar</DropdownMenuItem>
                 )}
                 {r.hasHistory ? (
-                  <DropdownMenuItem className="min-h-11 flex-col items-start gap-0" disabled data-testid="delete-disabled">
-                    <span>Excluir</span>
-                    <span className="text-xs text-muted-foreground">{DELETE_BLOCKED}</span>
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem className="min-h-11" disabled data-testid="delete-disabled" aria-describedby={`delete-blocked-${r.id}`}>Excluir</DropdownMenuItem>
+                    {/* O motivo fica fora do item desabilitado, que esmaece o texto: aqui ele usa o texto secundário legível. */}
+                    <p id={`delete-blocked-${r.id}`} className="-mt-1 px-2 pb-2 text-xs text-muted-foreground" data-testid="delete-blocked-reason">{DELETE_BLOCKED}</p>
+                  </>
                 ) : (
                   <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => choose({ kind: 'delete', row: r })}>Excluir</DropdownMenuItem>
                 )}
@@ -183,7 +191,7 @@ export function StudentTable({
 
   return (
     <>
-      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSortChange={onSortChange} loading={loading} emptyMessage={emptyMessage} />
+      <DataTable dense columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSortChange={onSortChange} loading={loading} emptyMessage={emptyMessage} />
       <AlertDialog open={!!confirm} onOpenChange={(open) => !open && !busy && setConfirm(null)}>
         <AlertDialogContent data-testid={confirm ? `confirm-${confirm.kind}` : undefined}>
           {texts && (
