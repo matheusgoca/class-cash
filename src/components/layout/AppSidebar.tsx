@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSchool } from "@/contexts/SchoolContext";
 import { useMasterAdmin } from "@/contexts/MasterAdminContext";
 import { useRole, type AppRole } from "@/hooks/use-role";
+import { DASHBOARD_ROLES } from "@/lib/roleHome";
 
 import {
   Sidebar,
@@ -70,6 +71,7 @@ const menuItems: MenuItem[] = [
     title: "Dashboard",
     url: "/dashboard",
     icon: LayoutDashboard,
+    roles: DASHBOARD_ROLES,
   },
   {
     title: "Gestão",

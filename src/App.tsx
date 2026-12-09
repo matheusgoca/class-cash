@@ -25,7 +25,8 @@ import Auth from "./pages/Auth";
 import Onboarding from "./pages/Onboarding";
 import { RootRoute } from "./components/RootRoute";
 import { HostGate, HostRouteWatcher } from "./components/HostGate";
-import NotFound from "./pages/NotFound";
+import { NotFoundRoute } from "./components/NotFoundRoute";
+import { DASHBOARD_ROLES } from "./lib/roleHome";
 import AdminSyncTuitions from "./pages/AdminSyncTuitions";
 import MasterAdmin from "./pages/MasterAdmin";
 import MasterBugs from "./pages/MasterBugs";
@@ -67,7 +68,7 @@ const App = () => (
                 <Route
                   path="/dashboard"
                   element={
-                    <ProtectedRoute requireSchool>
+                    <ProtectedRoute requireSchool allowedRoles={DASHBOARD_ROLES}>
                       <Layout>
                         <Index />
                       </Layout>
@@ -254,7 +255,7 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route path="*" element={<NotFound />} />
+                <Route path="*" element={<NotFoundRoute />} />
               </Routes>
             </MfaGateProvider>
             </SchoolProvider>
