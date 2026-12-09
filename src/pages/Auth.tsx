@@ -116,7 +116,8 @@ const Auth = () => {
         console.warn('Nenhum convite pendente encontrado — redirecionando assim mesmo');
       }
 
-      window.location.href = '/dashboard';
+      // A raiz decide o destino pelo papel (professor não tem Dashboard).
+      window.location.href = '/';
 
     } catch (err: any) {
       console.error('handleSetPassword error:', err);

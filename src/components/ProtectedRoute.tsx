@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
 import { useMasterAdmin } from '@/contexts/MasterAdminContext';
 import { useRole, type AppRole } from '@/hooks/use-role';
+import { deniedTo } from '@/lib/roleHome';
 import { MfaGate } from '@/components/security/MfaGate';
 
 
@@ -14,11 +15,17 @@ interface ProtectedRouteProps {
   allowedRoles?: AppRole[];
 }
 
+const FullPageSpinner = () => (
+  <div className="min-h-screen flex items-center justify-center">
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
+  </div>
+);
+
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requireSchool, requireMasterAdmin, allowedRoles }) => {
   const { user, loading: authLoading } = useAuth();
   const { schoolStatus, loading: schoolLoading } = useSchool();
   const { isMasterAdmin, viewingSchoolId } = useMasterAdmin();
-  const { role, isOwner, roleLoading } = useRole();
+  const { role, isOwner, roleLoading, roleResolved } = useRole();
   const location = useLocation();
 
   console.log('[ProtectedRoute]', location.pathname, { authLoading, schoolStatus, schoolLoading, isMasterAdmin, viewingSchoolId });
@@ -36,7 +43,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requireSchool
 
   // Master admin guard
   if (requireMasterAdmin && !isMasterAdmin) {
-    return <Navigate to="/dashboard" replace />;
+    if (!roleResolved) return <FullPageSpinner />;
+    return <Navigate to={deniedTo(role)} replace />;
   }
 
   // Master admin with viewingSchoolId: wait for school to load, then let through
@@ -74,18 +82,13 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requireSchool
 
   // Role guard — owner and master admin always bypass
   if (allowedRoles && !isOwner && !isMasterAdmin) {
-    if (roleLoading) {
-      return (
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
-        </div>
-      );
-    }
+    // Enquanto o papel não resolve, só o carregando: nada de redirecionar nem de montar a tela protegida.
+    if (roleLoading || !roleResolved) return <FullPageSpinner />;
     // Deny by default: a user with no role assigned (role === null) is NOT
     // "unrestricted" — that was the bug. Only a role explicitly present in
     // allowedRoles gets through.
     if (!role || !allowedRoles.includes(role)) {
-      return <Navigate to="/dashboard" replace />;
+      return <Navigate to={deniedTo(role)} replace />;
     }
   }
 

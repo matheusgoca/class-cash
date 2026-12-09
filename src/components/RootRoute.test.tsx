@@ -7,6 +7,7 @@ const auth = { user: null as unknown, loading: false };
 const master = { isMasterAdmin: false };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/contexts/MasterAdminContext', () => ({ useMasterAdmin: () => master }));
+vi.mock('@/hooks/use-role', () => ({ useRole: () => ({ role: 'admin', roleResolved: true }) }));
 vi.mock('@/pages/Landing', () => ({ default: () => <div>LANDING</div> }));
 
 import { RootRoute } from './RootRoute';
