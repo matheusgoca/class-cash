@@ -1,232 +1,207 @@
-import React, { useState } from 'react';
+// Tabela de Alunos no padrão (PR 9a): DataTable (cartão abaixo de 640 px), situação financeira pela regra única
+// (src/lib/studentList.ts), ações com texto, editar e menu "…" com Inativar/Reativar e Excluir.
+// O menu é controlado: a confirmação só abre depois que o menu fechou (onCloseAutoFocus), como em Contratos e Serviços.
+import { useRef, useState } from 'react';
+import { MoreHorizontal, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { StatusBadge } from '@/components/base/StatusBadge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Edit2, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
-import { format } from 'date-fns';
-import { formatCurrency } from '@/lib/calculations';
-import { CLASS_REFERENCE_LABEL, type StudentTuitionView } from '@/lib/studentTuition';
-import { ptBR } from 'date-fns/locale';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { StatusBadge, type StatusTone } from '@/components/base/StatusBadge';
+import { DataTable, type DataColumn } from '@/components/base/DataTable';
+import { RENEGOTIATE_BUTTON } from '@/lib/actionStyles';
+import { formatMoney } from '@/lib/format';
+import { NO_CONTRACT_LABEL, SORT_VALUES, lateLabel, type FinanceKind, type StudentRow } from '@/lib/studentList';
+import type { SortState } from '@/lib/tableState';
+import { cn } from '@/lib/utils';
 
-const PAGE_SIZE = 10;
+const FINANCE: Record<Exclude<FinanceKind, 'inativo'>, { label: string; tone: StatusTone }> = {
+  'em-dia': { label: 'Em dia', tone: 'sucesso' },
+  atrasada: { label: 'Atrasada', tone: 'perigo' },
+  bolsa: { label: 'Bolsa 100%', tone: 'informativo' },
+  'sem-contrato': { label: 'Sem contrato', tone: 'atencao' },
+};
 
-interface Student {
-  id: string;
-  full_name: string;
-  email?: string;
-  phone?: string;
-  birth_date: string;
-  enrollment_date?: string;
-  guardian_contact?: string;
-  enrollment_class_id?: string;
-  enrollment_class_name?: string;
-  /** Item I: valor do contrato vigente ou referência da turma; calculado em Students.tsx. Os campos legados do cadastro do aluno não são mais exibidos. */
-  tuition?: StudentTuitionView;
-  status: 'active' | 'inactive';
-  /** Só `false` libera Excluir; ausente ou `true` = tem (ou pode ter) vínculo: oferece Inativar. */
-  hasHistory?: boolean;
+export const INACTIVATE_WARNING =
+  'O contrato continua vigente e as mensalidades futuras continuam sendo geradas. Para encerrar, cancele o contrato em Contratos.';
+export const DELETE_BLOCKED = 'Aluno com histórico: use Inativar';
+
+type Confirm = { kind: 'inactivate' | 'reactivate' | 'delete'; row: StudentRow } | null;
+
+interface Props {
+  rows: StudentRow[];
+  today: string;
+  /** Perfil que pode inativar, excluir, renegociar e abrir Contratos (owner, admin, financeiro). */
+  canManage: boolean;
+  /** Contrato vigente ou agendado: o aviso do Inativar. */
+  hasOpenContract: (row: StudentRow) => boolean;
+  onEdit: (row: StudentRow) => void;
+  onViewContract: (row: StudentRow) => void;
+  onRenegotiate: (row: StudentRow) => void;
+  onInactivate: (row: StudentRow) => Promise<boolean>;
+  onReactivate: (row: StudentRow) => Promise<boolean>;
+  onDelete: (row: StudentRow) => Promise<boolean>;
+  sort: SortState | null;
+  onSortChange: (sort: SortState | null) => void;
+  loading?: boolean;
+  emptyMessage: string;
 }
 
-interface StudentTableProps {
-  students: Student[];
-  classes: any[];
-  onEdit: (student: Student) => void;
-  onDelete: (studentId: string) => void;
-  onInactivate?: (studentId: string) => void;
-  /** false = perfil que não pode excluir nem inativar. */
-  canRemove?: boolean;
-  searchTerm: string;
-  onSearchChange: (term: string) => void;
-  classFilter: string;
-  onClassFilterChange: (classId: string) => void;
-}
-
-export const StudentTable: React.FC<StudentTableProps> = ({
-  students,
-  classes,
-  onEdit,
-  onDelete,
-  onInactivate,
-  canRemove = true,
-  searchTerm,
-  onSearchChange,
-  classFilter,
-  onClassFilterChange,
-}) => {
-  const [deleteStudentId, setDeleteStudentId] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-
-  const totalPages = Math.max(1, Math.ceil(students.length / PAGE_SIZE));
-  const paginated = students.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const getClassName = (student: Student) => {
-    return student.enrollment_class_name || 'Sem turma';
+export function StudentTable({
+  rows, today, canManage, hasOpenContract, onEdit, onViewContract, onRenegotiate, onInactivate, onReactivate, onDelete,
+  sort, onSortChange, loading, emptyMessage,
+}: Props) {
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [busy, setBusy] = useState(false);
+  const queued = useRef<Confirm>(null);
+  const choose = (next: NonNullable<Confirm>) => {
+    queued.current = next;
+    setMenuFor(null);
+  };
+  const openQueued = (e: Event) => {
+    if (!queued.current) return;
+    e.preventDefault();
+    setConfirm(queued.current);
+    queued.current = null;
   };
 
+  const run = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    const action = confirm.kind === 'inactivate' ? onInactivate : confirm.kind === 'reactivate' ? onReactivate : onDelete;
+    const ok = await action(confirm.row);
+    setBusy(false);
+    if (ok) setConfirm(null);
+  };
+
+  const columns: DataColumn<StudentRow>[] = [
+    { key: 'aluno', header: 'Aluno', card: 'title', sortValue: SORT_VALUES.aluno, cell: (r) => <span className="font-medium">{r.name}</span> },
+    { key: 'turma', header: 'Turma', sortValue: SORT_VALUES.turma, cell: (r) => r.className ?? <span className="text-muted-foreground">Sem turma</span> },
+    {
+      key: 'mensalidade',
+      header: 'Mensalidade',
+      align: 'right',
+      card: 'value',
+      sortValue: SORT_VALUES.mensalidade,
+      cell: (r) =>
+        r.monthly !== null ? formatMoney(r.monthly) : <span className="text-sm font-normal text-muted-foreground">{r.reason ? NO_CONTRACT_LABEL[r.reason] : '—'}</span>,
+    },
+    {
+      key: 'situacao',
+      header: 'Situação financeira',
+      card: 'status',
+      sortValue: SORT_VALUES.situacao,
+      cell: (r) =>
+        r.finance === 'inativo' ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <span className="inline-flex flex-col items-start gap-0.5">
+            <StatusBadge tone={FINANCE[r.finance].tone}>{FINANCE[r.finance].label}</StatusBadge>
+            {r.overdue && <span className="text-xs text-tone-alerta">{lateLabel(r.overdue.oldestDue, today)}</span>}
+          </span>
+        ),
+    },
+    {
+      key: 'contato',
+      header: 'Contato',
+      cell: (r) =>
+        r.email || r.phone ? (
+          <span className="inline-flex flex-col text-sm leading-tight">
+            {r.email && <span className="[overflow-wrap:anywhere]">{r.email}</span>}
+            {r.phone && <span className="text-muted-foreground">{r.phone}</span>}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground" data-testid="sem-contato">Sem contato</span>
+        ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortValue: SORT_VALUES.status,
+      cell: (r) => <StatusBadge tone={r.active ? 'sucesso' : 'neutro'}>{r.active ? 'Ativo' : 'Inativo'}</StatusBadge>,
+    },
+    {
+      key: 'acoes',
+      header: 'Ações',
+      cell: (r) => (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {canManage && r.hasAnyContract && (
+            <Button type="button" variant="outline" className="h-11" aria-label={`Ver contrato de ${r.name}`} onClick={() => onViewContract(r)}>
+              Ver contrato
+            </Button>
+          )}
+          {canManage && r.overdue && (
+            <Button type="button" className={cn('h-11', RENEGOTIATE_BUTTON)} aria-label={`Renegociar ${r.name}`} onClick={() => onRenegotiate(r)}>
+              Renegociar
+            </Button>
+          )}
+          <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Editar ${r.name}`} onClick={() => onEdit(r)}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          {canManage && (
+            <DropdownMenu open={menuFor === r.id} onOpenChange={(open) => setMenuFor(open ? r.id : null)}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Mais ações: ${r.name}`}>
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" onCloseAutoFocus={openQueued}>
+                {r.active ? (
+                  <DropdownMenuItem className="min-h-11" onSelect={() => choose({ kind: 'inactivate', row: r })}>Inativar</DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem className="min-h-11" onSelect={() => choose({ kind: 'reactivate', row: r })}>Reativar</DropdownMenuItem>
+                )}
+                {r.hasHistory ? (
+                  <DropdownMenuItem className="min-h-11 flex-col items-start gap-0" disabled data-testid="delete-disabled">
+                    <span>Excluir</span>
+                    <span className="text-xs text-muted-foreground">{DELETE_BLOCKED}</span>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => choose({ kind: 'delete', row: r })}>Excluir</DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </span>
+      ),
+    },
+  ];
+
+  const texts = confirm && {
+    inactivate: {
+      title: `Inativar ${confirm.row.name}?`,
+      body: hasOpenContract(confirm.row)
+        ? INACTIVATE_WARNING
+        : 'O aluno sai da lista de ativos. O histórico (contratos, mensalidades e cobranças) é mantido.',
+      action: 'Inativar',
+    },
+    reactivate: { title: `Reativar ${confirm.row.name}?`, body: 'O aluno volta para a lista de ativos.', action: 'Reativar' },
+    delete: { title: `Excluir ${confirm.row.name}?`, body: 'O cadastro do aluno será apagado. Esta ação não pode ser desfeita.', action: 'Excluir' },
+  }[confirm.kind];
+
   return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-          <Input
-            placeholder="Buscar por nome..."
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-        <Select value={classFilter} onValueChange={onClassFilterChange}>
-          <SelectTrigger className="w-full sm:w-[200px]">
-            <SelectValue placeholder="Filtrar por turma" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as turmas</SelectItem>
-            {classes.map((cls) => (
-              <SelectItem key={cls.id} value={cls.id}>
-                {cls.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Table */}
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Telefone</TableHead>
-              <TableHead>Data de Nascimento</TableHead>
-              <TableHead>Mensalidade</TableHead>
-              <TableHead>Turma</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {students.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    Nenhum aluno encontrado
-                  </TableCell>
-                </TableRow>
-            ) : (
-              paginated.map((student) => (
-                <TableRow key={student.id}>
-                  <TableCell className="font-medium">{student.full_name}</TableCell>
-                  <TableCell>{student.email || '-'}</TableCell>
-                  <TableCell>{student.phone || '-'}</TableCell>
-                  <TableCell>
-                    {student.birth_date
-                      ? (() => { const [y,m,d] = student.birth_date.split('-').map(Number); return format(new Date(y, m-1, d), 'dd/MM/yyyy', { locale: ptBR }); })()
-                      : '-'}
-                  </TableCell>
-                  <TableCell>
-                    {student.tuition?.kind === 'contract' && formatCurrency(student.tuition.value)}
-                    {student.tuition?.kind === 'class_reference' && (
-                      <span className="text-muted-foreground">
-                        {formatCurrency(student.tuition.value)}{' '}
-                        <span className="text-xs" title={CLASS_REFERENCE_LABEL}>(ref. turma, meio período)</span>
-                      </span>
-                    )}
-                    {(!student.tuition || student.tuition.kind === 'none') && '—'}
-                  </TableCell>
-                  <TableCell>{getClassName(student)}</TableCell>
-                  <TableCell>
-                    <StatusBadge tone={student.status === 'active' ? 'sucesso' : 'neutro'}>
-                      {student.status === 'active' ? 'Ativo' : 'Inativo'}
-                    </StatusBadge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onEdit(student)}
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      {canRemove && student.hasHistory !== false && student.status === 'active' && (
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="sm" aria-label={`Inativar aluno ${student.full_name}`}>
-                              Inativar
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Inativar aluno</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                "{student.full_name}" tem histórico (turma, contrato, mensalidade, renegociação ou serviço) e não
-                                pode ser excluído. Ao inativar, o histórico é mantido. Contratos e mensalidades não são alterados:
-                                se o aluno saiu, cancele o contrato na tela Contratos.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => onInactivate?.(student.id)}>Inativar</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      )}
-                      {canRemove && student.hasHistory === false && (
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            aria-label={`Excluir aluno ${student.full_name}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Tem certeza que deseja excluir o aluno "{student.full_name}"? Esta ação não pode ser desfeita.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => onDelete(student.id)}>
-                              Excluir
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
-          <p className="text-sm text-muted-foreground">
-            Página {page} de {totalPages} — {students.length} alunos
-          </p>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
+    <>
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSortChange={onSortChange} loading={loading} emptyMessage={emptyMessage} />
+      <AlertDialog open={!!confirm} onOpenChange={(open) => !open && !busy && setConfirm(null)}>
+        <AlertDialogContent data-testid={confirm ? `confirm-${confirm.kind}` : undefined}>
+          {texts && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{texts.title}</AlertDialogTitle>
+                <AlertDialogDescription>{texts.body}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="h-11" disabled={busy}>Voltar</AlertDialogCancel>
+                <Button type="button" className="h-11" variant={confirm?.kind === 'reactivate' ? 'default' : 'destructive'} disabled={busy} onClick={run}>
+                  {busy ? 'Salvando…' : texts.action}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
-};
+}

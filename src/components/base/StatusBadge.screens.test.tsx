@@ -187,8 +187,11 @@ describe("Contratos e Rematrícula", () => {
 
 describe("Alunos, professores, master e 2FA", () => {
   it("aluno ativo e inativo", () => {
-    const students = [["Ana", "active"], ["Bia", "inactive"]].map(([full_name, status], i) => ({ id: `${i}`, full_name, status, birth_date: "2015-01-01" }));
-    router(<StudentTable students={students as never} classes={[]} onEdit={noop} onDelete={noop} searchTerm="" onSearchChange={noop} classFilter="all" onClassFilterChange={noop} />);
+    const rows = [["Ana", true], ["Bia", false]].map(([name, active], i) => ({ id: `${i}`, name, active, email: null, phone: null, classId: null, className: null,
+      contract: null, reason: "sem", hasAnyContract: false, monthly: null, scholarship: false, overdue: null, finance: active ? "sem-contrato" : "inativo", hasHistory: true }));
+    const done = async () => true;
+    router(<StudentTable rows={rows as never} today="2026-12-08" canManage hasOpenContract={() => false} onEdit={noop} onViewContract={noop} onRenegotiate={noop}
+      onInactivate={done} onReactivate={done} onDelete={done} sort={null} onSortChange={noop} emptyMessage="" />);
     expect(inRow("Ana", "Ativo")).toBe("sucesso");
     expect(inRow("Bia", "Inativo")).toBe("neutro");
   });

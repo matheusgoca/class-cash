@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; `ci-baseline.json` é a fonte da linha de base).
+**Atualizado em:** 2026-12-08 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122 e o #124 mergeados; PR 9a aberta; `ci-baseline.json` é a fonte da linha de base).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -49,7 +49,7 @@
 
 - Dashboard: "Saúde das Turmas" e as etiquetas de alerta têm selos locais. Resolver no PR do Dashboard.
 - ~~A cobrança vencida aparece como "Pendente" no cadastro do aluno e como "Atrasada" em Serviços.~~ Resolvido no #122 (PR 7b).
-- Equipe: as etiquetas "Financeiro" e "Professor" têm contraste de cerca de 3,8:1 e 2,8:1. Resolver no PR 9.
+- ~~Equipe: as etiquetas "Financeiro" e "Professor" têm contraste de cerca de 3,8:1 e 2,8:1.~~ Resolvido na PR 9a (tokens `selo-*`).
 - Relatórios: valores grandes em verde e laranja claros com contraste baixo, e selo vazio na coluna "Nível" da Rentabilidade. Resolver no PR 10.
 
 ## 04/12: decisões do PM no acabamento visual de Mensalidades (#104)
@@ -81,6 +81,21 @@
 - O modal de renegociação não tem rolagem interna.
 
 
+## 08/12: PR 9a aberta (Alunos no padrão), sem migration, aguardando aprovação visual do PM
+
+- **PR 9a (aberta, sem merge):** tela `/alunos` no padrão. Regras puras em `src/lib/studentList.ts`; sem mudança de regra de negócio, RPC ou schema.
+  - Quatro cartões globais (não mudam com filtro): Alunos ativos ("N em M turmas · K inativos"; M = turmas com pelo menos um aluno ativo), Mensalidade média (valor final dos contratos vigentes de alunos ativos, sem bolsa 100%), Com mensalidade em atraso (alunos ativos; % dos ativos e R$; serviços não entram) e Sem contrato vigente. Três deles aplicam o chip ao clicar.
+  - Chips: Ativos (padrão), Em atraso, Bolsa 100%, Sem contrato vigente e Inativos, com contagem. Chip, busca, turma (com "Sem turma"), página e ordenação na URL; mudar filtro volta à página 1.
+  - Definições reaproveitadas: ativo = `students.status = 'active'` (igual ao Dashboard); contrato vigente = `isContractInForceToday`; mensalidade = `finalAmount()` do vigente; atraso = `overdueByStudent` (o mesmo da aba Em atraso de Mensalidades). O total em atraso de Alunos é o de Mensalidades **menos o atraso de alunos inativos**.
+  - Sem contrato vigente mostra o motivo: agendado, suspenso, encerrado ou nenhum (contrato só cancelado conta como nenhum). A coluna Mensalidade **não mostra mais a referência da turma** (entrou no #29): sem vigente, mostra o motivo.
+  - Ações: Ver contrato (abre Contratos com a busca pelo nome e o chip do motivo; Contratos não filtra por aluno), Renegociar (só com atraso, mesmo `RenegotiationModal`), Editar e menu "…" com Inativar/Reativar e Excluir. Professor vê só Editar.
+  - Inativar com contrato vigente ou agendado avisa que o contrato continua e as mensalidades continuam sendo geradas. Excluir só sem vínculo (D1, `deleteStudentSafely`); com vínculo fica desabilitado com "Aluno com histórico: use Inativar". Reativar novo em `studentLinks.ts` (`reactivateStudent`, zero linhas é erro).
+  - Formulário do aluno ganhou "Sem turma" (grava nulo; a matrícula sai, como já acontecia no código).
+  - Corrigido: "hoje" da tela era a data do navegador; agora é São Paulo.
+  - Equipe: etiquetas "Financeiro" e "Professor" passaram aos tokens `selo-paga` e `selo-atencao` (`src/lib/roleBadge.ts`), com contraste conferido por teste nos dois temas. Resolve a dívida de 05/12.
+- **Movido para a PR "Contratos: operações atômicas":** o botão "Inativar e cancelar contrato" (inativar o aluno e cancelar o contrato numa transação só). A PR 9a não oferece esse botão.
+- **Próximas:** PR 9b (Professores no padrão) e PR 9c (Turmas no padrão). Não iniciar sem instrução do PM.
+
 ## 08/12: PR 8 mergeada (#124, Rematrícula no padrão), sem migration; PR 9 (Alunos, Professores, Turmas) é a próxima
 
 - **#124 mergeada.** Tela `/rematricula` no padrão: cabeçalho com chip de prazo e "Renovar todos que vão renovar"; quatro cartões (Renovado, Vai renovar, Em conversa = Contatado, Em risco = Não vai renovar) em R$/mês com contagem e % da janela; barra de decisão; chips com contagem; filtros, página e ordenação na URL; barra de lote só com seleção; `DataTable` com cartão no celular. Regras em `src/lib/renewalList.ts`. A renovação em lote, a prévia, o reajuste, o mapa de turmas, as decisões e as RPCs não mudaram.
@@ -90,7 +105,7 @@
 - **Corrigido:** o corte da janela usava a data do navegador; agora usa "hoje" de São Paulo.
 - **Seleção (decisão do PM no #124):** a tela abre **sem** seleção (saiu a pré-seleção dos Vai renovar). "Renovar todos que vão renovar" (cabeçalho) e "Selecionar todos que vão renovar" (barra de lote) selecionam todos os Vai renovar da janela e turma, não só a página. A seleção sobrevive a chip, busca, turma, página e janela; a barra mostra "N selecionados (M fora da lista atual)" e "Renovar selecionados (N)" e o diálogo usam todos os N. "Limpar filtros" não limpa a seleção; "Limpar seleção" sim. Ao recarregar, só sai da seleção quem deixou de poder ser renovado.
 - **Dívida conhecida, sem piora:** mapa de turmas do diálogo de lote a 375 px.
-- **PR 9 (próxima):** Alunos, Professores e Turmas no padrão. Não iniciar sem instrução do PM.
+- **PR 9:** dividida em 9a (Alunos, aberta), 9b (Professores) e 9c (Turmas); ver acima.
 - **test:dates com falha por tempo sob carga em 3 PRs seguidas (7b, 8 e ajustes do #124):** a cada vez um teste diferente, que passa isolado na mesma data. Decidir um timeout global depois do nightly de 09/12.
 
 ## 08/12: PR 7b mergeada (#122, Serviços: corrigir cobrança), migration aplicada; PR 8 Rematrícula é a próxima

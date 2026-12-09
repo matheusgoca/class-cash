@@ -19,6 +19,9 @@ import { StudentServicesSection } from './StudentServicesSection';
 import { StudentTuitionInfo } from './StudentTuitionInfo';
 import { useSchool } from '@/contexts/SchoolContext';
 
+
+/** Valor do item "Sem turma" no Select (o Radix não aceita valor vazio). */
+const NO_CLASS_VALUE = '__sem_turma__';
 const studentSchema = z.object({
   full_name:          z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   email:              z.string().email('Email inválido').optional().or(z.literal('')),
@@ -176,11 +179,13 @@ export const StudentForm: React.FC<StudentFormProps> = ({
               <FormField control={form.control} name="class_id" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Turma</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
+                  {/* "Sem turma" grava null: a matrícula do aluno é apagada ao salvar (students não tem class_id). */}
+                  <Select onValueChange={(v) => field.onChange(v === NO_CLASS_VALUE ? null : v)} value={field.value ?? NO_CLASS_VALUE}>
                     <FormControl>
                       <SelectTrigger><SelectValue placeholder="Selecione uma turma" /></SelectTrigger>
                     </FormControl>
                     <SelectContent>
+                      <SelectItem value={NO_CLASS_VALUE}>Sem turma</SelectItem>
                       {classes.map((cls) => (
                         <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>
                       ))}
