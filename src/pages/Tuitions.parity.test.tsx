@@ -2,13 +2,12 @@
 // Garantia do PR: os cartões do mês em Mensalidades dão os mesmos valores que Relatórios com o filtro de datas no mesmo
 // mês, e Previsto = Pagas + A vencer + Em atraso fecha mesmo com multa, desconto, bolsa, cancelada e renegociação.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => false, NARROW_QUERY: "narrow" }));
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
-vi.mock("@/components/reports/ClassProfitability", () => ({ ClassProfitability: () => null }));
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
   return { supabase: { from: (t: string) => createFakePostgrest(mocks.tables).client.from(t) } };
@@ -58,10 +57,9 @@ const cardText = (label: string) =>
 
 describe("paridade com Relatórios e fechamento do mês", () => {
   it("Previsto, Pagas, A vencer e Em atraso batem com Total, Pagos, Pendentes e Atrasados do mesmo mês", async () => {
-    const reports = render(<MemoryRouter><Reports /></MemoryRouter>);
+    // O mês do filtro global é o de vencimento: a aba Mensalidades dos Relatórios só baixa maio.
+    const reports = render(<MemoryRouter initialEntries={["/relatorios?aba=mensalidades&mes=2026-05"]}><Reports /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("reports-card-total").textContent).toContain("R$"));
-    fireEvent.change(screen.getByLabelText("Data Inicial"), { target: { value: "2026-05-01" } });
-    fireEvent.change(screen.getByLabelText("Data Final"), { target: { value: "2026-05-31" } });
     const reportCard = (title: string) =>
       money([...reports.container.querySelectorAll("h3")].find((h) => h.textContent!.startsWith(title))!.parentElement!.parentElement!.textContent!);
     await waitFor(() => expect(reportCard("Total")).toBeCloseTo(2000.77, 2));

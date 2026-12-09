@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1" }) }));
-vi.mock("@/components/reports/ClassProfitability", () => ({ ClassProfitability: () => null }));
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakePostgrest } = await vi.importActual<typeof import("@/lib/fakePostgrest")>("@/lib/fakePostgrest");
   return { supabase: { from: (t: string) => createFakePostgrest(mocks.tables).client.from(t) } };
@@ -33,7 +32,7 @@ beforeAll(() => {
 const S = "school-1";
 const tu = (id: string, o: Record<string, unknown>) => ({
   id, school_id: S, student_id: "s1", contract_id: "c1", description: id, payment_method: null, paid_date: null, final_amount: null,
-  due_date: "2026-11-05", ...o,
+  due_date: "2026-11-05", renegotiation_id: null, students: { full_name: "Aluno" }, contracts: { class_id: "A", classes: { name: "1º Ano" } }, ...o,
 });
 
 beforeEach(() => {
@@ -69,7 +68,7 @@ const money = (text: string | null) => (text ?? "").replace(/\s/g, " ");
 
 async function renderReports() {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/relatorios?aba=mensalidades"]}>
       <Reports />
     </MemoryRouter>,
   );
