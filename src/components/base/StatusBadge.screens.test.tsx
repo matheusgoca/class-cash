@@ -44,6 +44,7 @@ import { TwoFactorCard } from "@/components/security/TwoFactorCard";
 import { StudentServicesSection } from "@/components/students/StudentServicesSection";
 import { StudentTable } from "@/components/students/StudentTable";
 import { TeacherTable } from "@/components/teachers/TeacherTable";
+import { buildTeacherRows } from "@/lib/teacherList";
 import Contracts from "@/pages/Contracts";
 import Expenses from "@/pages/Expenses";
 import MasterAdmin from "@/pages/MasterAdmin";
@@ -198,7 +199,9 @@ describe("Alunos, professores, master e 2FA", () => {
 
   it("professor ativo e inativo", () => {
     const teachers = [["Docente Um", "active"], ["Docente Dois", "inactive"]].map(([full_name, status], i) => ({ id: `${i}`, full_name, status, email: "d@exemplo.test", salary: 1, hire_date: "2020-01-01" }));
-    router(<TeacherTable teachers={teachers as never} onEdit={noop} onDelete={noop} searchTerm="" onSearchChange={noop} />);
+    const done = async () => true;
+    router(<TeacherTable rows={buildTeacherRows({ teachers: teachers as never, links: [], today: "2026-12-08" })} onEdit={noop} onInactivate={done} onReactivate={done} onDelete={done}
+      sort={null} onSortChange={noop} emptyMessage="" />);
     expect(inRow("Docente Um", "Ativo")).toBe("sucesso");
     expect(inRow("Docente Dois", "Inativo (sem data)")).toBe("neutro");
   });
