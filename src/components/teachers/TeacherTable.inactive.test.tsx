@@ -54,6 +54,9 @@ describe('TeacherTable: turmas, salário e nota', () => {
     expect(screen.getAllByText('Salário atual').length).toBeGreaterThan(0);
     expect(screen.queryByText('Salário')).toBeNull();
     expect(screen.getByTestId('salario-fora-da-folha').textContent).toMatch(/1\.800,00/);
+    // Sem negrito próprio: no cartão estreito o valor herda font-bold, e o inativo precisa ficar secundário como na tabela.
+    expect(screen.getByTestId('salario-fora-da-folha').className).toContain('font-normal');
+    expect(screen.getByTestId('salario-fora-da-folha').className).toContain('text-muted-foreground');
     expect(screen.getByTestId('nota-folha').textContent).toBe('A folha considera só professores ativos.');
   });
 });

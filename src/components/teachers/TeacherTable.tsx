@@ -95,7 +95,7 @@ export function TeacherTable({ rows, onEdit, onInactivate, onReactivate, onDelet
       cell: (r) => r.active
         ? <span className="font-medium">{formatMoney(r.salary)}</span>
         // Inativo está fora da folha: valor esmaecido (a nota abaixo da tabela explica). Texto secundário mantém o contraste.
-        : <span className="text-muted-foreground" data-testid="salario-fora-da-folha">{formatMoney(r.salary)}</span>,
+        : <span className="font-normal text-muted-foreground" data-testid="salario-fora-da-folha">{formatMoney(r.salary)}</span>,
     },
     {
       key: 'status', header: 'Status', card: 'status', sortValue: SORT_VALUES.status, className: 'whitespace-nowrap',
