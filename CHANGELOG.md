@@ -1,5 +1,11 @@
 # Application Sync Changelog
 
+## Relatórios em abas e novo formato de exportação (2026-12-09)
+
+- `/relatorios` passa a ter as abas Rentabilidade, Inadimplência e Mensalidades, com mês e turma globais na URL (PR 10a).
+- **Mudança de formato nos arquivos exportados** (Rentabilidade e Inadimplência, pelo novo `src/lib/exportFile.ts`): CSV com separador `;`, vírgula decimal, BOM UTF-8 e quebra de linha CRLF (abre direto no Excel em português), datas dd/mm/aaaa, uma tabela por arquivo; Excel com números e datas reais (não texto). Texto que começa com `=`, `+`, `-` ou `@` sai com apóstrofo na frente (proteção contra injeção de fórmula). Quem lê esses arquivos por script deve trocar o separador de `,` para `;`.
+- A exportação da aba Mensalidades continua no formato antigo (vírgula, ponto decimal, três tabelas no mesmo CSV) até a 10b; os rótulos de situação passam a usar `tuitionStatusLabel` (`Paga`, `Atrasada`, `Pendente`, `Cancelada`).
+
 ## Item I — contrato como fonte única do valor da mensalidade (2026-11-25)
 
 **Estado:** tela (PR #29) e importação (PR #30) em PR; migration do `final_amount` (PR #28) **escrita e validada, ainda NÃO aplicada em produção** (aguarda `--dry-run` e autorização). Spec aprovada pelo PM em 25/11 com dois ajustes: `docs/superpowers/specs/2026-11-25-item-i-contrato-fonte-unica-design.md`. Plano: `docs/superpowers/plans/2026-11-25-item-i-contrato-fonte-unica.md`. Diagnóstico com os números por escola: `docs/DIAGNOSTICO_ITEM_I_VALOR_MENSALIDADE.md`.

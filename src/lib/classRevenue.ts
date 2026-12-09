@@ -70,3 +70,64 @@ export function computeClassReceivedRevenue({
   }
   return out;
 }
+
+export type RevenueRegime = "previsto" | "realizado";
+
+export interface RevenueSplitTuition {
+  class_id: string | null;
+  status: string;
+  amount: number | string;
+  final_amount?: number | string | null;
+  due_date: string;
+  paid_date: string | null;
+}
+
+export interface RevenueSplitService {
+  student_id: string;
+  status: string;
+  amount: number | string;
+  due_date: string;
+  paid_date: string | null;
+}
+
+const inRange = (d: string | null | undefined, start: string, end: string) => !!d && d >= start && d <= end;
+
+/**
+ * Receita do mês por turma, nos dois regimes do Saldo do Dashboard (calculateMonthlyBalance), mais o que não chega a turma
+ * nenhuma ("Receita sem turma": mensalidade sem contrato com turma, como parcela de renegociação, e serviço de aluno sem matrícula).
+ *  - previsto: competência, por `due_date` no mês, sem canceladas (pendentes e atrasadas entram);
+ *  - realizado: caixa, pelo `paid_date` no mês, só pagas (a mesma conta de computeClassReceivedRevenue, que o teste confere).
+ * Σ turmas + sem turma = receita do calculateMonthlyBalance do mesmo regime.
+ */
+export function computeClassRevenueSplit({
+  regime,
+  tuitions,
+  serviceCharges,
+  enrollments,
+  year,
+  month,
+}: {
+  regime: RevenueRegime;
+  tuitions: RevenueSplitTuition[];
+  serviceCharges: RevenueSplitService[];
+  enrollments: { student_id: string; class_id: string | null }[];
+  year: number;
+  month: number;
+}): { byClass: Record<string, number>; unassigned: number } {
+  const { start, end } = monthBounds(year, month);
+  const byClass: Record<string, number> = {};
+  let unassigned = 0;
+  const add = (classId: string | null | undefined, v: number) => {
+    if (classId) byClass[classId] = (byClass[classId] || 0) + v;
+    else unassigned += v;
+  };
+  const counts = (r: { status: string; due_date: string; paid_date: string | null }) =>
+    regime === "previsto" ? r.status !== "cancelled" && inRange(r.due_date, start, end) : r.status === "paid" && inRange(r.paid_date, start, end);
+
+  for (const t of tuitions) if (counts(t)) add(t.class_id, getTuitionValue(t));
+
+  const classByStudent: Record<string, string> = {};
+  for (const e of enrollments) if (e.class_id) classByStudent[e.student_id] = e.class_id;
+  for (const s of serviceCharges) if (counts(s)) add(classByStudent[s.student_id], Number(s.amount) || 0);
+  return { byClass, unassigned };
+}
