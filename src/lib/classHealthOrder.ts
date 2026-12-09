@@ -1,17 +1,10 @@
-// Ordem e filtros dos cartões "Saúde das Turmas" no Dashboard: da mais crítica para a melhor.
+// Ordem e filtros da saúde das turmas (Dashboard e tela Turmas): da mais crítica para a melhor.
 // O status em si vem de classHealth.ts (cortes únicos); aqui só se ordena e se filtra.
 import type { ClassHealthStatus } from "./classHealth";
+import { HEALTH_ORDER, HEALTH_VIEW } from "./classHealthView";
 
-/** Crítico, Atenção, Bom, Excelente; "Sem dados" por último. */
-export const STATUS_ORDER: ClassHealthStatus[] = ["critical", "warning", "good", "excellent", "nodata"];
-
-export const STATUS_FILTER_LABEL: Record<ClassHealthStatus, string> = {
-  critical: "Crítico",
-  warning: "Atenção",
-  good: "Bom",
-  excellent: "Excelente",
-  nodata: "Sem dados",
-};
+/** Crítico, Atenção, Bom, Excelente; "Sem dados" por último (a ordem e os rótulos vêm de classHealthView.ts). */
+export const STATUS_ORDER: ClassHealthStatus[] = HEALTH_ORDER;
 
 /** Cartões visíveis antes de "Ver as N turmas". */
 export const VISIBLE_CLASS_CARDS = 6;
@@ -41,7 +34,7 @@ export function statusFilterChips(classes: OrderableClass[]): { value: StatusFil
   const chips: { value: StatusFilter; label: string; count: number }[] = [{ value: "all", label: "Todas", count: classes.length }];
   for (const s of STATUS_ORDER) {
     const count = classes.filter((c) => c.status === s).length;
-    if (s !== "nodata" || count > 0) chips.push({ value: s, label: STATUS_FILTER_LABEL[s], count });
+    if (s !== "nodata" || count > 0) chips.push({ value: s, label: HEALTH_VIEW[s].chipLabel, count });
   }
   return chips;
 }

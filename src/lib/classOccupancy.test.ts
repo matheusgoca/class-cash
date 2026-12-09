@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { OCCUPANCY_CUTS, classCapacity, classOccupancyLabel, computeClassHealthMetrics, countActiveStudentsByClass } from "./classHealth";
+import { classCapacity, computeClassHealthMetrics, countActiveStudentsByClass } from "./classHealth";
 
 const students = [
   { id: "a", status: "active" },
@@ -20,35 +20,9 @@ describe("ocupação da turma (mesma regra em Turmas e no Dashboard)", () => {
     expect(m.t2).toEqual(["c"]);
   });
 
-  it("sem capacidade (null ou 0): não definida, nunca 'Quase Lotada'", () => {
-    for (const max of [null, undefined, 0]) {
-      expect(classCapacity(max)).toBeNull();
-      expect(classOccupancyLabel(5, max)).toBe("undefined");
-      expect(classOccupancyLabel(0, max)).toBe("undefined");
-    }
-  });
-
-  // Faixas de Turmas: abaixo do corte do "Bom" do Dashboard = disponível; do corte até 90% = moderada;
-  // de 90% até a capacidade = quase lotada; acima da capacidade = acima.
-  it.each([
-    [0, 100, "available"],
-    [59, 100, "available"],
-    [599, 1000, "available"],
-    [60, 100, "moderate"],
-    [89, 100, "moderate"],
-    [90, 100, "full"],
-    [100, 100, "full"],
-    [101, 100, "over"],
-    [12, 10, "over"],
-  ])("%i de %i vagas: %s", (n, cap, label) => {
-    expect(classOccupancyLabel(n as number, cap as number)).toBe(label);
-  });
-
-  it("o corte de Disponível/Moderada é o do Dashboard (OCCUPANCY_CUTS.good), sem número próprio", () => {
-    const cap = 1000;
-    const at = Math.round((OCCUPANCY_CUTS.good / 100) * cap);
-    expect(classOccupancyLabel(at - 1, cap)).toBe("available");
-    expect(classOccupancyLabel(at, cap)).toBe("moderate");
+  it("sem capacidade (null, vazia ou 0): não definida", () => {
+    for (const max of [null, undefined, 0]) expect(classCapacity(max)).toBeNull();
+    expect(classCapacity(10)).toBe(10);
   });
 
   it("o Dashboard chega à mesma contagem", () => {

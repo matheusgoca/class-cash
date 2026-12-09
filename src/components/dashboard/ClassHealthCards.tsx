@@ -6,15 +6,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency, formatCurrencyWhole } from "@/lib/calculations";
 import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
+import { fetchClassDelinquencyRates } from "@/lib/classHealthData";
+import { HEALTH_VIEW } from "@/lib/classHealthView";
+import { StatusBadge } from "@/components/base/StatusBadge";
+import { FilterChips } from "@/components/base/FilterChips";
 import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
-import { todaySaoPaulo } from "@/lib/dateUtils";
-import {
-  computeDelinquencyBy,
-  delinquencyServerRange,
-  formatDelinquencyRate,
-  rollingMonthsWindow,
-  ROLLING_DELINQUENCY_MONTHS,
-} from "@/lib/delinquency";
+import { formatDelinquencyRate, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
@@ -25,9 +22,9 @@ import {
   type HealthStudent,
 } from "@/lib/classHealth";
 import { classHealthChips, pctBR, studentsWithoutContractLabel, type ChipTone, type HealthChip } from "@/lib/classHealthChips";
-import { BAR_COLORS, STATUS_COLORS } from "@/lib/classHealthColors";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   emptyFilterMessage,
   filterByStatus,
@@ -59,26 +56,19 @@ interface TuitionWithClass {
   status: string;
   due_date: string;
   paid_date?: string | null;
-  payment_method?: string | null;
   contracts: { class_id: string | null } | null;
 }
 
-// Cor da saúde: só na borda superior (card e modal) e no selo; tons e contraste em classHealthColors.ts.
-const statusLabel: Record<ClassHealth["status"], string> = {
-  excellent: "Excelente",
-  good: "Bom",
-  warning: "Atenção",
-  critical: "Crítico",
-  nodata: "Sem dados",
-};
-const BAR = BAR_COLORS;
+// Saúde: rótulo, tom do selo e cor da borda vêm de classHealthView.ts (a mesma apresentação da tela Turmas).
+// Barra de composição: tokens fixos, a saúde não entra aqui.
+const BAR = { received: "bg-status-previsto", toReceive: "bg-status-a-vencer", idle: "bg-muted" } as const;
 
-// Classes literais para o Tailwind gerar; os mesmos hex de CHIP_COLORS (o teste do card confere).
-const chipTone: Record<ChipTone, { box: string; dot: string }> = {
-  critical: { box: "bg-[#FBE8E5] border-[#D64533]", dot: "bg-[#D64533]" },
-  warning: { box: "bg-[#FCF2DF] border-[#E0A030]", dot: "bg-[#E0A030]" },
-  neutral: { box: "bg-[#F1F3F2] border-[#C5CCC9]", dot: "bg-[#8A948F]" },
-  ok: { box: "bg-[#E7F4EA] border-[#5FB871]", dot: "bg-[#5FB871]" },
+// Etiquetas do card: o tom do chip vira o tom do StatusBadge (mesmo significado, sem cor própria).
+const CHIP_BADGE_TONE: Record<ChipTone, "perigo" | "atencao" | "neutro" | "sucesso"> = {
+  critical: "perigo",
+  warning: "atencao",
+  neutral: "neutro",
+  ok: "sucesso",
 };
 
 const teachersLine = (names: string[]) => (names.length === 0 ? "Sem professor" : `Prof. ${names.join(", ")}`);
@@ -89,28 +79,20 @@ const monthLabel = (selectedMonth: string) => {
   return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 };
 
-function StatusBadge({ status }: { status: ClassHealth["status"] }) {
-  const s = STATUS_COLORS[status];
+function HealthBadge({ status }: { status: ClassHealth["status"] }) {
   return (
-    <span
-      className="inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
-      style={{ backgroundColor: s.badgeBg, color: s.badgeText }}
-      data-testid="status-badge"
-    >
-      {statusLabel[status]}
-    </span>
+    <StatusBadge tone={HEALTH_VIEW[status].tone} className="shrink-0 px-2.5 font-semibold" data-testid="status-badge">
+      {HEALTH_VIEW[status].label}
+    </StatusBadge>
   );
 }
 
 function Chip({ chip }: { chip: HealthChip }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium text-[#14201C] ${chipTone[chip.tone].box}`}
-      data-testid={`chip-${chip.kind}`}
-      data-tone={chip.tone}
-    >
-      <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${chipTone[chip.tone].dot}`} aria-hidden="true" />
-      {chip.label}
+    <span data-testid={`chip-${chip.kind}`} data-tone={chip.tone}>
+      <StatusBadge tone={CHIP_BADGE_TONE[chip.tone]} className="whitespace-nowrap px-2.5 font-medium">
+        {chip.label}
+      </StatusBadge>
     </span>
   );
 }
@@ -119,7 +101,7 @@ function LegendItem({ color, label, value, title, testId }: { color: string; lab
   return (
     <span className="block min-w-0" title={title} data-testid={testId}>
       <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
-        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+        <span className={cn("inline-block h-2 w-2 shrink-0 rounded-full", color)} aria-hidden="true" />
         {label}
       </span>
       <span className="block whitespace-nowrap text-sm font-bold">{value}</span>
@@ -147,14 +129,13 @@ function RevenueBlock({ health }: { health: ClassHealth }) {
       </span>
       {/* Barra de composição sobre o potencial da turma (100%); o fundo é a parte das vagas. */}
       <span
-        className="flex h-[10px] w-full overflow-hidden rounded-full"
-        style={{ backgroundColor: BAR.idle }}
+        className={cn("flex h-[10px] w-full overflow-hidden rounded-full", BAR.idle)}
         role="img"
         aria-label={`Recebido ${formatCurrencyWhole(bar.received)}, a receber ${formatCurrencyWhole(bar.toReceive)}, vagas ${formatCurrencyWhole(bar.idle)}, de ${formatCurrencyWhole(bar.potential)} de potencial`}
         data-testid="revenue-bar"
       >
-        <span className="block h-full" style={{ width: `${bar.receivedPct}%`, backgroundColor: BAR.received }} data-testid="bar-received" />
-        <span className="block h-full" style={{ width: `${bar.toReceivePct}%`, backgroundColor: BAR.toReceive }} data-testid="bar-to-receive" />
+        <span className={cn("block h-full", BAR.received)} style={{ width: `${bar.receivedPct}%` }} data-testid="bar-received" />
+        <span className={cn("block h-full", BAR.toReceive)} style={{ width: `${bar.toReceivePct}%` }} data-testid="bar-to-receive" />
       </span>
       <span className="block text-sm" data-testid="potential-line">
         <span className="font-medium">{Math.round(bar.receivedPct)}%</span>{" "}
@@ -203,29 +184,29 @@ function ClassHealthDetails({
   selectedMonth: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  returnFocusTo: RefObject<HTMLButtonElement>;
+  returnFocusTo: RefObject<HTMLButtonElement | null>;
 }) {
-  const config = { label: statusLabel[health.status], hex: STATUS_COLORS[health.status].border };
   const noCapacity = health.capacity === null || health.occupancyPct === null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideClose
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-t-[5px] bg-white text-[#14201C]"
-        style={{ borderTopColor: config.hex }}
+        className={cn("max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-t-[5px]", HEALTH_VIEW[health.status].borderClass)}
         data-testid="class-health-dialog"
-        // Sem DialogTrigger o Radix não sabe para onde devolver o foco: volta explicitamente para o card.
+        // Sem DialogTrigger o Radix não sabe para onde devolver o foco: volta explicitamente para o card (aberto pelo link
+        // ?turma= não há card clicado: o foco segue o padrão do Radix).
         onCloseAutoFocus={(e) => {
+          if (!returnFocusTo.current) return;
           e.preventDefault();
-          returnFocusTo.current?.focus();
+          returnFocusTo.current.focus();
         }}
       >
         <DialogHeader className="space-y-1 pr-12 text-left">
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle>{health.name}</DialogTitle>
-            <StatusBadge status={health.status} />
+            <HealthBadge status={health.status} />
           </div>
-          <DialogDescription className="text-[#4A5652]">
+          <DialogDescription>
             <span className="block">{teachersLine(health.teacher_names)}</span>
             <span className="block" data-testid="details-month">
               Referência: {monthLabel(selectedMonth)}
@@ -233,12 +214,12 @@ function ClassHealthDetails({
           </DialogDescription>
         </DialogHeader>
         <DialogClose
-          className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-[#4A5652] hover:bg-[#F1F3F2] hover:text-[#14201C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Fechar"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </DialogClose>
-        <dl className="divide-y [&_dt]:text-[#4A5652]" data-testid="class-details">
+        <dl className="divide-y" data-testid="class-details">
           <DetailRow
             label="Alunos ativos"
             value={
@@ -271,7 +252,7 @@ function ClassHealthDetails({
         </dl>
         <Link
           to={`/relatorios?turma=${encodeURIComponent(health.id)}`}
-          className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-[#2F6B5F] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Ver relatório da turma
         </Link>
@@ -280,33 +261,28 @@ function ClassHealthDetails({
   );
 }
 
-function ClassHealthCard({ health, selectedMonth }: { health: ClassHealth; selectedMonth: string }) {
-  const config = { label: statusLabel[health.status], hex: STATUS_COLORS[health.status].border };
-  const [open, setOpen] = useState(false);
-  const cardRef = useRef<HTMLButtonElement>(null);
+function ClassHealthCard({ health, onOpen }: { health: ClassHealth; onOpen: (trigger: HTMLButtonElement) => void }) {
   const chips = classHealthChips(health);
   const teachers = teachersLine(health.teacher_names);
 
   // <button> nativo: clique, Enter e Espaço abrem o modal sem tratamento de teclado próprio.
   return (
-    <>
       <button
         type="button"
-        ref={cardRef}
         className="flex h-full w-full flex-col overflow-hidden rounded-lg border bg-card text-left text-card-foreground shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         aria-haspopup="dialog"
-        aria-label={`${health.name}: ${config.label}. Ver detalhes da turma`}
-        onClick={() => setOpen(true)}
+        aria-label={`${health.name}: ${HEALTH_VIEW[health.status].label}. Ver detalhes da turma`}
+        onClick={(e) => onOpen(e.currentTarget)}
         data-testid="class-health-card"
       >
-        <span className="block h-[5px] w-full shrink-0" style={{ backgroundColor: config.hex }} data-testid="status-border" />
+        <span className={cn("block h-[5px] w-full shrink-0 border-t-[5px]", HEALTH_VIEW[health.status].borderClass)} data-testid="status-border" />
 
         <span className="block w-full p-6 pb-3" data-testid="card-header">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0 text-lg font-semibold leading-tight" data-testid="card-title">
               {health.name}
             </span>
-            <StatusBadge status={health.status} />
+            <HealthBadge status={health.status} />
           </span>
           <span className="mt-1 block truncate whitespace-nowrap text-sm text-muted-foreground" title={teachers} data-testid="card-teachers">
             {teachers}
@@ -331,15 +307,13 @@ function ClassHealthCard({ health, selectedMonth }: { health: ClassHealth; selec
           </span>
         </span>
       </button>
-      <ClassHealthDetails health={health} selectedMonth={selectedMonth} open={open} onOpenChange={setOpen} returnFocusTo={cardRef} />
-    </>
   );
 }
 
 const COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#F97316", "#06B6D4", "#84CC16"];
 
 /** `selectedMonth` no formato 'yyyy-MM' (o mesmo seletor do topo do Dashboard). */
-export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
+export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }: { selectedMonth: string; openClassId?: string | null; onDetailsClosed?: () => void }) {
   const { schoolId } = useSchool();
   const [classes, setClasses] = useState<ClassHealth[]>([]);
   const [loading, setLoading] = useState(true);
@@ -353,22 +327,17 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
       const month = monthNum - 1; // 0-indexed
       const { start, end } = monthBounds(year, month);
 
-      // Inadimplência (delinquency.ts): 3 meses móveis terminando no mês do seletor, data de hoje em São Paulo.
-      const today = todaySaoPaulo();
-      const delinquencyWindow = rollingMonthsWindow(year, month, ROLLING_DELINQUENCY_MONTHS);
-      const delinquencyRange = delinquencyServerRange(delinquencyWindow, today);
-
       // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
       // Listas que crescem com a escola vêm paginadas (fetchAllRows), sem o corte de 1.000 linhas da API.
-      // A inadimplência só baixa o que pode ter vencido na janela (vencimento até ontem); a conta é a de delinquency.ts.
+      // A inadimplência por turma vem de fetchClassDelinquencyRates (a mesma busca e a mesma conta da tela Turmas).
       const [
         { data: classData, error: classError },
         studentsData,
         enrollmentsData,
         contractsData,
-        delinquencyData,
+        defaultRateByClass,
         paidData,
         servicesData,
         { data: teachersData },
@@ -392,18 +361,7 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
               .gte("end_date", start),
           { label: "contratos em vigor" },
         ),
-        delinquencyRange
-          ? fetchAllRows<TuitionWithClass>(
-              () =>
-                db.from("tuitions")
-                  .select("final_amount, amount, status, due_date, payment_method, contracts(class_id)")
-                  .eq("school_id", schoolId)
-                  .neq("status", "cancelled")
-                  .gte("due_date", delinquencyRange.start)
-                  .lte("due_date", delinquencyRange.end),
-              { label: "mensalidades da janela de inadimplência" },
-            )
-          : Promise.resolve([] as TuitionWithClass[]),
+        fetchClassDelinquencyRates(db, schoolId, year, month),
         fetchAllRows<TuitionWithClass>(
           () =>
             db.from("tuitions")
@@ -447,15 +405,6 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
         year,
         month,
       });
-      const delinquencyByClass = computeDelinquencyBy(
-        withClass(delinquencyData).map((t) => ({ ...t, key: t.class_id })),
-        delinquencyWindow,
-        today,
-      );
-      const defaultRateByClass: Record<string, number | null> = Object.fromEntries(
-        Object.entries(delinquencyByClass).map(([k, r]) => [k, r.rate]),
-      );
-
       const metrics = computeClassHealthMetrics({
         classes: classRows,
         students: studentsData,
@@ -520,17 +469,28 @@ export function ClassHealthCards({ selectedMonth }: { selectedMonth: string }) {
 
   if (incomplete) return <IncompleteDataNotice area="Saúde das turmas" />;
 
-  return <ClassHealthGrid classes={classes} selectedMonth={selectedMonth} />;
+  return <ClassHealthGrid classes={classes} selectedMonth={selectedMonth} openClassId={openClassId} onDetailsClosed={onDetailsClosed} />;
 }
 
 /** Turmas da mais crítica para a melhor, com filtro por status (só no cliente) e os primeiros cartões visíveis. */
-function ClassHealthGrid({ classes, selectedMonth }: { classes: ClassHealth[]; selectedMonth: string }) {
+function ClassHealthGrid({ classes, selectedMonth, openClassId, onDetailsClosed }: {
+  classes: ClassHealth[];
+  selectedMonth: string;
+  /** Turma que abre o modal logo ao montar (link ?turma= da tela Turmas); id que não existe é ignorado. */
+  openClassId?: string | null;
+  onDetailsClosed?: () => void;
+}) {
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [expanded, setExpanded] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(() => (openClassId && classes.some((c) => c.id === openClassId) ? openClassId : null));
+  // O botão do card clicado: o foco volta para ele ao fechar o modal. O modal é único e fica fora dos cartões, para abrir
+  // também uma turma que está escondida atrás de "Ver as N turmas".
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const sorted = sortWorstFirst(classes);
   const filtered = filterByStatus(sorted, filter);
   const shown = expanded ? filtered : filtered.slice(0, VISIBLE_CLASS_CARDS);
   const hidden = filtered.length - VISIBLE_CLASS_CARDS;
+  const detail = classes.find((c) => c.id === openId) ?? null;
 
   return (
     <div className="space-y-4">
@@ -538,23 +498,20 @@ function ClassHealthGrid({ classes, selectedMonth }: { classes: ClassHealth[]; s
         Da mais crítica para a melhor · {classes.length} {classes.length === 1 ? "turma" : "turmas"} · inadimplência em{" "}
         {ROLLING_DELINQUENCY_MONTHS} meses
       </p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar turmas por status">
-        {statusFilterChips(classes).map((chip) => (
-          <Button
-            key={chip.value}
-            type="button"
-            variant={filter === chip.value ? "default" : "outline"}
-            className="h-11 rounded-full px-4"
-            aria-pressed={filter === chip.value}
-            onClick={() => {
-              setFilter(chip.value);
-              setExpanded(false);
-            }}
-          >
-            {chip.label} <span className="ml-1 tabular-nums">{chip.count}</span>
-          </Button>
-        ))}
-      </div>
+      <FilterChips
+        label="Filtrar turmas por status"
+        chips={statusFilterChips(classes).map((c) => ({ value: c.value, label: c.label, count: c.count }))}
+        selected={filter}
+        hasActiveFilters={filter !== "all"}
+        onChange={(value) => {
+          setFilter((value || "all") as StatusFilter);
+          setExpanded(false);
+        }}
+        onClear={() => {
+          setFilter("all");
+          setExpanded(false);
+        }}
+      />
       {filtered.length === 0 && filter !== "all" ? (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground" role="status">
           {emptyFilterMessage(filter)}
@@ -562,7 +519,14 @@ function ClassHealthGrid({ classes, selectedMonth }: { classes: ClassHealth[]; s
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="class-health-grid">
           {shown.map((health) => (
-            <ClassHealthCard key={health.id} health={health} selectedMonth={selectedMonth} />
+            <ClassHealthCard
+              key={health.id}
+              health={health}
+              onOpen={(el) => {
+                trigger.current = el;
+                setOpenId(health.id);
+              }}
+            />
           ))}
         </div>
       )}
@@ -577,6 +541,19 @@ function ClassHealthGrid({ classes, selectedMonth }: { classes: ClassHealth[]; s
         >
           {expanded ? "Mostrar menos" : `Ver as ${filtered.length} turmas`}
         </Button>
+      )}
+      {detail && (
+        <ClassHealthDetails
+          health={detail}
+          selectedMonth={selectedMonth}
+          open
+          onOpenChange={(o) => {
+            if (o) return;
+            setOpenId(null);
+            onDetailsClosed?.();
+          }}
+          returnFocusTo={trigger}
+        />
       )}
     </div>
   );

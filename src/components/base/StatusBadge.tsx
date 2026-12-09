@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -11,15 +11,17 @@ const TONE = {
   renegociado: "bg-selo-renegociada text-selo-renegociada-texto",
   bolsa: "bg-selo-bolsa text-selo-bolsa-texto",
   neutro: "bg-selo-neutro text-selo-neutro-texto",
+  // Excelente (saúde da turma): sem tom próprio na paleta, usa as cores do selo bolsa (o verde-azulado mais próximo do "previsto").
+  excelente: "bg-selo-bolsa text-selo-bolsa-texto",
 } as const;
 
 export type StatusTone = keyof typeof TONE;
 
 /** Selo de situação (pill, 12px/600). Etiqueta que não é situação continua no Badge. */
-export function StatusBadge({ tone, className, children }: { tone: StatusTone; className?: string; children: ReactNode }) {
+export function StatusBadge({ tone, className, children, ...rest }: { tone: StatusTone; className?: string; children: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">) {
   // A variante outline não pinta o hover; a borda fica transparente.
   return (
-    <Badge variant="outline" data-tone={tone} className={cn("border-transparent", TONE[tone], className)}>
+    <Badge variant="outline" {...rest} data-tone={tone} className={cn("border-transparent", TONE[tone], className)}>
       {children}
     </Badge>
   );

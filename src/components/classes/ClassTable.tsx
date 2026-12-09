@@ -1,177 +1,191 @@
-import React, { useState } from 'react';
+// Tabela de Turmas no padrão (PR 9c): DataTable (cartão abaixo de 640 px), professores em chips, ocupação em barra, inadimplência
+// de 3 meses e o MESMO selo de saúde do Dashboard (classHealthView.ts). Ações: Ver saúde (abre a turma no Dashboard), Editar e
+// menu "…" com Excluir. O menu é controlado: a confirmação só abre depois que ele fechou (onCloseAutoFocus), como em Professores.
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Activity, MoreHorizontal, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Edit2, Trash2, Search, Users, ChevronLeft, ChevronRight } from 'lucide-react';
-import { classCapacity, classOccupancyLabel, type OccupancyLabel } from '@/lib/classHealth';
-import { StatusBadge, type StatusTone } from '@/components/base/StatusBadge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { StatusBadge } from '@/components/base/StatusBadge';
+import { DataTable, type DataColumn } from '@/components/base/DataTable';
+import { defaultRateLevel, type ClassHealthStatus } from '@/lib/classHealth';
+import { HEALTH_VIEW } from '@/lib/classHealthView';
+import { SORT_VALUES, type ClassRow } from '@/lib/classList';
+import { formatDelinquencyRate, ROLLING_DELINQUENCY_MONTHS } from '@/lib/delinquency';
+import { formatInteger } from '@/lib/format';
+import type { SortState } from '@/lib/tableState';
 
-const PAGE_SIZE = 10;
+const MAX_TEACHER_CHIPS = 2;
 
-const OCCUPANCY_BADGE: Record<OccupancyLabel, { text: string; tone: StatusTone }> = {
-  over: { text: 'Acima da capacidade', tone: 'perigo' },
-  full: { text: 'Quase Lotada', tone: 'informativo' },
-  moderate: { text: 'Moderada', tone: 'sucesso' },
-  available: { text: 'Disponível', tone: 'atencao' },
-  undefined: { text: 'Capacidade não definida', tone: 'neutro' },
+// Tokens de texto: tons de alerta do sistema; o número sempre aparece (a cor não é o único sinal).
+const RATE_TEXT: Record<ReturnType<typeof defaultRateLevel>, string> = {
+  excellent: '',
+  good: '',
+  warning: 'font-medium text-tone-hoje',
+  critical: 'font-medium text-tone-alerta',
 };
 
-interface Class {
-  id: string;
-  name: string;
-  description?: string;
-  max_capacity: number | null;
-  color: string;
-  class_teachers?: Array<{
-    teacher_id: string;
-    teachers: { id: string; full_name: string; email: string; status: string };
-  }>;
-  student_count?: number;
+interface Props {
+  rows: ClassRow[];
+  onEdit: (row: ClassRow) => void;
+  onDelete: (row: ClassRow) => Promise<boolean>;
+  sort: SortState | null;
+  onSortChange: (sort: SortState | null) => void;
+  loading?: boolean;
+  emptyMessage: string;
 }
 
-interface ClassTableProps {
-  classes: Class[];
-  onEdit: (classData: Class) => void;
-  onDelete: (classId: string) => void;
-  searchTerm: string;
-  onSearchChange: (term: string) => void;
+export const healthLabel = (status: ClassHealthStatus) => HEALTH_VIEW[status].label;
+
+function TeacherChips({ teachers }: { teachers: ClassRow['teachers'] }) {
+  if (teachers.length === 0) return <span className="text-sm text-muted-foreground" data-testid="sem-professor">Sem professor</span>;
+  const shown = teachers.slice(0, MAX_TEACHER_CHIPS);
+  const hidden = teachers.slice(MAX_TEACHER_CHIPS);
+  return (
+    <span className="flex flex-wrap items-center gap-1" data-testid="professores">
+      {shown.map((t) => (
+        <span key={t.id} className="max-w-[9rem] truncate rounded-full border bg-muted/40 px-2 py-0.5 text-xs" title={t.name}>{t.name}</span>
+      ))}
+      {hidden.length > 0 && (
+        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground" title={hidden.map((t) => t.name).join(', ')} aria-label={`mais ${hidden.length}: ${hidden.map((t) => t.name).join(', ')}`}>
+          +{hidden.length}
+        </span>
+      )}
+    </span>
+  );
 }
 
-export const ClassTable: React.FC<ClassTableProps> = ({
-  classes,
-  onEdit,
-  onDelete,
-  searchTerm,
-  onSearchChange,
-}) => {
-  const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(classes.length / PAGE_SIZE));
-  const paginated = classes.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const getTeacherName = (cls: Class) => {
-    if (cls.class_teachers && cls.class_teachers.length > 0) {
-      return cls.class_teachers.map(ct => ct.teachers.full_name).join(', ');
-    }
-    return 'Sem professor';
+function Occupancy({ row }: { row: ClassRow }) {
+  if (row.capacity === null || row.occupancyPct === null) {
+    return (
+      <span className="block text-sm" data-testid="sem-capacidade">
+        <span className="text-muted-foreground">Sem capacidade</span>
+        <span className="block text-xs text-muted-foreground">{formatInteger(row.activeStudents)} {row.activeStudents === 1 ? 'aluno ativo' : 'alunos ativos'}</span>
+      </span>
+    );
+  }
+  const pct = Math.round(row.occupancyPct);
+  return (
+    <span className="block min-w-[7rem] space-y-1" data-testid="ocupacao">
+      <span className="block text-sm font-medium tabular-nums">{`${formatInteger(row.activeStudents)}/${formatInteger(row.capacity)}`}</span>
+      <span
+        className="block h-2 w-full overflow-hidden rounded-full bg-muted"
+        role="img"
+        aria-label={row.overCapacity ? `Acima da capacidade: ${pct}% de ocupação` : `${pct}% de ocupação`}
+      >
+        <span
+          className={row.overCapacity ? 'block h-full bg-tone-alerta' : 'block h-full bg-status-previsto'}
+          style={{ width: `${Math.min(100, Math.max(0, row.occupancyPct))}%` }}
+          data-testid="ocupacao-barra"
+          data-alert={row.overCapacity ? 'true' : undefined}
+        />
+      </span>
+      {row.overCapacity && <span className="block text-xs font-medium text-tone-alerta" data-testid="acima-da-capacidade">Acima da capacidade</span>}
+    </span>
+  );
+}
+
+type Confirm = { row: ClassRow } | null;
+
+export function ClassTable({ rows, onEdit, onDelete, sort, onSortChange, loading, emptyMessage }: Props) {
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [busy, setBusy] = useState(false);
+  const queued = useRef<Confirm>(null);
+  const choose = (next: NonNullable<Confirm>) => {
+    queued.current = next;
+    setMenuFor(null);
+  };
+  const openQueued = (e: Event) => {
+    if (!queued.current) return;
+    e.preventDefault();
+    setConfirm(queued.current);
+    queued.current = null;
+  };
+  const run = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    const ok = await onDelete(confirm.row);
+    setBusy(false);
+    if (ok) setConfirm(null);
   };
 
+  const columns: DataColumn<ClassRow>[] = [
+    {
+      key: 'turma', header: 'Turma', card: 'title', sortValue: SORT_VALUES.turma,
+      cell: (r) => (
+        <span className="flex min-w-[5.5rem] items-center gap-2">
+          <span className="h-3 w-3 shrink-0 rounded-full border" style={{ backgroundColor: r.color }} aria-hidden="true" />
+          <span className="line-clamp-2 font-medium" title={r.name}>{r.name}</span>
+        </span>
+      ),
+    },
+    { key: 'professores', header: 'Professores', sortValue: SORT_VALUES.professores, cell: (r) => <TeacherChips teachers={r.teachers} /> },
+    { key: 'alunos', header: 'Alunos/vagas', card: 'value', sortValue: SORT_VALUES.alunos, cell: (r) => <Occupancy row={r} /> },
+    {
+      key: 'inadimplencia', header: `Inadimplência ${ROLLING_DELINQUENCY_MONTHS} meses`, align: 'right', sortValue: SORT_VALUES.inadimplencia,
+      cell: (r) => r.defaultRate === null
+        ? <span className="text-sm text-muted-foreground" data-testid="inadimplencia">Sem histórico de cobrança</span>
+        : <span className={`tabular-nums ${RATE_TEXT[defaultRateLevel(r.defaultRate)]}`} data-testid="inadimplencia">{formatDelinquencyRate(r.defaultRate)}</span>,
+    },
+    {
+      key: 'saude', header: 'Saúde', card: 'status', sortValue: SORT_VALUES.saude, className: 'whitespace-nowrap',
+      cell: (r) => <StatusBadge tone={HEALTH_VIEW[r.status].tone}>{healthLabel(r.status)}</StatusBadge>,
+    },
+    {
+      key: 'acoes', header: 'Ações', className: 'w-px whitespace-nowrap',
+      cell: (r) => (
+        <span className="inline-flex flex-nowrap items-center gap-1 whitespace-nowrap">
+          <Button asChild variant="ghost" className="h-11 gap-1 px-2">
+            <Link to={`/?turma=${encodeURIComponent(r.id)}`} aria-label={`Ver saúde: ${r.name}`}>
+              <Activity className="h-4 w-4" aria-hidden="true" />
+              Ver saúde
+            </Link>
+          </Button>
+          <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Editar ${r.name}`} onClick={() => onEdit(r)}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <DropdownMenu open={menuFor === r.id} onOpenChange={(open) => setMenuFor(open ? r.id : null)}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Mais ações: ${r.name}`}>
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={openQueued}>
+              <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => choose({ row: r })}>Excluir</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-4">
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-        <Input
-          placeholder="Buscar por nome da turma..."
-          value={searchTerm}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="pl-10"
-        />
-      </div>
-
-      {/* Table */}
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Turma</TableHead>
-              <TableHead>Professor</TableHead>
-              <TableHead>Alunos</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {classes.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                  Nenhuma turma encontrada
-                </TableCell>
-              </TableRow>
-            ) : (
-              paginated.map((cls) => {
-                const studentCount = cls.student_count || 0;
-                const occupancy = OCCUPANCY_BADGE[classOccupancyLabel(studentCount, cls.max_capacity)];
-                return (
-                  <TableRow key={cls.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <div 
-                          className="w-3 h-3 rounded-full" 
-                          style={{ backgroundColor: cls.color }}
-                        />
-                        <span className="font-medium">{cls.name}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>{getTeacherName(cls)}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Users className="h-4 w-4 text-muted-foreground" />
-                        <span>{`${studentCount}/${classCapacity(cls.max_capacity) ?? '—'}`}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge tone={occupancy.tone}>{occupancy.text}</StatusBadge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => onEdit(cls)}
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                              aria-label={`Excluir turma ${cls.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Tem certeza que deseja excluir a turma "{cls.name}"? Esta ação não pode ser desfeita.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => onDelete(cls.id)}>
-                                Excluir
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
-          <p className="text-sm text-muted-foreground">
-            Página {page} de {totalPages} — {classes.length} turmas
-          </p>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
+    <>
+      <DataTable dense columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSortChange={onSortChange} loading={loading} emptyMessage={emptyMessage} />
+      <AlertDialog open={!!confirm} onOpenChange={(open) => !open && !busy && setConfirm(null)}>
+        <AlertDialogContent data-testid="confirm-delete">
+          {confirm && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{`Excluir ${confirm.row.name}?`}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Turma com matrículas, professores ou contratos não é excluída. Esta ação não pode ser desfeita.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="h-11" disabled={busy}>Voltar</AlertDialogCancel>
+                <Button type="button" className="h-11" variant="destructive" disabled={busy} onClick={run}>
+                  {busy ? 'Excluindo…' : 'Excluir'}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
-};
+}

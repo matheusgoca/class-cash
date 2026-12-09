@@ -28,7 +28,6 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 
 import { ClassHealthCards } from "./ClassHealthCards";
-import { CHIP_COLORS } from "@/lib/classHealthColors";
 
 // Relógio fixo: os vencimentos dos cenários (05/10/2026) só contam como vencidos com "hoje" depois deles.
 // Só o Date é falso (userEvent e o Radix seguem com timers reais).
@@ -105,8 +104,8 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     // 1. borda de 5px na cor do status (Atenção)
     const border = c.getByTestId("status-border");
     expect(border.className).toMatch(/h-\[5px\]/);
-    expect(border.style.backgroundColor).toBe("rgb(224, 160, 48)"); // #E0A030
-    expect(c.getByTestId("status-badge").style.backgroundColor).toBe("rgb(224, 160, 48)");
+    expect(border.className).toContain("border-t-status-atencao"); // token, sem hex
+    expect(c.getByTestId("status-badge").dataset.tone).toBe("atencao");
 
     // 2. cabeçalho: nome, selo e professores; nada mais (nenhuma etiqueta nem bolinha)
     const header = c.getByTestId("card-header");
@@ -118,9 +117,9 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     expect(c.getByText("Recebido no mês")).toBeTruthy();
     expect(norm(c.getByTestId("received-value").textContent)).toBe("R$ 650");
     expect(c.getByTestId("revenue-bar").className).toMatch(/h-\[10px\]/);
-    expect(c.getByTestId("revenue-bar").style.backgroundColor).toBe("rgb(221, 227, 224)"); // #DDE3E0
-    expect(c.getByTestId("bar-received").style.backgroundColor).toBe("rgb(47, 107, 95)"); // #2F6B5F
-    expect(c.getByTestId("bar-to-receive").style.backgroundColor).toBe("rgb(141, 184, 166)"); // #8DB8A6
+    expect(c.getByTestId("revenue-bar").className).toContain("bg-muted"); // tokens da barra, sem hex
+    expect(c.getByTestId("bar-received").className).toContain("bg-status-previsto");
+    expect(c.getByTestId("bar-to-receive").className).toContain("bg-status-a-vencer");
     expect(c.getByTestId("bar-received").style.width).toBe("25%");
     expect(c.getByTestId("bar-to-receive").style.width).toBe("0%");
     expect(norm(c.getByTestId("potential-line").textContent)).toBe("25% do potencial da turma (R$ 2.400)");
@@ -221,22 +220,19 @@ describe("ClassHealthCards: estrutura do card (mockup aprovado)", () => {
     renderCards();
     const c = within(await cardOf());
     expect(c.getByTestId("status-badge").textContent).toBe("Crítico");
-    expect(c.getByTestId("status-border").style.backgroundColor).toBe("rgb(214, 69, 51)"); // borda #D64533 (mockup)
-    expect(c.getByTestId("status-badge").style.backgroundColor).toBe("rgb(201, 64, 46)"); // selo #C9402E (contraste AA)
-    expect(c.getByTestId("status-badge").style.color).toBe("rgb(255, 255, 255)");
+    expect(c.getByTestId("status-border").className).toContain("border-t-status-atraso");
+    expect(c.getByTestId("status-badge").dataset.tone).toBe("perigo"); // contraste do selo: StatusBadge.contrast.test
   });
 
-  it("classes das etiquetas usam os mesmos hex de CHIP_COLORS (contraste testado em classHealthColors)", async () => {
+  it("as etiquetas usam o tom do StatusBadge pelo significado (sem hex próprio)", async () => {
     seedClass({ capacity: 20, active: 10, paid: 64, overdue: 36 });
     mocks.data.contracts = (mocks.data.contracts as unknown[]).slice(2);
     renderCards();
     const card = await cardOf();
-    for (const [id, tone] of [["chip-delinquency", "critical"], ["chip-occupancy", "warning"], ["chip-without-contract", "neutral"]] as const) {
-      const chip = within(card).getByTestId(id);
-      const c = CHIP_COLORS[tone];
-      expect(chip.className).toContain(`bg-[${c.bg}]`);
-      expect(chip.className).toContain(`border-[${c.border}]`);
-      expect(chip.querySelector("span")!.className).toContain(`bg-[${c.dot}]`);
+    for (const [id, tone] of [["chip-delinquency", "perigo"], ["chip-occupancy", "atencao"], ["chip-without-contract", "neutro"]] as const) {
+      const badge = within(card).getByTestId(id).querySelector("[data-tone]") as HTMLElement;
+      expect(badge.dataset.tone).toBe(tone);
+      expect(badge.className).not.toMatch(/#[0-9A-Fa-f]{6}/);
     }
   });
 });
@@ -256,9 +252,7 @@ describe("etiqueta de ocupação baixa", () => {
     const chip = within(await cardOf()).getByTestId("chip-occupancy");
     expect(chip.textContent).toBe("Ocupação baixa · 54%");
     expect(chip.dataset.tone).toBe("warning");
-    expect(chip.className).toMatch(/border-\[#E0A030\]/);
-    expect(chip.className).toMatch(/text-\[#14201C\]/);
-    expect(chip.querySelector("span")!.className).toMatch(/h-\[7px\] w-\[7px\].*bg-\[#E0A030\]/);
+    expect(chip.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("atencao");
   });
 
   it("abaixo de 40%: cor de Crítico", async () => {
@@ -267,7 +261,7 @@ describe("etiqueta de ocupação baixa", () => {
     const chip = within(await cardOf()).getByTestId("chip-occupancy");
     expect(chip.textContent).toBe("Ocupação baixa · 30%");
     expect(chip.dataset.tone).toBe("critical");
-    expect(chip.className).toMatch(/border-\[#D64533\]/);
+    expect(chip.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("perigo");
   });
 });
 
@@ -289,7 +283,7 @@ describe("etiqueta de inadimplência (3 meses)", () => {
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
     expect(chip.textContent).toBe("Inadimplência 24,7% · 3 meses");
     expect(chip.dataset.tone).toBe("warning");
-    expect(chip.className).toMatch(/border-\[#E0A030\]/);
+    expect(chip.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("atencao");
   });
 
   it("30% ou mais: cor de Crítico", async () => {
@@ -298,7 +292,7 @@ describe("etiqueta de inadimplência (3 meses)", () => {
     const chip = within(await cardOf()).getByTestId("chip-delinquency");
     expect(chip.textContent).toBe("Inadimplência 40% · 3 meses");
     expect(chip.dataset.tone).toBe("critical");
-    expect(chip.className).toMatch(/border-\[#D64533\]/);
+    expect(chip.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("perigo");
   });
 });
 
@@ -329,7 +323,7 @@ describe("Sem alertas", () => {
     const chip = c.getByTestId("chip-ok");
     expect(chip.textContent).toBe("Sem alertas");
     expect(chip.dataset.tone).toBe("ok");
-    expect(chip.className).toMatch(/border-\[#5FB871\]/);
+    expect(chip.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("sucesso");
     expect(c.getAllByTestId(/^chip-/)).toHaveLength(1);
   });
 
@@ -394,7 +388,7 @@ describe("modal de detalhes", () => {
     expect(d.getByRole("heading", { name: "1º Ano" })).toBeTruthy();
     expect(d.getByTestId("status-badge").textContent).toBe("Atenção");
     expect(dialog.className).toMatch(/border-t-\[5px\]/);
-    expect(dialog.style.borderTopColor).toBe("rgb(224, 160, 48)");
+    expect(dialog.className).toContain("border-t-status-atencao");
     expect(dialog.className).toMatch(/overflow-y-auto/);
     expect(d.getByText("Sem professor")).toBeTruthy();
     expect(d.getByTestId("details-month").textContent).toBe("Referência: novembro de 2026");
