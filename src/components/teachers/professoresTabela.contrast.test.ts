@@ -2,7 +2,7 @@
 // desabilitado e nota da folha) e o texto dos chips de turma, com pelo menos 4,5:1 nos dois temas, sobre cada fundo onde aparecem.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/lib/classHealthColors";
+import { contrastRatio } from "@/lib/contrast";
 
 const css = readFileSync("src/index.css", "utf-8");
 const dark = css.indexOf(".dark {");

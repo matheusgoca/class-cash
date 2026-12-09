@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -88,7 +88,7 @@ describe("Saúde das Turmas: ordem, filtros e expandir", () => {
     await screen.findByTestId("class-health-summary");
     const group = screen.getByRole("group", { name: "Filtrar turmas por status" });
     const chips = Array.from(group.querySelectorAll("button")).map((b) => b.textContent!.replace(/\s+/g, " ").trim());
-    expect(chips).toEqual(["Todas 8", "Crítico 2", "Atenção 0", "Bom 3", "Excelente 3"]);
+    expect(chips).toEqual(["Todas (8)", "Críticas (2)", "Atenção (0)", "Bom (3)", "Excelente (3)"]);
     const todas = screen.getByRole("button", { name: /^Todas/ });
     expect(todas.getAttribute("aria-pressed")).toBe("true");
 
@@ -101,5 +101,41 @@ describe("Saúde das Turmas: ordem, filtros e expandir", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Atenção/ }));
     expect(screen.getByText("Nenhuma turma em atenção neste mês.")).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /Ver detalhes da turma/ })).toHaveLength(0);
+  });
+});
+
+describe("Saúde das Turmas: abrir uma turma pelo link ?turma=", () => {
+  const renderOpen = (id: string | null, onClosed = vi.fn()) =>
+    render(
+      <MemoryRouter>
+        <ClassHealthCards selectedMonth="2026-11" openClassId={id} onDetailsClosed={onClosed} />
+      </MemoryRouter>,
+    );
+
+  it("abre o modal da turma pedida, mesmo escondida atrás de 'Ver as N turmas', e avisa ao fechar", async () => {
+    seed(PLAN);
+    const onClosed = vi.fn();
+    renderOpen("c7", onClosed); // Turma 8: a última na ordem, fora dos 6 cartões visíveis
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Turma 8" })).toBeTruthy();
+    expect(within(dialog).getByTestId("status-badge").textContent).toBe("Excelente");
+    expect(dialog.className).toContain("border-t-status-previsto");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it("id que não existe: nada abre e nada quebra", async () => {
+    seed(PLAN);
+    renderOpen("nao-existe");
+    await screen.findByTestId("class-health-summary");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("sem id: nada abre", async () => {
+    seed(PLAN);
+    renderOpen(null);
+    await screen.findByTestId("class-health-summary");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

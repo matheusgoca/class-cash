@@ -1,7 +1,7 @@
 // Chip "Hoje" (Contratos): texto --tone-positivo sobre --chip-hoje, nos dois temas, com pelo menos 4,5:1.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/lib/classHealthColors";
+import { contrastRatio } from "@/lib/contrast";
 
 const css = readFileSync("src/index.css", "utf-8");
 const dark = css.indexOf(".dark {");

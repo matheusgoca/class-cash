@@ -3,7 +3,7 @@
 // card, página, linha em hover (bg-muted/50) e menu (popover). O contato real usa o texto principal (foreground).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/lib/classHealthColors";
+import { contrastRatio } from "@/lib/contrast";
 import { NO_CONTRACT_LABEL } from "@/lib/studentList";
 
 const css = readFileSync("src/index.css", "utf-8");

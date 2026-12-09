@@ -28,7 +28,7 @@ describe("ordem da mais crítica para a melhor", () => {
 describe("filtros", () => {
   const list = [c("A", "critical"), c("B", "critical"), c("C", "good"), c("D", "excellent")];
   it("chips com contagem na ordem de gravidade; os quatro status sempre, 'Sem dados' só se houver", () => {
-    expect(statusFilterChips(list).map((x) => `${x.label} ${x.count}`)).toEqual(["Todas 4", "Crítico 2", "Atenção 0", "Bom 1", "Excelente 1"]);
+    expect(statusFilterChips(list).map((x) => `${x.label} ${x.count}`)).toEqual(["Todas 4", "Críticas 2", "Atenção 0", "Bom 1", "Excelente 1"]);
     expect(statusFilterChips([...list, c("E", "nodata")]).at(-1)).toMatchObject({ label: "Sem dados", count: 1 });
   });
   it("filtra por status; 'Todas' devolve tudo", () => {

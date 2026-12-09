@@ -5,12 +5,17 @@ import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { BillingStrip } from "@/components/dashboard/BillingStrip";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { currentMonthSaoPaulo } from "@/lib/dateUtils";
 
 // Ordem do Dashboard: valores do mês → turmas → análise → cobrança → avisos do dia.
 const Index = () => {
   // Mês do seletor do cabeçalho ('yyyy-MM'): vale para os valores do mês e para a Saúde das Turmas. Abre no mês corrente.
   const [selectedMonth, setSelectedMonth] = useState(() => currentMonthSaoPaulo());
+  // ?turma=<id> (link "Ver saúde" da tela Turmas): abre o modal daquela turma. O Dashboard sempre abre no mês corrente, o mesmo
+  // da tela Turmas, para o selo bater. Ao fechar o modal o parâmetro sai da URL (recarregar não reabre).
+  const [params, setParams] = useSearchParams();
+  const openClassId = params.get("turma");
 
   return (
     <div className="space-y-8">
@@ -23,7 +28,17 @@ const Index = () => {
 
       <section aria-labelledby="saude-das-turmas">
         <h2 id="saude-das-turmas" className="text-xl font-semibold mb-4">Saúde Financeira das Turmas</h2>
-        <ClassHealthCards selectedMonth={selectedMonth} />
+        <ClassHealthCards
+          selectedMonth={selectedMonth}
+          openClassId={openClassId}
+          onDetailsClosed={() =>
+            setParams((prev) => {
+              const next = new URLSearchParams(prev);
+              next.delete("turma");
+              return next;
+            }, { replace: true })
+          }
+        />
       </section>
 
       <section aria-labelledby="analise-de-dados">

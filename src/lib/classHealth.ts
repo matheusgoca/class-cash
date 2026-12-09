@@ -75,26 +75,6 @@ export function countActiveStudentsByClass(students: HealthStudent[], enrollment
   return byClass;
 }
 
-export type OccupancyLabel = "available" | "moderate" | "full" | "over" | "undefined";
-
-/** Lotação a partir da qual a turma é "Quase Lotada" em Turmas (% da capacidade). */
-export const FULL_OCCUPANCY_PCT = 90;
-
-/**
- * Etiqueta de lotação da tela Turmas. O corte de Disponível/Moderada é o do "Bom" do Dashboard
- * (OCCUPANCY_CUTS.good, declarado mais abaixo neste módulo): um número só para as duas telas.
- * Abaixo dele "available"; até FULL_OCCUPANCY_PCT "moderate"; até a capacidade "full"; acima "over".
- */
-export function classOccupancyLabel(activeStudents: number, max: number | null | undefined): OccupancyLabel {
-  const capacity = classCapacity(max);
-  if (capacity === null) return "undefined";
-  const pct = (activeStudents / capacity) * 100; // mesma conta de occupancyPct no Dashboard
-  if (pct > 100) return "over";
-  if (pct >= FULL_OCCUPANCY_PCT) return "full";
-  if (pct >= OCCUPANCY_CUTS.good) return "moderate";
-  return "available";
-}
-
 export function isContractInForce(
   c: Pick<HealthContract, "status" | "start_date" | "end_date">,
   year: number,
