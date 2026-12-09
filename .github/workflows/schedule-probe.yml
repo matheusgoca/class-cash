@@ -1,0 +1,22 @@
+# Sonda TEMPORÁRIA do agendamento do GitHub Actions: roda a cada 30 minutos só para provar que o evento `schedule`
+# dispara neste repositório. Imprime a data e termina. Apagar depois de conferir o resultado.
+name: schedule-probe
+
+on:
+  schedule:
+    # Fora do início da hora (o GitHub atrasa ou descarta agendamentos às :00).
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Data e evento
+        run: |
+          echo "evento: ${{ github.event_name }}"
+          date -u +"%Y-%m-%dT%H:%M:%SZ"
