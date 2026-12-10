@@ -13,6 +13,9 @@ import { Eye, EyeOff, School } from 'lucide-react';
 
 type View = 'auth' | 'set-password' | 'forgot';
 
+const DEAD_LINK_MESSAGE =
+  'Este link expirou ou já foi substituído. Use o e-mail mais recente ou clique em Esqueci minha senha.';
+
 const Auth = () => {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -31,6 +34,9 @@ const Auth = () => {
   const [showNewPwd, setShowNewPwd]         = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
+  // Chegou por um link inválido: o aviso fica na tela mesmo que já exista uma sessão
+  const deadLink = useRef(false);
+
   const { signIn, user } = useAuth();
   const navigate = useNavigate();
 
@@ -38,6 +44,15 @@ const Auth = () => {
   // formulário de nova senha SEM criar sessão ainda
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
+
+    // Link expirado ou já usado: o servidor devolve o erro no hash. A mensagem é nossa; o texto da URL não é exibido.
+    if (hash.has('error') || hash.has('error_code') || hash.has('error_description')) {
+      deadLink.current = true;
+      setError(DEAD_LINK_MESSAGE);
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
+
     const type         = hash.get('type');
     const accessToken  = hash.get('access_token');
     const refreshToken = hash.get('refresh_token');
@@ -53,7 +68,7 @@ const Auth = () => {
 
   // Redireciona usuário já logado — ignora durante fluxo de convite/recuperação
   useEffect(() => {
-    if (user && view === 'auth' && !flowKind.current) navigate('/');
+    if (user && view === 'auth' && !flowKind.current && !deadLink.current) navigate('/');
   }, [user, navigate, view]);
 
   // Submete nova senha: seta sessão, define senha e segue para o app

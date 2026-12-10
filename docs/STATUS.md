@@ -25,11 +25,15 @@
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
-## 10/12: aceite de convite, telas de entrada e reenvio (PR aberta, NÃO aplicada em produção)
+## 10/12: aviso de link inválido (PR aberta, aguardando revisão), sem migration
+
+- Link de convite ou de recuperação expirado ou substituído volta para `/auth` com o erro no hash; a tela passa a mostrar um aviso em português (sem o texto da URL) e limpa o hash.
+
+## 10/12: aceite de convite, telas de entrada e reenvio (#137), **aplicado em produção e testado em 10/12**
 
 - Quem está logado sem escola passa por uma tela de entrada: convite de equipe é aceito pela RPC `claim_my_invite`; dono convidado vê "Criar escola"; os demais são orientados a falar com o administrador. Convite vale 30 dias a partir do último envio, equipe e dono. Reenvio só renova o convite se o envio der certo. Matriz: `supabase/tests/aceite_convite_matrix.sql` (33/33 em `BEGIN…ROLLBACK`). Reversão: `docs/db/reversao_aceite_de_convite.sql`.
-- **Ordem de deploy (só com OK do PM):** 1) `supabase db push` (com `--dry-run` antes), migration `20261210140000`; 2) `supabase functions deploy` de `invite-user`, `invite-school-owner` e `remove-user`; 3) merge do PR; 4) `supabase functions delete accept-invite`.
-- **Falta testar** com e-mails de teste, só no Colégio Teste, depois do deploy: fechar e recarregar a tela de senha, "Esqueci minha senha", reenviar (antes e depois de abrir o link) e se o link antigo deixa de valer.
+- **Aplicado em 10/12:** migration `20261210140000`, `invite-user`, `invite-school-owner` e `remove-user` publicadas e merge do #137. Matrizes pós-aplicação em `BEGIN…ROLLBACK`: aceite 28/28 e criação de escola 27/27. Testes manuais aprovados pelo PM.
+- **`accept-invite` removida do Supabase em 10/12**, depois de conferir que o front publicado, o código e o banco não a chamam.
 
 ## 10/12: auditoria na exclusão de escola (#136), **aplicada em produção em 10/12**
 
