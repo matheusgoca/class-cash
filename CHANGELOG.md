@@ -1,5 +1,9 @@
 # Application Sync Changelog
 
+## Escola no vínculo professor–turma (2026-12-10)
+
+- O vínculo entre professor e turma passa a gravar a escola da turma. Migration `20261211120000`.
+
 ## Atraso antigo na saúde da turma (2026-12-10)
 
 - Turma com aluno em atraso há mais de 90 dias deixa de aparecer como Excelente ou Bom: o máximo é Atenção, com o selo "Atraso antigo: N alunos" no Dashboard, em Turmas e em Relatórios. O selo mostra a situação de hoje, mesmo com um mês passado selecionado.
