@@ -7,9 +7,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
+import { passwordPayload } from '@/lib/inviteEntry';
+import { goTo } from '@/lib/navigation';
 import { Eye, EyeOff, School } from 'lucide-react';
 
 type View = 'auth' | 'set-password' | 'forgot';
+
+const DEAD_LINK_MESSAGE =
+  'Este link expirou ou já foi substituído. Use o e-mail mais recente ou clique em Esqueci minha senha.';
 
 const Auth = () => {
   const [loading, setLoading]   = useState(false);
@@ -22,12 +27,15 @@ const Auth = () => {
   // Tokens do convite/recuperação — guardados para usar no submit (setSession adiado)
   const [inviteTokens, setInviteTokens] = useState<{ access: string; refresh: string } | null>(null);
   // Ref síncrona: 'invite' ou 'recovery' durante o fluxo de definir senha, impede
-  // redirect do AuthContext e diz ao submit se deve chamar accept-invite ou não
+  // o redirect do AuthContext
   const flowKind = useRef<'invite' | 'recovery' | null>(null);
   // Toggle de visibilidade de senha
   const [showSignInPwd, setShowSignInPwd]   = useState(false);
   const [showNewPwd, setShowNewPwd]         = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
+
+  // Chegou por um link inválido: o aviso fica na tela mesmo que já exista uma sessão
+  const deadLink = useRef(false);
 
   const { signIn, user } = useAuth();
   const navigate = useNavigate();
@@ -36,6 +44,15 @@ const Auth = () => {
   // formulário de nova senha SEM criar sessão ainda
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
+
+    // Link expirado ou já usado: o servidor devolve o erro no hash. A mensagem é nossa; o texto da URL não é exibido.
+    if (hash.has('error') || hash.has('error_code') || hash.has('error_description')) {
+      deadLink.current = true;
+      setError(DEAD_LINK_MESSAGE);
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
+
     const type         = hash.get('type');
     const accessToken  = hash.get('access_token');
     const refreshToken = hash.get('refresh_token');
@@ -51,11 +68,10 @@ const Auth = () => {
 
   // Redireciona usuário já logado — ignora durante fluxo de convite/recuperação
   useEffect(() => {
-    if (user && view === 'auth' && !flowKind.current) navigate('/');
+    if (user && view === 'auth' && !flowKind.current && !deadLink.current) navigate('/');
   }, [user, navigate, view]);
 
-  // Submete nova senha: seta sessão, define senha, vincula escola (convite) ou
-  // só redireciona (recuperação de senha)
+  // Submete nova senha: seta sessão, define senha e segue para o app
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -81,43 +97,16 @@ const Auth = () => {
         return;
       }
 
-      // 2. Define a senha
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      // 2. Define a senha (e limpa a marca de senha pendente)
+      const { error: updateError } = await supabase.auth.updateUser(passwordPayload(password));
       if (updateError) {
         setError(getFriendlyErrorMessage(updateError));
         setLoading(false);
         return;
       }
 
-      // Recuperação de senha não tem convite pra aceitar — só redireciona
-      if (flowKind.current === 'recovery') {
-        window.location.href = '/';
-        return;
-      }
-
-      // 3. Chama edge function (service role) para vincular convite — RLS impediria acesso client-side
-      // refreshSession garante token rotacionado pelo updateUser — getSession pode ter o token antigo
-      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
-      if (refreshError || !refreshData.session) {
-        setError('Erro ao renovar sessão. Tente fazer login novamente.');
-        setLoading(false);
-        return;
-      }
-      const accessToken = refreshData.session.access_token;
-
-      const fnRes = await supabase.functions.invoke('accept-invite', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-
-      if (fnRes.error) {
-        console.error('accept-invite error:', fnRes.error);
-        // Non-fatal if no invite found — redirect anyway
-      } else if (fnRes.data?.error === 'no_invite') {
-        console.warn('Nenhum convite pendente encontrado — redirecionando assim mesmo');
-      }
-
-      // A raiz decide o destino pelo papel (professor não tem Dashboard).
-      window.location.href = '/';
+      // 3. A raiz decide o destino. Quem ainda não tem escola passa por /onboarding, onde o convite é aceito.
+      goTo('/');
 
     } catch (err: any) {
       console.error('handleSetPassword error:', err);

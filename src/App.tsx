@@ -22,7 +22,8 @@ import Services from "./pages/Services";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Auth from "./pages/Auth";
-import Onboarding from "./pages/Onboarding";
+import SchoolEntry from "./pages/SchoolEntry";
+import DefinePassword from "./pages/DefinePassword";
 import { RootRoute } from "./components/RootRoute";
 import { HostGate, HostRouteWatcher } from "./components/HostGate";
 import { NotFoundRoute } from "./components/NotFoundRoute";
@@ -57,11 +58,12 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/privacidade" element={<PrivacyPolicy />} />
                 <Route path="/termos" element={<TermsOfUse />} />
+                <Route path="/definir-senha" element={<DefinePassword />} />
                 <Route
                   path="/onboarding"
                   element={
                     <ProtectedRoute>
-                      <Onboarding />
+                      <SchoolEntry />
                     </ProtectedRoute>
                   }
                 />

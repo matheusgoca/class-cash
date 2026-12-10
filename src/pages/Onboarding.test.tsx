@@ -60,7 +60,7 @@ describe("Onboarding: criação de escola pela RPC", () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "SCHOOL_NO_OWNER_INVITE" } });
     await submitForm();
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
-    expect(mocks.toast.mock.calls[0][0].description).toContain("Não há um convite de dono de escola pendente");
+    expect(mocks.toast.mock.calls[0][0].description).toContain("Não há um convite de dono de escola válido");
     expect(mocks.refetch).not.toHaveBeenCalled();
   });
 

@@ -35,7 +35,11 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { user, loading: authLoading } = useAuth();
   const { isMasterAdmin, viewingSchoolId } = useMasterAdmin();
   const [school, setSchool]           = useState<School | null>(null);
-  const [schoolStatus, setSchoolStatus] = useState<SchoolStatus>('loading');
+  const [fetchedStatus, setSchoolStatus] = useState<SchoolStatus>('loading');
+  // De quem é o status guardado. Enquanto a busca da conta atual não começou, vale 'loading': o 'not_found' do estado
+  // deslogado não pode ser lido como "esta conta não tem escola".
+  const [statusUserId, setStatusUserId] = useState<string | null>(null);
+  const schoolStatus: SchoolStatus = statusUserId === (user?.id ?? null) ? fetchedStatus : 'loading';
 
   const fetchSchool = async () => {
     // Master admin viewing a specific school — bypass normal lookup
@@ -142,6 +146,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // spinner — silently wiping any form the user had open (QA item #1).
   useEffect(() => {
     if (authLoading) return;
+    setStatusUserId(user?.id ?? null);
     setSchoolStatus('loading');
     fetchSchool();
     // eslint-disable-next-line react-hooks/exhaustive-deps

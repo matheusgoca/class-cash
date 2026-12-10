@@ -68,25 +68,31 @@ describe('authRedirectUrl', () => {
   });
 });
 
-describe('a lista é a MESMA do CORS das 5 funções', () => {
+describe('a lista é a MESMA do CORS das 4 funções', () => {
   const read = (fn: string) => readFileSync(new URL(`../${fn}/index.ts`, import.meta.url), 'utf8');
   const corsList = (src: string) => {
     const m = src.match(/const ALLOWED_ORIGINS = \[([^\]]*)\]/);
     return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
   };
 
-  it.each(['invite-user', 'invite-school-owner', 'accept-invite', 'remove-user', 'reset-user-mfa'])('%s', (fn) => {
+  it.each(['invite-user', 'invite-school-owner', 'remove-user', 'reset-user-mfa'])('%s', (fn) => {
     expect(corsList(read(fn))).toEqual([...ALLOWED_ORIGINS]);
   });
 });
 
 describe('as funções de convite usam o auxiliar (sem link fixo)', () => {
-  const read = (fn: string) => readFileSync(new URL(`../${fn}/index.ts`, import.meta.url), 'utf8');
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-  it.each(['invite-user', 'invite-school-owner'])('%s deriva o redirectTo de APP_URL', (fn) => {
-    const src = read(fn);
+  it('o envio compartilhado deriva o redirectTo de APP_URL', () => {
+    const src = read('./inviteSend.ts');
     expect(src).toContain('authRedirectUrl(Deno.env.get("APP_URL"))');
     expect(src).not.toMatch(/redirectTo:\s*"https?:\/\//);
+  });
+
+  it.each(['invite-user', 'invite-school-owner'])('%s envia só pelo compartilhado', (fn) => {
+    const src = read(`../${fn}/index.ts`);
+    expect(src).toContain('sendInviteEmail(');
+    expect(src).not.toMatch(/inviteUserByEmail|resetPasswordForEmail|redirectTo/);
   });
 });
 
