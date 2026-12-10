@@ -25,6 +25,11 @@
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
+## 10/12: criação de escola no servidor (#135), **aplicada em produção em 10/12**
+
+- A escola passa a ser criada só pela RPC `create_school_from_invite` (escola, vínculo do perfil, papel e aceite do convite numa transação); o `accept-invite` deixa o convite de dono pendente. Matriz: `supabase/tests/criar_escola_matrix.sql` (32/32 em `BEGIN…ROLLBACK`). Reversão: `docs/db/reversao_criar_escola_no_servidor.sql`.
+- **Aplicado em 10/12, nesta ordem:** `accept-invite` (versão 18), `supabase db push` da migration `20261210120000` e merge do #135. Pós-aplicação: matriz 27/27 em `BEGIN…ROLLBACK` (sem o bloco "antes" e sem a reversão). Falta testar de ponta a ponta com um convite de dono real. Telas e aceite do convite ficam para outro PR.
+
 ## 09/12: PR 10b (aba Mensalidades como lista exportável), sem migration
 
 - **PR 10b (aberta, aguardando OK do PM):** a aba Mensalidades de `/relatorios` fica **só com a lista exportável**: saem os 4 cartões (Total/Pendentes/Pagos/Atrasados). Sem migration, RPC nova ou mudança de regra de negócio.

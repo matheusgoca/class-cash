@@ -77,6 +77,7 @@ begin
   delete from public.notifications            where user_id in (u_admin, u_fin);
   delete from public.email_outbox             where user_id in (u_admin, u_fin);
   update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id in (u_admin, u_fin);
+-- Desde 20261210120000 o insert do cliente em schools já é barrado pela RLS, antes da trava do e-mail.
   select email into e_admin from auth.users where id = u_admin;
 
   -- Tudo o mais aberto: preferências confirmadas, e-mail ligado no evento, aviso do dia (admin em X; financeiro em Y)
