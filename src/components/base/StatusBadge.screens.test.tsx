@@ -142,7 +142,7 @@ describe("Despesas e Serviços", () => {
 });
 
 describe("Relatórios", () => {
-  it("lista e contagens dos cartões", async () => {
+  it("situação de cada mensalidade na lista", async () => {
     mocks.tables = {
       students: entries.map(([name], i) => ({ id: `a${i}`, school_id: S, full_name: name })),
       tuitions: entries.map(([name, status, due_date], i) => ({ id: `t${i}`, school_id: S, student_id: `a${i}`, contract_id: null, status, due_date, amount: 10, final_amount: null, paid_date: null, payment_method: null, description: "m", renegotiation_id: null, students: { full_name: name }, contracts: null })),
@@ -151,12 +151,9 @@ describe("Relatórios", () => {
     render(<MemoryRouter initialEntries={["/relatorios?aba=mensalidades"]}><Reports /></MemoryRouter>);
     await screen.findByText("Item pendente");
     expect(inRow("Item pendente", "Pendente")).toBe("atencao");
-    expect(inRow("Item vencido", "Atrasado")).toBe("perigo");
-    expect(inRow("Item pago", "Pago")).toBe("sucesso");
+    expect(inRow("Item vencido", "Atrasada")).toBe("perigo");
+    expect(inRow("Item pago", "Paga")).toBe("sucesso");
     expect(inRow("Item cancelado", "Cancelada")).toBe("neutro");
-    expect(countTone("Pendentes")).toBe("atencao");
-    expect(countTone("Pagos")).toBe("sucesso");
-    expect(countTone("Atrasados")).toBe("perigo");
   });
 });
 

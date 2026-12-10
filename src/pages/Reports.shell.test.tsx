@@ -117,7 +117,7 @@ describe("Relatórios em abas", () => {
     seed();
     open("/relatorios?aba=mensalidades&de=2026-11-01&ate=2026-11-10");
     await waitFor(() => expect(screen.getByTestId("custom-range-chip").textContent).toContain("Intervalo personalizado"));
-    await waitFor(() => expect(screen.getByText(/Mensalidades \(\d+ registros?\)/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("tuitions-count")).toBeTruthy());
     cleanup();
 
     open("/relatorios?de=2026-11-01&ate=2026-11-10");

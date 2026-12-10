@@ -25,9 +25,18 @@
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
+## 09/12: PR 10b (aba Mensalidades como lista exportável), sem migration
+
+- **PR 10b (aberta, aguardando OK do PM):** a aba Mensalidades de `/relatorios` fica **só com a lista exportável**: saem os 4 cartões (Total/Pendentes/Pagos/Atrasados). Sem migration, RPC nova ou mudança de regra de negócio.
+  - **Lista:** Aluno, Turma, Vencimento, Valor base, Valor final, Status, Data de pagamento (`DataTable`, vira cartão abaixo de 640 px como todo o app). Valor final = `getTuitionValue`; Status = `tuitionStatusLabel` (cancelada é "Cancelada", nunca "Atrasada"). Filtros: mês global ou de/até, turma global e status (chips, `?status=`). Paginação `Pager` de 30; ordenação na URL (padrão: vencimento do mais novo ao mais antigo). Regras puras em `src/lib/tuitionReportList.ts`.
+  - **Exportação (CSV e Excel)** pelo `exportFile.ts`, as mesmas 7 colunas da lista, TODAS as linhas do filtro (não só a página; a busca já é por período com `fetchAllRows`). Uma tabela por arquivo: o CSV não leva mais o resumo nem as tabelas de Despesas e Serviços (a exportação antiga trazia três tabelas no mesmo arquivo).
+  - **Removido:** a exportação antiga, os cartões, `formatCurrency` e rótulos locais, `PaginationCompact` (sem uso) e a dependência `papaparse`.
+  - **Ajustes da 10a:** o cartão "Inadimplência 3 meses" usa a mesma classificação (`statusOfRate` → `defaultRateLevel`, cortes 5/15/30) das barras e da tabela (`HEALTH_ACCENT`); "Ver alunos em atraso" some (mostra "—") na turma sem aluno em atraso.
+  - **CI:** `timeout-minutes` do `test:dates noturno` de 25 para 45 (commit separado).
+
 ## 09/12: PR 10a (Relatórios em abas: Rentabilidade e Inadimplência), sem migration
 
-- **PR 10a (aberta, aguardando OK do PM):** `/relatorios` vira três abas (Rentabilidade, Inadimplência, Mensalidades). Sem migration, RPC nova ou mudança de regra de negócio. A 10b (aba Mensalidades nova e exportação das três) é a próxima.
+- **PR 10a (mergeada, #133):** `/relatorios` vira três abas (Rentabilidade, Inadimplência, Mensalidades). Sem migration, RPC nova ou mudança de regra de negócio. A 10b (aba Mensalidades como lista exportável) vem logo abaixo.
   - **Filtros globais na URL:** `?aba`, `?mes`, `?turma`, `?exibir` (previsto/realizado), `?saude`; "Limpar filtros" e chip "Turma: X". Sem `?aba` abre a Rentabilidade (o link "Ver relatório da turma" do Dashboard, `/relatorios?turma=<id>`, continua valendo). Mês em andamento mostra "Em andamento · dia X de N"; mês fechado, "Mês anterior fechado: <mês>".
   - **Rentabilidade, dois regimes que fecham com o Saldo do Dashboard** (`calculateMonthlyBalance`): Previsto por vencimento (competência) e Realizado por pagamento (caixa); folha INTEIRA nos dois ("Folha considerada integral no mês", não há histórico de pagamento de salário); linhas "Receita sem turma", "Salários sem turma" e "Custos gerais". Realizado do mês em andamento é parcial (aviso, sem vermelho); negativo em vermelho só no Previsto e no Realizado de mês fechado. Regras em `src/lib/profitability.ts` (e `computeClassRevenueSplit` em `classRevenue.ts`); o realizado por turma é o mesmo de `computeClassReceivedRevenue`.
   - **Filtro de turma é global e recorta depois:** o rateio (por turma, por aluno, custos gerais) é SEMPRE da escola inteira; com `?turma=` a linha da turma é idêntica à dela sem filtro (teste obrigatório) e as linhas "sem turma" somem. O 4º cartão vira "Saúde da turma".
@@ -38,7 +47,7 @@
   - **Aba Mensalidades = a lista antiga, movida sem mudança de comportamento,** agora pelo mês do filtro global e a turma global; o intervalo livre (de/até) fica só nela, com o chip "Intervalo personalizado". Mudou: não baixa mais o histórico inteiro (só o período) e a tabela some o bloco "Inadimplência" antigo (a aba nova o substitui; saiu a "média de atraso").
   - `/relatorios` continua restrito a admin e financeiro (rota e menu); professor não tem login.
 - **Dívidas:** o realizado não tem histórico de pagamento de salário (folha integral); a saúde usa matrícula de hoje; `tuitionKind` conta como atrasada uma mensalidade `overdue` de bolsa (situação que não nasce no sistema, bolsa nasce `paid`).
-- **CI:** o `test:dates noturno` do push do #132 (a243cb9) foi **cancelado por tempo** (`timeout-minutes: 25`; a suíte já passa de 1.500 testes e levava ~22 min com 1.440). Não foi falha de teste; subir o limite é um ajuste de uma linha em `.github/workflows/test-dates-nightly.yml`, a decidir.
+- **CI:** o `test:dates noturno` do push do #132 (a243cb9) foi **cancelado por tempo** (`timeout-minutes: 25`; a suíte já passa de 1.500 testes e levava ~22 min com 1.440). Não foi falha de teste; o limite sobe para 45 min na 10b (commit separado).
 
 ## 09/12: PR 9c (Turmas no padrão), sem migration
 

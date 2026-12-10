@@ -27,3 +27,12 @@ export const HEALTH_VIEW: Record<ClassHealthStatus, HealthView> = {
 };
 
 export const isHealthStatus = (v: string | undefined): v is ClassHealthStatus => !!v && v in HEALTH_VIEW;
+
+/** Borda do cartão de indicador pela mesma situação das barras e da tabela (cortes únicos de classHealth.ts). */
+export const HEALTH_ACCENT: Record<ClassHealthStatus, "previsto" | "pago" | "atencao" | "atraso" | "neutro"> = {
+  excellent: "previsto",
+  good: "pago",
+  warning: "atencao",
+  critical: "atraso",
+  nodata: "neutro",
+};

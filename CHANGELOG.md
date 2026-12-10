@@ -4,7 +4,8 @@
 
 - `/relatorios` passa a ter as abas Rentabilidade, Inadimplência e Mensalidades, com mês e turma globais na URL (PR 10a).
 - **Mudança de formato nos arquivos exportados** (Rentabilidade e Inadimplência, pelo novo `src/lib/exportFile.ts`): CSV com separador `;`, vírgula decimal, BOM UTF-8 e quebra de linha CRLF (abre direto no Excel em português), datas dd/mm/aaaa, uma tabela por arquivo; Excel com números e datas reais (não texto). Texto que começa com `=`, `+`, `-` ou `@` sai com apóstrofo na frente (proteção contra injeção de fórmula). Quem lê esses arquivos por script deve trocar o separador de `,` para `;`.
-- A exportação da aba Mensalidades continua no formato antigo (vírgula, ponto decimal, três tabelas no mesmo CSV) até a 10b; os rótulos de situação passam a usar `tuitionStatusLabel` (`Paga`, `Atrasada`, `Pendente`, `Cancelada`).
+- **Exportação da aba Mensalidades (PR 10b), mudança visível:** passa ao mesmo formato novo (CSV com `;`, vírgula decimal, BOM e CRLF; Excel com número e data reais). Colunas: Aluno, Turma, Vencimento, Valor base, Valor final, Status, Data de pagamento; a coluna única "Valor" saiu (o base e o final são colunas separadas, o final é o valor pago quando a mensalidade está paga). Rótulos de situação: `Pendente`, `Paga`, `Atrasada`, `Cancelada` (antes "Pago"/"Atrasado" em alguns lugares). O arquivo traz só a lista, sem o bloco RESUMO e sem as tabelas de Despesas e Serviços, e leva todas as linhas do filtro, não só a página. Quem lia o CSV antigo por script precisa trocar o separador de `,` para `;` e mapear as colunas novas.
+- A 10a já registrou o formato novo para Rentabilidade e Inadimplência e deixou esta aba no formato antigo; a mudança desta aba entra só agora.
 
 ## Item I — contrato como fonte única do valor da mensalidade (2026-11-25)
 

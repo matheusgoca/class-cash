@@ -14,7 +14,7 @@ import { currentMonthSaoPaulo, todaySaoPaulo } from "@/lib/dateUtils";
 import { monthKind } from "@/lib/dashboardMonth";
 import { monthStateChip, parseReportMonth, parseReportTab, parseReportView, type ReportTab } from "@/lib/reportMonth";
 
-const FILTER_KEYS = ["mes", "turma", "exibir", "saude", "de", "ate"] as const;
+const FILTER_KEYS = ["mes", "turma", "exibir", "saude", "de", "ate", "status"] as const;
 
 /**
  * Relatórios em abas (Rentabilidade, Inadimplência, Mensalidades). O mês e a turma são GLOBAIS e vivem na URL
@@ -34,7 +34,7 @@ const Reports = () => {
   const classId = list.filters.turma ?? "";
   const className = classes.find((c) => c.id === classId)?.name;
   const view = parseReportView(list.filters.exibir, kind);
-  const hasFilters = !!(list.filters.mes || list.filters.turma || list.filters.exibir || list.filters.saude || list.filters.de || list.filters.ate);
+  const hasFilters = !!(list.filters.mes || list.filters.turma || list.filters.exibir || list.filters.saude || list.filters.de || list.filters.ate || list.filters.status);
 
   const loadClasses = async () => {
     if (!schoolId) return;
@@ -105,7 +105,8 @@ const Reports = () => {
         <TabsContent value="mensalidades" className="mt-4">
           {tab === "mensalidades" && (
             <TuitionsTab schoolId={schoolId} month={month} classId={classId} de={list.filters.de ?? ""} ate={list.filters.ate ?? ""}
-              onRangeChange={(de, ate) => list.setFilters({ de, ate })} />
+              status={list.filters.status ?? ""} onStatusChange={(s) => list.setFilters({ status: s })}
+              onRangeChange={(de, ate) => list.setFilters({ de, ate })} sort={list.sort} onSortChange={list.setSort} page={list.page} onPageChange={list.setPage} />
           )}
         </TabsContent>
       </Tabs>

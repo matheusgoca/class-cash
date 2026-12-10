@@ -22,6 +22,7 @@ const ACCENT = {
   "a-vencer": "border-t-status-a-vencer",
   atraso: "border-t-status-atraso",
   atencao: "border-t-status-atencao",
+  neutro: "border-t-border",
 } as const;
 const HINT_TONE = { neutro: "text-kpi-label", alerta: "text-tone-alerta", positivo: "text-tone-positivo" } as const;
 

@@ -59,11 +59,16 @@ describe("paridade com Relatórios e fechamento do mês", () => {
   it("Previsto, Pagas, A vencer e Em atraso batem com Total, Pagos, Pendentes e Atrasados do mesmo mês", async () => {
     // O mês do filtro global é o de vencimento: a aba Mensalidades dos Relatórios só baixa maio.
     const reports = render(<MemoryRouter initialEntries={["/relatorios?aba=mensalidades&mes=2026-05"]}><Reports /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByTestId("reports-card-total").textContent).toContain("R$"));
-    const reportCard = (title: string) =>
-      money([...reports.container.querySelectorAll("h3")].find((h) => h.textContent!.startsWith(title))!.parentElement!.parentElement!.textContent!);
-    await waitFor(() => expect(reportCard("Total")).toBeCloseTo(2000.77, 2));
-    const before = { forecast: reportCard("Total"), paid: reportCard("Pagos"), upcoming: reportCard("Pendentes"), overdue: reportCard("Atrasados") };
+    await waitFor(() => expect(screen.getByTestId("tuitions-count").textContent).toBe("7 mensalidades"));
+    // Valor final da lista (a mesma coluna do arquivo exportado), por situação; a cancelada fica fora, como no Total.
+    const rows = [...reports.container.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent ?? ""));
+    const sum = (pred: (status: string) => boolean) => rows.filter((r) => pred(r[5])).reduce((acc, r) => acc + money(r[4]), 0);
+    const before = {
+      forecast: sum((st) => st !== "Cancelada"),
+      paid: sum((st) => st === "Paga"), // a bolsa 100% vale R$ 0 e não altera a soma
+      upcoming: sum((st) => st === "Pendente"),
+      overdue: sum((st) => st === "Atrasada"),
+    };
     cleanup();
 
     render(<MemoryRouter initialEntries={["/mensalidades?mes=2026-05"]}><Tuitions /></MemoryRouter>);

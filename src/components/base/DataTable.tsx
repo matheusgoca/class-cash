@@ -111,6 +111,7 @@ export function DataTable<Row>({ columns, rows, rowKey, rowName, actions, sort =
                 {actions && (
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
+                      {actions(row).length === 0 && <span className="text-muted-foreground" data-testid="sem-acao">—</span>}
                       {actions(row).map((a) => (
                         <Button key={a.label} type="button" variant={a.primary ? "default" : a.outlined ? "outline" : "ghost"} disabled={a.disabled} onClick={a.onClick}
                           aria-label={rowName ? `${a.label} ${rowName(row)}` : undefined}
