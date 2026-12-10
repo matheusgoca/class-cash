@@ -1,8 +1,13 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1704 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1708 testes).
 
-## 10/12: atraso antigo limita a saúde da turma (PR aberta, sem migration)
+## 10/12: vínculo professor–turma grava a escola (PR aberta)
+
+- Migration `20261211120000`, **já aplicada em produção em 10/12**; vínculos antigos preenchidos e checagem zerada em todas as escolas.
+- Scripts em `docs/db/` (preenchimento, checagem, reversão), matriz em `supabase/tests/vinculo_professor_turma_matrix.sql` e teste de regressão.
+
+## 10/12: atraso antigo limita a saúde da turma (#143, mergeada em 30420a4, sem migration)
 
 - **Regra:** aluno com mensalidade vencida há mais de 90 dias (`OLD_OVERDUE_DAYS`) limita a turma a Atenção; Crítico continua Crítico; "Sem dados" vira Atenção. Um aluno basta. Situação de hoje, qualquer que seja o mês escolhido.
 - **Onde aparece:** selo "Atraso antigo: N alunos" no Dashboard (primeira etiqueta do card e linha no detalhe), em Turmas e em Relatórios (Inadimplência e Rentabilidade). Os arquivos exportados ganharam no fim a coluna "Alunos com atraso antigo".
