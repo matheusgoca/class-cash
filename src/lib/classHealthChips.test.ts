@@ -3,7 +3,7 @@ import { classHealthChips, MAX_HEALTH_CHIPS } from "./classHealthChips";
 import { OCCUPANCY_CUTS, DEFAULT_RATE_CUTS } from "./classHealth";
 
 const chips = (occupancyPct: number | null, defaultRate: number | null, studentsWithoutContract = 0) =>
-  classHealthChips({ occupancyPct, defaultRate, studentsWithoutContract });
+  classHealthChips({ occupancyPct, defaultRate, studentsWithoutContract, oldOverdueStudents: 0 });
 const kinds = (...a: Parameters<typeof chips>) => chips(...a).map((c) => c.kind);
 
 describe("classHealthChips: cortes (os mesmos do status)", () => {

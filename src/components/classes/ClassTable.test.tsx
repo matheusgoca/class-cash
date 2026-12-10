@@ -8,7 +8,7 @@ import type { ClassRow } from '@/lib/classList';
 
 const row = (over: Partial<ClassRow> = {}): ClassRow => ({
   id: 't1', name: 'Turma A', color: '#112233', teachers: [], activeStudents: 5, capacity: 10, occupancyPct: 50,
-  overCapacity: false, defaultRate: null, status: 'warning', ...over,
+  overCapacity: false, defaultRate: null, oldOverdueStudents: 0, status: 'warning', ...over,
 });
 const renderTable = (rows: ClassRow[], onDelete = vi.fn().mockResolvedValue(true), onEdit = vi.fn()) =>
   render(

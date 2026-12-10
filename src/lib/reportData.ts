@@ -3,7 +3,7 @@
 import { fetchAllRows } from "./fetchAllRows";
 import { dueOrPaidBetween } from "./financialBalance";
 import { fetchPayrollByMonth, payrollOf } from "./payroll";
-import { fetchClassDelinquencyRates } from "./classHealthData";
+import { fetchClassDelinquencyRates, fetchClassOldOverdue } from "./classHealthData";
 import { monthBounds } from "./classRevenue";
 import { delinquencyFetchRange, type ReportTuition } from "./delinquencyReport";
 import { parseMonthKey } from "./dashboardMonth";
@@ -24,6 +24,8 @@ export interface ProfitabilityData {
   payroll: number;
   /** Inadimplência de 3 meses por turma (a mesma do card Saúde das Turmas). */
   defaultRates: Record<string, number | null>;
+  /** Alunos com atraso antigo por turma, hoje. */
+  oldOverdue: Record<string, number>;
 }
 
 /** Rentabilidade do mês `month` ('yyyy-MM'): só o que vence ou é pago no mês (os dois regimes olham due_date ou paid_date). */
@@ -31,7 +33,7 @@ export async function fetchProfitabilityData(db: Db, schoolId: string, month: st
   const p = parseMonthKey(month);
   const { start, end } = monthBounds(p.year, p.month);
   const inMonth = dueOrPaidBetween(start, end);
-  const [classes, students, enrollments, tuitionRows, serviceCharges, expenses, payroll, defaultRates] = await Promise.all([
+  const [classes, students, enrollments, tuitionRows, serviceCharges, expenses, payroll, defaultRates, oldOverdue] = await Promise.all([
     fetchAllRows<ProfitabilityData["classes"][number]>(
       () => db.from("classes").select("id, name, max_capacity, class_teachers ( teacher_id, weekly_hours, teachers ( salary, status, inactive_since ) )").eq("school_id", schoolId),
       { label: "turmas" },
@@ -53,6 +55,7 @@ export async function fetchProfitabilityData(db: Db, schoolId: string, month: st
     ),
     fetchPayrollByMonth(db, schoolId, month, month),
     fetchClassDelinquencyRates(db, schoolId, p.year, p.month, today),
+    fetchClassOldOverdue(db, schoolId, today),
   ]);
   return {
     classes,
@@ -63,6 +66,7 @@ export async function fetchProfitabilityData(db: Db, schoolId: string, month: st
     expenses,
     payroll: payrollOf(payroll, month),
     defaultRates,
+    oldOverdue,
   };
 }
 

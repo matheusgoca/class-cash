@@ -1,15 +1,17 @@
 // Etiquetas do card "Saúde das Turmas" (apresentação; PR #75). Os cortes NÃO ficam aqui: vêm de classHealthAlerts()
 // (OCCUPANCY_CUTS e DEFAULT_RATE_CUTS em classHealth.ts), as mesmas constantes que decidem o status.
 // Ordem fixa, no máximo 3:
+//   (0) "Atraso antigo: N alunos", sempre a primeira;
 //   (a) a etiqueta que causa o status (a de patamar mais grave; empate segue classHealthStatus, que devolve a ocupação);
 //   (b) a outra causa de status;
 //   (c) informativas em cinza: "N alunos sem contrato ativo", depois "Sem histórico de cobrança".
 // Sem nenhuma: "Sem alertas" (a linha de etiquetas existe sempre).
 import { classHealthAlerts, type AlertLevel, type ClassHealthMetrics } from "./classHealth";
+import { oldOverdueLabel } from "./classHealthView";
 import { ROLLING_DELINQUENCY_MONTHS } from "./delinquency";
 
 export type ChipTone = AlertLevel | "neutral" | "ok";
-export type ChipKind = "delinquency" | "occupancy" | "without-contract" | "no-billing" | "ok";
+export type ChipKind = "old-overdue" | "delinquency" | "occupancy" | "without-contract" | "no-billing" | "ok";
 export interface HealthChip {
   kind: ChipKind;
   tone: ChipTone;
@@ -28,7 +30,7 @@ export const studentsWithoutContractLabel = (n: number) =>
 const RANK: Record<AlertLevel, number> = { warning: 1, critical: 2 };
 
 export function classHealthChips(
-  m: Pick<ClassHealthMetrics, "occupancyPct" | "defaultRate" | "studentsWithoutContract">,
+  m: Pick<ClassHealthMetrics, "occupancyPct" | "defaultRate" | "studentsWithoutContract" | "oldOverdueStudents">,
 ): HealthChip[] {
   const a = classHealthAlerts(m);
   const delinquency: HealthChip | null = a.delinquency && {
@@ -54,6 +56,9 @@ export function classHealthChips(
     info.push({ kind: "without-contract", tone: "neutral", label: studentsWithoutContractLabel(a.studentsWithoutContract) });
   if (a.noBillingHistory) info.push({ kind: "no-billing", tone: "neutral", label: "Sem histórico de cobrança" });
 
-  const chips = [...causes, ...info].slice(0, MAX_HEALTH_CHIPS);
+  const old: HealthChip[] =
+    m.oldOverdueStudents > 0 ? [{ kind: "old-overdue", tone: "warning", label: oldOverdueLabel(m.oldOverdueStudents) }] : [];
+
+  const chips = [...old, ...causes, ...info].slice(0, MAX_HEALTH_CHIPS);
   return chips.length > 0 ? chips : [{ kind: "ok", tone: "ok", label: "Sem alertas" }];
 }

@@ -33,8 +33,12 @@ describe("dados dos Relatórios: acima de 1.000 linhas e sempre por período", (
     expect(data.tuitions).toHaveLength(1200);
     expect(data.tuitions.every((t) => t.due_date.startsWith("2026-11"))).toBe(true);
     expect(data.payroll).toBe(1000);
-    // o filtro de período foi enviado ao servidor
-    expect(fake.calls.filter((c) => c.table === "tuitions").every((c) => c.filters.some(([op]) => op === "or" || op === "gte"))).toBe(true);
+    // o filtro de período foi enviado ao servidor; a única consulta sem início é a das vencidas em aberto (atraso antigo)
+    const calls = fake.calls.filter((c) => c.table === "tuitions");
+    const openOverdue = calls.filter((c) => c.filters.some(([op, column, value]) => op === "neq" && column === "status" && value === "paid"));
+    expect(openOverdue.length).toBeGreaterThan(0);
+    for (const c of openOverdue) expect(c.filters.some(([op, column]) => op === "lte" && column === "due_date")).toBe(true);
+    for (const c of calls.filter((x) => !openOverdue.includes(x))) expect(c.filters.some(([op]) => op === "or" || op === "gte")).toBe(true);
     const r = computeProfitability({ regime: "previsto", month: "2026-11", classes: data.classes, students: data.students, enrollments: data.enrollments, tuitions: data.tuitions, serviceCharges: data.serviceCharges, expenses: data.expenses, payroll: data.payroll });
     expect(r.totals.revenue).toBe(1200 * 100);
   });

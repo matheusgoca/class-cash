@@ -46,6 +46,7 @@ function run(opts: {
     enrollments,
     contracts: opts.contracts ?? [],
     receivedByClass: opts.received ?? {},
+    oldOverdueStudentsByClass: {},
     defaultRateByClass: { A: opts.defaultRate === undefined ? 0 : opts.defaultRate },
     year: opts.year ?? YEAR,
     month: opts.month ?? NOV,

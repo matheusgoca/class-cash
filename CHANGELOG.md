@@ -1,5 +1,14 @@
 # Application Sync Changelog
 
+## Atraso antigo na saúde da turma (2026-12-10)
+
+- Turma com aluno em atraso há mais de 90 dias deixa de aparecer como Excelente ou Bom: o máximo é Atenção, com o selo "Atraso antigo: N alunos" no Dashboard, em Turmas e em Relatórios. O selo mostra a situação de hoje, mesmo com um mês passado selecionado.
+- **Mudança nos arquivos exportados** (Rentabilidade e Inadimplência): coluna nova no fim, "Alunos com atraso antigo". Na Inadimplência, "Situação" passa a considerar o mesmo teto.
+
+## Inadimplência dos 3 últimos meses fechados (2026-12-10)
+
+- O cartão do Dashboard passa a se chamar "Inadimplência 3 meses" e, como Turmas e Relatórios, considera os 3 últimos meses fechados até o mês escolhido. O mês em andamento fica fora da taxa. Sem migration.
+
 ## Exportar em Despesas e Serviços (2026-12-10)
 
 - Despesas (aba Lista) e Serviços (aba Cobranças) ganham "Exportar" em CSV e Excel, no mesmo formato dos Relatórios. O arquivo leva o que o filtro mostra, na ordem da tela e em todas as páginas. A soma da coluna Valor pode não bater com os cartões: a lista de Despesas inclui as atrasadas de meses anteriores e a de Serviços inclui as canceladas.

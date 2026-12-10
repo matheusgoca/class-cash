@@ -28,7 +28,7 @@ describe("ocupação da turma (mesma regra em Turmas e no Dashboard)", () => {
   it("o Dashboard chega à mesma contagem", () => {
     const m = computeClassHealthMetrics({
       classes: [{ id: "t1", max_capacity: null, monthly_fee: null }],
-      students, enrollments, contracts: [], receivedByClass: {}, defaultRateByClass: {}, year: 2026, month: 12,
+      students, enrollments, contracts: [], receivedByClass: {}, defaultRateByClass: {}, oldOverdueStudentsByClass: {}, year: 2026, month: 12,
     });
     expect(m.t1.activeStudents).toBe(1);
     expect(m.t1.occupancyPct).toBeNull();

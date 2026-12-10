@@ -6,7 +6,7 @@ import { KpiCard } from "@/components/base/KpiCard";
 import { KpiGrid } from "@/components/base/KpiGrid";
 import { LoadError } from "@/components/base/LoadError";
 import { Pager } from "@/components/base/Pager";
-import { StatusBadge } from "@/components/base/StatusBadge";
+import { HealthBadges } from "@/components/classes/HealthBadges";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { ExportMenu } from "@/components/reports/ExportMenu";
 import { todaySaoPaulo } from "@/lib/dateUtils";
@@ -15,7 +15,7 @@ import { computeDelinquencyReport, statusOfRate, type DelinquencyBar, type Delin
 import { isIncompleteDataError } from "@/lib/fetchAllRows";
 import { formatInteger, formatMoney, formatMonthLong } from "@/lib/format";
 import { HEALTH_ACCENT, HEALTH_ORDER, HEALTH_VIEW } from "@/lib/classHealthView";
-import type { ClassHealthStatus } from "@/lib/classHealth";
+import { OLD_OVERDUE_DAYS, type ClassHealthStatus } from "@/lib/classHealth";
 import { fetchDelinquencyData, type DelinquencyData } from "@/lib/reportData";
 import type { ExportTable } from "@/lib/exportFile";
 import { paginate, sortRows, type SortState } from "@/lib/tableState";
@@ -76,7 +76,7 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
     { key: "overdue", header: "Não pago", align: "right", sortValue: (r) => r.overdue, cell: (r) => formatMoney(r.overdue) },
     { key: "rate", header: "Inadimplência", align: "right", card: "value", sortValue: (r) => r.rate, cell: (r) => (r.rate === null ? <span className="text-muted-foreground">Sem histórico</span> : formatDelinquencyRate(r.rate)) },
     { key: "late", header: "Alunos em atraso", align: "right", sortValue: (r) => r.lateStudents, cell: (r) => formatInteger(r.lateStudents) },
-    { key: "status", header: "Situação", card: "status", sortValue: (r) => HEALTH_ORDER.indexOf(r.status), cell: (r) => <StatusBadge tone={HEALTH_VIEW[r.status].tone}>{r.status === "nodata" ? "Sem histórico" : HEALTH_VIEW[r.status].label}</StatusBadge> },
+    { key: "status", header: "Situação", card: "status", sortValue: (r) => HEALTH_ORDER.indexOf(r.status), cell: (r) => <HealthBadges status={r.status} oldOverdueStudents={r.oldOverdueStudents} label={r.status === "nodata" ? "Sem histórico" : undefined} /> },
   ];
   const rows = report?.rows ?? [];
   const paged = paginate(sortRows(rows, columns, sort), page);
@@ -86,12 +86,13 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
     columns: [
       { header: "Turma" }, { header: `Vencido em ${ROLLING_DELINQUENCY_MONTHS} meses`, kind: "money" }, { header: "Não pago", kind: "money" },
       { header: "Inadimplência (%)", kind: "percent" }, { header: "Alunos em atraso", kind: "integer" }, { header: "Situação" },
+      { header: "Alunos com atraso antigo", kind: "integer" },
     ],
-    rows: report.rows.map((r) => [r.name, r.dued, r.overdue, r.rate, r.lateStudents, r.status === "nodata" ? NO_BILLING_HISTORY : HEALTH_VIEW[r.status].label]),
+    rows: report.rows.map((r) => [r.name, r.dued, r.overdue, r.rate, r.lateStudents, r.status === "nodata" ? NO_BILLING_HISTORY : HEALTH_VIEW[r.status].label, r.oldOverdueStudents]),
   };
 
   if (incomplete) return <IncompleteDataNotice area="Inadimplência" />;
-  if (failed) return <LoadError onRetry={load} />;
+  if (failed) return <LoadError onRetry={load} message="Não carregou o relatório. Verifique a conexão e tente de novo." />;
 
   const longest = report?.late.longest;
   return (
@@ -124,6 +125,8 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
       <p className="text-xs text-muted-foreground">
         Inadimplência: valor vencido e não pago ÷ valor vencido, nos {ROLLING_DELINQUENCY_MONTHS} últimos meses fechados até o mês escolhido{report ? ` (${report.period.label})` : ""}, sem
         canceladas e sem bolsa 100%. Mês em andamento ou futuro fica fora. Sem nada vencido na janela aparece "Sem histórico", nunca 0%. "Em atraso hoje" e "Maior atraso" contam todo o vencido, de qualquer mês, e não mudam com o mês escolhido.
+        Turma com aluno vencido há mais de {OLD_OVERDUE_DAYS} dias fica no máximo em Atenção e ganha o selo "Atraso antigo" (situação de hoje); o
+        indicador geral e as barras seguem só pela taxa.
       </p>
     </div>
   );

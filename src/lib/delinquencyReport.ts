@@ -2,7 +2,7 @@
 // fechados até o mês do filtro, delinquencyPeriod), o "em atraso" é o de overdueByStudent (todo o vencido, o mesmo da aba Em atraso) e a
 // situação usa os cortes de classHealth.ts (5/15/30), sem corte novo.
 import { getTuitionValue } from "./calculations";
-import { defaultRateLevel, type ClassHealthStatus } from "./classHealth";
+import { applyOldOverdue, defaultRateLevel, oldOverdueByClass, type ClassHealthStatus } from "./classHealth";
 import { addDaysToDateStr } from "./dateUtils";
 import {
   computeDelinquency,
@@ -30,6 +30,9 @@ export interface DelinquencyClassRow {
   rate: number | null;
   /** Alunos com mensalidade atrasada hoje (todo o vencido, de qualquer mês) nesta turma. */
   lateStudents: number;
+  /** Alunos com atraso antigo hoje (selo e teto Atenção). */
+  oldOverdueStudents: number;
+  /** Situação pela taxa, com o teto do atraso antigo. */
   status: ClassHealthStatus;
 }
 
@@ -95,10 +98,12 @@ export function computeDelinquencyReport({
   const lateStudentsOfClass: Record<string, number> = {};
   for (const s of lateStudentsAll) if (s.classId) lateStudentsOfClass[s.classId] = (lateStudentsOfClass[s.classId] ?? 0) + 1;
 
+  const oldOverdue = oldOverdueByClass(lateRows, today);
+
   const allRows: DelinquencyClassRow[] = classes.map((c) => {
     const r = byClass[c.id];
     const rate = r ? r.rate : null;
-    return { id: c.id, name: c.name, dued: r?.dued ?? 0, overdue: r?.overdue ?? 0, rate, lateStudents: lateStudentsOfClass[c.id] ?? 0, status: statusOfRate(rate) };
+    return { id: c.id, name: c.name, dued: r?.dued ?? 0, overdue: r?.overdue ?? 0, rate, lateStudents: lateStudentsOfClass[c.id] ?? 0, ...applyOldOverdue(statusOfRate(rate), oldOverdue[c.id] ?? 0) };
   });
   const rows = classId ? allRows.filter((r) => r.id === classId) : allRows;
 

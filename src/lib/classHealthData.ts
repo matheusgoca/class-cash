@@ -6,7 +6,8 @@ import {
   delinquencyServerRange,
   delinquencyPeriod,
 } from "./delinquency";
-import { todaySaoPaulo } from "./dateUtils";
+import { addDaysToDateStr, todaySaoPaulo } from "./dateUtils";
+import { oldOverdueByClass } from "./classHealth";
 
 interface TuitionWithClass {
   amount: number | string;
@@ -15,6 +16,37 @@ interface TuitionWithClass {
   due_date: string;
   payment_method?: string | null;
   contracts: { class_id: string | null } | null;
+}
+
+interface OpenTuition extends Omit<TuitionWithClass, "contracts"> {
+  id: string;
+  student_id: string;
+  contracts: { class_id: string | null; classes: { name: string } | null } | null;
+}
+
+/** Alunos com atraso antigo por turma, hoje. Baixa todo o vencido em aberto: a turma do aluno é a da parcela mais recente. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function fetchClassOldOverdue(db: any, schoolId: string, today = todaySaoPaulo()): Promise<Record<string, number>> {
+  const rows = await fetchAllRows<OpenTuition>(
+    () =>
+      db.from("tuitions")
+        .select("id, student_id, amount, final_amount, status, due_date, payment_method, contracts(class_id, classes(name))")
+        .eq("school_id", schoolId)
+        .neq("status", "cancelled")
+        .neq("status", "paid")
+        .lte("due_date", addDaysToDateStr(today, -1)),
+    { label: "mensalidades em atraso" },
+  );
+  return oldOverdueByClass(
+    rows.map(({ contracts, ...t }) => ({
+      ...t,
+      student_name: "",
+      class_id: contracts?.class_id ?? null,
+      class_name: contracts?.classes?.name ?? null,
+      renegotiation_id: null,
+    })),
+    today,
+  );
 }
 
 /** `month` é 0-indexado (como no restante do card). */
