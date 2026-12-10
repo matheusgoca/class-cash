@@ -154,3 +154,79 @@ describe("Serviços no padrão", () => {
     expect(screen.getByTestId("where").textContent).not.toContain("pagina");
   });
 });
+
+/** Captura os arquivos CSV baixados (conteúdo e nome). */
+function captureDownloads() {
+  const blobs: Blob[] = [];
+  const names: string[] = [];
+  URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), "blob:x")) as typeof URL.createObjectURL;
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  return { blobs, names };
+}
+const readBlob = (blob: Blob) =>
+  new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new TextDecoder("utf-8", { ignoreBOM: true }).decode(reader.result as ArrayBuffer));
+    reader.readAsArrayBuffer(blob);
+  });
+async function exportCsv() {
+  const files = captureDownloads();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Exportar" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Exportar CSV/ }));
+  await waitFor(() => expect(files.blobs).toHaveLength(1));
+  const csv = await readBlob(files.blobs[0]);
+  return { name: files.names[0], lines: csv.slice(1).split("\r\n").filter((l) => l !== "") };
+}
+const exportButton = () => screen.getByRole("button", { name: "Exportar" }) as HTMLButtonElement;
+const firstColumn = (lines: string[]) => lines.slice(1).map((l) => l.split(";")[0]);
+
+describe("Serviços: exportar", () => {
+  const HEADER = "Aluno;Serviço;Vencimento;Valor;Status;Data de pagamento;Forma de pagamento;Descrição da cobrança";
+
+  it("leva o que está na tela, na mesma ordem, inclusive a cancelada", async () => {
+    renderAt();
+    await screen.findByText("Ana Paga");
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("servicos-2026-12.csv");
+    expect(lines[0]).toBe(HEADER);
+    expect(firstColumn(lines)).toEqual(["Bia Atrasada", "Caio Avencer", "Caio Avencer", "Ana Paga", "Davi Cancelado"]);
+    expect(lines).toContain("Davi Cancelado;Uniforme;15/12/2026;9999,00;Cancelada;;;");
+    expect(lines).toContain("Ana Paga;Uniforme;02/12/2026;300,00;Paga;02/12/2026;;");
+  });
+
+  it("forma de pagamento e descrição da cobrança", async () => {
+    mocks.tables.service_charges = [ch({ students: { full_name: "Eva" }, payment_method: "PIX", description: "Camiseta; tamanho M" })];
+    renderAt();
+    await screen.findByText("Eva");
+    const { lines } = await exportCsv();
+    expect(lines[1]).toBe('Eva;Uniforme;10/12/2026;100,00;A vencer;;PIX;"Camiseta; tamanho M"');
+  });
+
+  it("respeita situação e serviço; o nome do arquivo leva a situação", async () => {
+    renderAt("/servicos?status=em-aberto&servico=pas");
+    await screen.findByText("Bia Atrasada");
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("servicos-2026-12-em-aberto.csv");
+    expect(firstColumn(lines)).toEqual(["Bia Atrasada"]);
+  });
+
+  it("todas as linhas do filtro, não só a página de 30", async () => {
+    mocks.tables.service_charges = Array.from({ length: 75 }, () => ch({}));
+    renderAt("/servicos?mes=todos");
+    await screen.findByRole("button", { name: "Exportar" });
+    await waitFor(() => expect(exportButton().disabled).toBe(false));
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("servicos-todos.csv");
+    expect(lines).toHaveLength(76);
+  });
+
+  it("sem linhas no filtro, o botão fica desabilitado", async () => {
+    renderAt("/servicos?search=nada-com-esse-nome");
+    await screen.findByText("Nenhuma cobrança com esses filtros.");
+    expect(exportButton().disabled).toBe(true);
+  });
+});

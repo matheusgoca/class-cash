@@ -181,3 +181,80 @@ describe("Despesas no padrão", () => {
     expect(screen.getByTestId("where").textContent).not.toContain("pagina");
   });
 });
+
+/** Captura os arquivos CSV baixados (conteúdo e nome). */
+function captureDownloads() {
+  const blobs: Blob[] = [];
+  const names: string[] = [];
+  URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), "blob:x")) as typeof URL.createObjectURL;
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  return { blobs, names };
+}
+const readBlob = (blob: Blob) =>
+  new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new TextDecoder("utf-8", { ignoreBOM: true }).decode(reader.result as ArrayBuffer));
+    reader.readAsArrayBuffer(blob);
+  });
+async function exportCsv() {
+  const files = captureDownloads();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Exportar" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Exportar CSV/ }));
+  await waitFor(() => expect(files.blobs).toHaveLength(1));
+  const csv = await readBlob(files.blobs[0]);
+  return { name: files.names[0], lines: csv.slice(1).split("\r\n").filter((l) => l !== "") };
+}
+const exportButton = () => screen.getByRole("button", { name: "Exportar" }) as HTMLButtonElement;
+const firstColumn = (lines: string[]) => lines.slice(1).map((l) => l.split(";")[0]);
+
+describe("Despesas: exportar", () => {
+  const HEADER = "Descrição;Categoria;Turma;Vencimento;Valor;Status;Data de pagamento;Forma de pagamento;Recorrente;Observações";
+
+  it("leva o que está na tela, na mesma ordem: atrasada de mês anterior no topo, sem cancelada", async () => {
+    renderAt();
+    await screen.findByText("Conta de água dez");
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("despesas-2026-12.csv");
+    expect(lines[0]).toBe(HEADER);
+    expect(firstColumn(lines)).toEqual(["Água nov", "Conta de água dez", "Luz dez", "Internet dez"]);
+    expect(lines).toContain("Conta de água dez;Água;Escola toda;02/12/2026;300,00;Paga;02/12/2026;;Não;");
+    expect(lines).toContain("Internet dez;Água;Escola toda;20/12/2026;40,00;A pagar;;;Sim;");
+  });
+
+  it("turma, forma de pagamento e observações; texto que parece fórmula é neutralizado", async () => {
+    mocks.tables.expenses = [
+      ex({ description: "Reforma", class_id: "t1", classes: { name: "1º Ano" }, category_id: null, expense_categories: null, payment_method: "PIX", notes: "=2+2" }),
+    ];
+    renderAt();
+    await screen.findByText("Reforma");
+    const { lines } = await exportCsv();
+    expect(lines[1]).toBe("Reforma;Sem categoria;1º Ano;10/12/2026;100,00;A pagar;;PIX;Não;'=2+2");
+  });
+
+  it("respeita situação, busca e mês; o nome do arquivo leva a situação", async () => {
+    renderAt("/despesas?status=atrasadas&search=luz");
+    await screen.findByText("Luz dez");
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("despesas-2026-12-atrasadas.csv");
+    expect(firstColumn(lines)).toEqual(["Luz dez"]);
+  });
+
+  it("todos os meses: todas as linhas, não só a página de 30", async () => {
+    mocks.tables.expenses = Array.from({ length: 75 }, (_, i) => ex({ description: `Item ${i}` }));
+    renderAt("/despesas?mes=todos");
+    await screen.findByText("Item 0");
+    const { name, lines } = await exportCsv();
+    expect(name).toBe("despesas-todos.csv");
+    expect(lines).toHaveLength(76);
+  });
+
+  it("sem linhas no filtro, o botão fica desabilitado", async () => {
+    renderAt("/despesas?search=nada-com-esse-nome");
+    await screen.findByText("Nenhuma despesa com esses filtros.");
+    expect(exportButton().disabled).toBe(true);
+  });
+});
