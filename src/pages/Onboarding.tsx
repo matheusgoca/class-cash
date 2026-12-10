@@ -15,29 +15,11 @@ import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { SegmentPicker } from '@/components/settings/SegmentPicker';
 import { normalizeSegments } from '@/lib/segments';
 
-// accept-invite (chamada em Auth.tsx logo após definir a senha) já deveria
-// marcar o convite como aceito e garantir a role de dono — mas ela tinha um
-// bug que fazia isso falhar sempre para convites de dono (tentava gravar
-// role='owner' em user_roles, que é um enum sem esse valor — só existe
-// admin/financial/teacher; quem é dono de verdade vem de
-// schools.owner_user_id, não desta coluna). Corrigido lá também, mas quem
-// cria a escola com sucesso aqui é a garantia real de que esses dois
-// registros ficam certos, mesmo se a edge function falhar de novo por outro
-// motivo (rede, timing). Roda nos dois caminhos (auto-criação via metadado
-// do convite, e o formulário manual — que foi o que rodou de fato quando o
-// metadado não chegou no user_metadata a tempo).
-// onConflict: 'user_id' é necessário porque a PK de user_roles é `id`, não
-// `user_id` — sem isso um upsert sem conflito detectado vira um INSERT que
-// esbarra na constraint UNIQUE(user_id) se a linha já existir.
-async function ensureOwnerRoleAndInviteAccepted(userId: string, userEmail: string | undefined) {
-  await supabase.from('user_roles').upsert({ user_id: userId, role: 'admin' }, { onConflict: 'user_id' });
-  if (!userEmail) return;
-  await (supabase as any)
-    .from('invitations')
-    .update({ status: 'accepted' })
-    .eq('email', userEmail)
-    .eq('role', 'owner')
-    .eq('status', 'pending');
+// A escola é criada só no servidor (RPC create_school_from_invite): exige convite de dono pendente e faz escola,
+// vínculo do perfil, papel e aceite do convite numa transação só. O plano vem do convite.
+async function createSchoolFromInvite(name: string, segments: string[]) {
+  const { error } = await supabase.rpc('create_school_from_invite', { p_name: name, p_segments: segments });
+  if (error) throw error;
 }
 
 const schema = z.object({
@@ -65,37 +47,13 @@ export default function Onboarding() {
     setAutoCreating(true);
     (async () => {
       try {
-        // user_metadata pode ter sido gravado antes desta sprint, com o valor
-        // antigo 'fundamental' — normaliza pro schema novo (fundamental_1 +
-        // fundamental_2) antes de gravar, senão o CHECK constraint recusa.
-        const normalizedSegments = normalizeSegments(meta.pending_school_segments);
-        const { data: school, error: schoolError } = await (supabase as any)
-          .from('schools')
-          .insert({
-            name:            meta.pending_school_name,
-            segments:        normalizedSegments,
-            plan:            meta.pending_school_plan ?? 'starter',
-            owner_user_id:   user.id,
-          })
-          .select('id')
-          .single();
-        if (schoolError) throw schoolError;
+        // user_metadata antigo pode trazer o valor 'fundamental': normaliza antes de enviar.
+        await createSchoolFromInvite(meta.pending_school_name, normalizeSegments(meta.pending_school_segments));
 
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update({ school_id: school.id })
-          .eq('user_id', user.id);
-        if (profileError) throw profileError;
-
-        // Clear the metadata so this effect can never fire again for this user,
-        // and mark the corresponding invite accepted so it drops off the Master
-        // Admin pending list. Update (not delete) — the invitations DELETE policy
-        // only allows school-scoped rows, but owner invites have no school_id yet;
-        // the UPDATE policy already allows matching by the caller's own email.
+        // Limpa o metadado para o efeito não disparar de novo para esta conta.
         await supabase.auth.updateUser({
           data: { pending_school_name: null, pending_school_segments: null, pending_school_plan: null },
         });
-        await ensureOwnerRoleAndInviteAccepted(user.id, user.email);
 
         await refreshSchool();
         toast({ title: 'Escola criada!', description: `Bem-vindo ao ${meta.pending_school_name}` });
@@ -118,27 +76,7 @@ export default function Onboarding() {
     if (!user) return;
     setIsLoading(true);
     try {
-      const { data: school, error: schoolError } = await (supabase as any)
-        .from('schools')
-        .insert({
-          name:            data.name,
-          segments:        data.segments,
-          owner_user_id:   user.id,
-        })
-        .select('id')
-        .single();
-
-      if (schoolError) throw schoolError;
-
-      // Bind owner's profile to this school so all subsequent lookups use profiles.school_id
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({ school_id: school.id })
-        .eq('user_id', user.id);
-
-      if (profileError) throw profileError;
-
-      await ensureOwnerRoleAndInviteAccepted(user.id, user.email);
+      await createSchoolFromInvite(data.name, data.segments);
 
       await refreshSchool();
       toast({ title: 'Escola criada!', description: `Bem-vindo ao ${data.name}` });

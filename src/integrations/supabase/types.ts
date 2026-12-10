@@ -1451,6 +1451,10 @@ export type Database = {
         Args: { p_limit?: number; p_now?: string; p_only_emails?: string[] }
         Returns: Json
       }
+      create_school_from_invite: {
+        Args: { p_name: string; p_segments: string[] }
+        Returns: string
+      }
       ensure_notification_preferences: { Args: never; Returns: Json }
       generate_daily_notifications: {
         Args: { p_now?: string }

@@ -99,9 +99,9 @@ select pg_temp.rec('depois', 'B13 owner rebaixa a si mesmo com 2º admin present
 update public.user_roles set role = 'financial' where user_id = (select v from t_p where k='p_fin1');
 
 -- Fluxos legítimos
--- onboarding: o usuário cria a própria escola e liga o perfil a ela
-select pg_temp.rec('depois', 'R1 onboarding: cliente cria a própria escola',
-  pg_temp.run_w((select v from t_p where k='novo'),'aal1','insert into public.schools (name, segments, owner_user_id) values (''Escola Regressao'', array[''fundamental_1''], '''||(select v::text from t_p where k='novo')||''')'), '1');
+-- onboarding: desde 20261210120000 o cliente não insere em schools (R1 = BLOQ; ver criar_escola_matrix.sql)
+select pg_temp.rec('depois', 'R1 onboarding: cliente não cria escola direto',
+  pg_temp.run_w((select v from t_p where k='novo'),'aal1','insert into public.schools (name, segments, owner_user_id) values (''Escola Regressao'', array[''fundamental_1''], '''||(select v::text from t_p where k='novo')||''')'), 'BLOQ');
 insert into public.schools (name, segments, owner_user_id) values ('Escola Regressao', array['fundamental_1'], (select v from t_p where k='novo'));
 insert into t_p select 'nova_escola', id from public.schools where name = 'Escola Regressao';
 select pg_temp.rec('depois', 'R2 onboarding: perfil liga (de NULL) à escola da qual é owner',
