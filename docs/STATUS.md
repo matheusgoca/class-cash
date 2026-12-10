@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 154, 1585 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1651 testes).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -24,6 +24,12 @@
 - **#118** Despesas no padrão (sem migration): mês pelo vencimento, cartões Lançado no mês, Pagas, A pagar e Atrasadas, aviso das atrasadas de meses anteriores, abas Lista, Recorrentes e Categorias, maiores categorias do mês. Baseline: 1287 testes, eslint 204 (saiu o `ExpenseTable` antigo).
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
+
+## 10/12: sai o papel de professor do front, sem migration (PR aberta, aguardando revisão)
+
+- O app passa a conhecer só os papéis admin e financeiro; outro valor vale como "sem papel". `/alunos` e `/turmas`, o menu, a Equipe e a tela de Alunos seguem a mesma lista. O cadastro de professores não muda.
+- O diálogo "Remover acesso" da Equipe passa a dizer que a conta de login é excluída, sem volta, e que para voltar é preciso um novo convite.
+- **Fase 2 (banco), não iniciada.**
 
 ## 10/12: aviso de link inválido (#138), **em produção em 10/12**, sem migration
 

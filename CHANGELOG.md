@@ -1,5 +1,10 @@
 # Application Sync Changelog
 
+## Papéis: só Admin e Financeiro (2026-12-10)
+
+- O papel de professor sai das rotas, do menu, da Equipe e da tela de Alunos. O cadastro de professores não muda. Sem migration.
+- Equipe, diálogo "Remover acesso": o texto passa a dizer que a conta de login será excluída, que não dá para desfazer e que para voltar é preciso um novo convite.
+
 ## Relatórios em abas e novo formato de exportação (2026-12-09)
 
 - `/relatorios` passa a ter as abas Rentabilidade, Inadimplência e Mensalidades, com mês e turma globais na URL (PR 10a).

@@ -26,7 +26,7 @@ import SchoolEntry from "./pages/SchoolEntry";
 import DefinePassword from "./pages/DefinePassword";
 import { RootRoute } from "./components/RootRoute";
 import { HostGate, HostRouteWatcher } from "./components/HostGate";
-import { NotFoundRoute } from "./components/NotFoundRoute";
+import NotFound from "./pages/NotFound";
 import { DASHBOARD_ROLES } from "./lib/roleHome";
 import AdminSyncTuitions from "./pages/AdminSyncTuitions";
 import MasterAdmin from "./pages/MasterAdmin";
@@ -80,7 +80,7 @@ const App = () => (
                 <Route
                   path="/alunos"
                   element={
-                    <ProtectedRoute requireSchool allowedRoles={['admin', 'financial', 'teacher']}>
+                    <ProtectedRoute requireSchool allowedRoles={['admin', 'financial']}>
                       <Layout>
                         <Students />
                       </Layout>
@@ -100,7 +100,7 @@ const App = () => (
                 <Route
                   path="/turmas"
                   element={
-                    <ProtectedRoute requireSchool allowedRoles={['admin', 'financial', 'teacher']}>
+                    <ProtectedRoute requireSchool allowedRoles={['admin', 'financial']}>
                       <Layout>
                         <Classes />
                       </Layout>
@@ -257,7 +257,7 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route path="*" element={<NotFoundRoute />} />
+                <Route path="*" element={<NotFound />} />
               </Routes>
             </MfaGateProvider>
             </SchoolProvider>

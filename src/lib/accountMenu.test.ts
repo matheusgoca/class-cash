@@ -6,10 +6,9 @@ const u = (o: Partial<AccountMenuInput>): AccountMenuInput => ({
 });
 
 describe('showNotificationsItem', () => {
-  it('admin e financeiro veem; professor e sem papel não (D9)', () => {
+  it('admin e financeiro veem; sem papel não (D9)', () => {
     expect(showNotificationsItem(u({ role: 'admin' }))).toBe(true);
     expect(showNotificationsItem(u({ role: 'financial' }))).toBe(true);
-    expect(showNotificationsItem(u({ role: 'teacher' }))).toBe(false);
     expect(showNotificationsItem(u({ role: null }))).toBe(false);
   });
   it('master sem escola visualizada não vê', () => {

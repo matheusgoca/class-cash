@@ -77,9 +77,9 @@ const menuItems: MenuItem[] = [
     title: "Gestão",
     icon: School,
     items: [
-      { title: "Alunos",      url: "/alunos",      icon: Users,         roles: ['admin', 'financial', 'teacher'] },
+      { title: "Alunos",      url: "/alunos",      icon: Users,         roles: ['admin', 'financial'] },
       { title: "Professores", url: "/professores", icon: GraduationCap, roles: ['admin', 'financial'] },
-      { title: "Turmas",      url: "/turmas",      icon: BookOpen,      roles: ['admin', 'financial', 'teacher'] },
+      { title: "Turmas",      url: "/turmas",      icon: BookOpen,      roles: ['admin', 'financial'] },
     ],
   },
   {
@@ -110,7 +110,7 @@ export function AppSidebar() {
   const { signOut, profile } = useAuth();
   const { school } = useSchool();
   const { isMasterAdmin, viewingSchoolId } = useMasterAdmin();
-  const { role, hasRole } = useRole();
+  const { role, hasRole, roleResolved } = useRole();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
@@ -140,9 +140,9 @@ export function AppSidebar() {
     );
   };
 
-  // When role is null (owner not yet assigned a role), show all items.
-  // Real access control is enforced at the route level by ProtectedRoute.
-  const canSee = (roles?: AppRole[]) => !roles || !role || hasRole(...roles);
+  // Enquanto o papel carrega, mostra tudo (evita o menu piscar); o master vendo uma escola não depende de papel.
+  // Resolvido e sem papel: só a Conta. O controle de acesso de verdade é o ProtectedRoute.
+  const canSee = (roles?: AppRole[]) => !roles || !roleResolved || isMasterAdmin || hasRole(...roles);
 
   // Master admin without a viewing school: show only "Painel Master", hide school menu
   const masterWithoutSchool = isMasterAdmin && !viewingSchoolId;

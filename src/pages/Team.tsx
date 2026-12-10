@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { ROLE_BADGE_CLASS } from "@/lib/roleBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { parseRole } from "@/hooks/use-role";
 import { useSchool } from "@/contexts/SchoolContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,7 @@ interface Member {
   user_id: string;
   full_name: string;
   email: string;
-  role: string; // 'owner' for the school's owner, otherwise a real user_roles role
+  role: string; // "owner", um papel que o app conhece ou "" (sem papel)
   created_at: string;
 }
 
@@ -39,7 +40,6 @@ type ModalType = "invite" | "edit-role" | "remove" | null;
 const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
   financial: "Financeiro",
-  teacher: "Professor",
 };
 
 const roleBadge = (role: string) => {
@@ -47,8 +47,7 @@ const roleBadge = (role: string) => {
     case "owner":     return <Badge className={ROLE_BADGE_CLASS.owner}>Owner</Badge>;
     case "admin":     return <Badge className={ROLE_BADGE_CLASS.admin}>Admin</Badge>;
     case "financial": return <Badge className={ROLE_BADGE_CLASS.financial}>Financeiro</Badge>;
-    case "teacher":   return <Badge className={ROLE_BADGE_CLASS.teacher}>Professor</Badge>;
-    default:          return <Badge variant="secondary">{role}</Badge>;
+    default:          return <Badge variant="secondary">Sem papel</Badge>;
   }
 };
 
@@ -116,7 +115,7 @@ export default function Team() {
           user_id: p.user_id,
           full_name: p.full_name || "—",
           email: p.email,
-          role: p.user_id === ownerUserId ? "owner" : roleMap[p.user_id],
+          role: p.user_id === ownerUserId ? "owner" : parseRole(roleMap[p.user_id]) ?? "",
           created_at: p.created_at,
         }))
     );
@@ -495,7 +494,7 @@ export default function Team() {
             <p className="text-sm text-muted-foreground">
               Tem certeza que deseja remover o acesso de{" "}
               <span className="font-semibold text-foreground">{selectedMember.full_name}</span>?
-              A conta do usuário continuará existindo, mas ele perderá acesso à escola.
+              A conta de login dessa pessoa será excluída. Não dá para desfazer: para voltar, será preciso um novo convite.
             </p>
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" onClick={closeModal} disabled={submitting}>Cancelar</Button>

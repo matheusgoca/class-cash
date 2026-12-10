@@ -104,7 +104,7 @@ export interface Profile {
   user_id: string;
   full_name: string;
   email: string;
-  role: "admin" | "financial" | "teacher";
+  role: UserRole;
   created_at: string;
   updated_at: string;
 }
@@ -127,4 +127,4 @@ export interface FinancialHealth {
 }
 
 export type PaymentStatus = "pending" | "paid" | "overdue" | "cancelled";
-export type UserRole = "admin" | "financial" | "teacher";
+export type UserRole = "admin" | "financial";
