@@ -133,12 +133,12 @@ describe('StudentTable: excluir, inativar e reativar', () => {
     expect(screen.getByTestId('confirm-reactivate')).toBeTruthy();
   });
 
-  it('perfil sem permissão: só Editar', () => {
+  it('perfil sem permissão: nenhuma ação, nem Editar', () => {
     renderTable([withContract({ finance: 'atrasada', overdue: { count: 1, value: 1, oldestDue: '2026-12-01', days: 7 } })], { canManage: false });
     expect(screen.queryByRole('button', { name: /Mais ações/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Renegociar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Ver contrato/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Editar Ana' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Editar Ana' })).toBeNull();
   });
 
   it('ações com 44 px', () => {
@@ -190,7 +190,7 @@ describe('StudentTable: linha (ajustes 1 e 2 do PR 9a)', () => {
   });
 });
 
-describe('StudentTable: sem dado financeiro (professor)', () => {
+describe('StudentTable: sem dado financeiro', () => {
   it('sem as colunas Mensalidade e Situação financeira, e sem valores nem selos financeiros', () => {
     renderTable([withContract({ finance: 'atrasada', overdue: { count: 1, value: 1, oldestDue: '2026-12-01', days: 7 } })], { canManage: false, showFinance: false });
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['Aluno', 'Turma', 'Contato', 'Status', 'Ações']);

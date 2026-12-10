@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Bug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useMasterAdmin } from '@/contexts/MasterAdminContext';
 import { useRole } from '@/hooks/use-role';
 import { DebugReportSheet } from './DebugReportSheet';
 
 export function DebugReportButton() {
   const { hasRole } = useRole();
+  const { isMasterAdmin } = useMasterAdmin();
   const [open, setOpen] = useState(false);
 
-  if (!hasRole('admin', 'financial')) return null;
+  if (!isMasterAdmin && !hasRole('admin', 'financial')) return null;
 
   return (
     <>

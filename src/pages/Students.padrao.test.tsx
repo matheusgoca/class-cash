@@ -9,7 +9,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 const mocks = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   fail: false,
-  role: "admin" as "admin" | "financial" | "teacher",
+  role: "admin" as "admin" | "financial" | null,
+  master: false,
   resolved: true,
   /** Tabelas consultadas na carga, na ordem (para provar que o professor não toca em contratos e mensalidades). */
   queried: [] as string[],
@@ -21,7 +22,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.setConfig({ testTimeout: 15_000 });
 vi.mock("@/contexts/SchoolContext", () => ({ useSchool: () => ({ schoolId: "school-1", school: { plan: "pro" } }) }));
-vi.mock("@/hooks/use-role", () => ({ useRole: () => ({ role: mocks.role, isTeacher: mocks.role === "teacher", roleResolved: mocks.resolved }) }));
+vi.mock("@/hooks/use-role", () => ({ useRole: () => ({ role: mocks.role, roleResolved: mocks.resolved }) }));
+vi.mock("@/contexts/MasterAdminContext", () => ({ useMasterAdmin: () => ({ isMasterAdmin: mocks.master }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/tuitions/RenegotiationModal", () => ({
   RenegotiationModal: (props: Record<string, unknown>) => {
@@ -84,6 +86,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-08T15:00:00Z"));
   mocks.fail = false;
   mocks.role = "admin";
+  mocks.master = false;
   mocks.resolved = true;
   mocks.queried = [];
   mocks.failTable = "students";
@@ -240,9 +243,18 @@ describe("Alunos no padrão: ações", () => {
   });
 });
 
-describe("Alunos no padrão: perfil professor (sem dado financeiro)", () => {
+describe("Alunos no padrão: sem papel permitido (sem dado financeiro e sem edição)", () => {
   beforeEach(() => {
-    mocks.role = "teacher";
+    mocks.role = null;
+  });
+
+  it("master vendo uma escola, sem papel próprio, vê finanças e edita", async () => {
+    mocks.master = true;
+    open();
+    await screen.findByText("Aluno Atrasado");
+    expect(screen.getByText("Mensalidade média")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Editar Aluno Atrasado" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Novo aluno" }).length).toBe(1);
   });
 
   it("não vê cartão em R$, colunas financeiras nem chips financeiros", async () => {
@@ -270,13 +282,12 @@ describe("Alunos no padrão: perfil professor (sem dado financeiro)", () => {
     for (const t of ["contracts", "tuitions", "renegotiations", "service_charges", "student_services"]) expect(mocks.queried).not.toContain(t);
   });
 
-  it("continua com Editar; sem Ver contrato, Renegociar nem menu", async () => {
+  it("sem Novo aluno, Editar, Ver contrato, Renegociar nem menu", async () => {
     open();
     await screen.findByText("Aluno Atrasado");
-    expect(screen.queryByRole("button", { name: /^Renegociar / })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Ver contrato/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Mais ações/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Editar Aluno Atrasado" })).toBeTruthy();
+    for (const name of [/^Novo aluno/, /^Editar /, /^Renegociar /, /^Ver contrato/, /^Mais ações/]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 
   it("link antigo com filtro ou ordem financeira cai na lista normal (não vaza a ordem dos valores)", async () => {
@@ -290,16 +301,6 @@ describe("Alunos no padrão: perfil professor (sem dado financeiro)", () => {
     open();
     await new Promise((r) => setTimeout(r, 50));
     expect(mocks.queried).toEqual([]);
-  });
-
-  it("o formulário de edição não mostra o valor do contrato nem consulta contratos", async () => {
-    const user = userEvent.setup();
-    open();
-    await screen.findByText("Aluno Atrasado");
-    await user.click(screen.getByRole("button", { name: "Editar Aluno Atrasado" }));
-    await screen.findByRole("dialog");
-    expect(screen.queryByText(/Valor do contrato|Referência da turma/)).toBeNull();
-    expect(mocks.queried).not.toContain("contracts");
   });
 });
 
@@ -326,8 +327,8 @@ describe("Alunos no padrão: erro e vazio", () => {
     }
   });
 
-  it("professor: falha em alunos também mostra Não carregou", async () => {
-    mocks.role = "teacher";
+  it("sem papel permitido: falha em alunos também mostra Não carregou", async () => {
+    mocks.role = null;
     mocks.fail = true;
     open();
     expect(await screen.findByRole("button", { name: /Tentar de novo/ })).toBeTruthy();

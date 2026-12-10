@@ -4,9 +4,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
-// Destino por papel: o professor não tem Dashboard. Professor em /dashboard, em rota de financeiro e em rota inexistente
-// termina em /alunos, sem ciclo; admin e financeiro continuam entrando no Dashboard; enquanto o papel não resolve,
-// só o carregando (sem redirecionar nem montar a tela protegida).
+// Destino por papel: admin e financeiro entram no Dashboard; quem está sem papel fica em /seguranca, sem ciclo; enquanto
+// o papel não resolve, só o carregando (sem redirecionar nem montar a tela protegida). Papel desconhecido: papelDesconhecido.test.
 const auth = { user: { id: "u" } as unknown, loading: false };
 const master = { isMasterAdmin: false, viewingSchoolId: null as string | null };
 const roleState = { role: null as string | null, isOwner: false, roleLoading: false, roleResolved: true };
@@ -19,7 +18,7 @@ vi.mock("@/pages/Landing", () => ({ default: () => <div>LANDING</div> }));
 
 import ProtectedRoute from "./ProtectedRoute";
 import { RootRoute } from "./RootRoute";
-import { NotFoundRoute } from "./NotFoundRoute";
+import NotFound from "@/pages/NotFound";
 import { DASHBOARD_ROLES, deniedTo, homeFor } from "@/lib/roleHome";
 
 let hops: string[] = [];
@@ -29,7 +28,6 @@ function Where() {
   return <output data-testid="path">{l.pathname}</output>;
 }
 const FIN = ["admin", "financial"] as never;
-const ALL = ["admin", "financial", "teacher"] as never;
 const tree = (path: string) => (
     <MemoryRouter initialEntries={[path]}>
       <Where />
@@ -38,9 +36,9 @@ const tree = (path: string) => (
         <Route path="/auth" element={<div>LOGIN</div>} />
         <Route path="/dashboard" element={<ProtectedRoute requireSchool allowedRoles={DASHBOARD_ROLES}><div>DASHBOARD</div></ProtectedRoute>} />
         <Route path="/contratos" element={<ProtectedRoute requireSchool allowedRoles={FIN}><div>CONTRATOS</div></ProtectedRoute>} />
-        <Route path="/alunos" element={<ProtectedRoute requireSchool allowedRoles={ALL}><div>ALUNOS</div></ProtectedRoute>} />
+        <Route path="/alunos" element={<ProtectedRoute requireSchool allowedRoles={FIN}><div>ALUNOS</div></ProtectedRoute>} />
         <Route path="/seguranca" element={<ProtectedRoute><div>SEGURANCA</div></ProtectedRoute>} />
-        <Route path="*" element={<NotFoundRoute />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </MemoryRouter>
 );
@@ -56,19 +54,6 @@ beforeEach(() => {
   Object.assign(roleState, { role: null, isOwner: false, roleLoading: false, roleResolved: true });
 });
 afterEach(() => cleanup());
-
-describe("professor: nunca chega ao Dashboard e nunca entra em ciclo", () => {
-  beforeEach(() => { roleState.role = "teacher"; });
-
-  it.each(["/dashboard", "/contratos", "/rota-que-nao-existe", "/"])("%s termina em /alunos", (from) => {
-    open(from);
-    expect(path()).toBe("/alunos");
-    expect(screen.getByText("ALUNOS")).toBeTruthy();
-    expect(screen.queryByText("DASHBOARD")).toBeNull();
-    expect(screen.queryByText("CONTRATOS")).toBeNull();
-    expect(hops.length).toBeLessThanOrEqual(3);
-  });
-});
 
 describe("admin e financeiro continuam entrando no Dashboard", () => {
   it.each(["admin", "financial"])("%s em /dashboard e na raiz", (role) => {
@@ -115,24 +100,9 @@ describe("papel ainda não resolvido: só carregando", () => {
     for (const t of ["DASHBOARD", "CONTRATOS", "ALUNOS"]) expect(screen.queryByText(t)).toBeNull();
   });
 
-  it("a raiz e a rota inexistente esperam sem redirecionar nem mostrar o 404", () => {
+  it("a raiz espera sem redirecionar", () => {
     open("/");
     expect(path()).toBe("/");
-    cleanup();
-    open("/nada-aqui");
-    expect(path()).toBe("/nada-aqui");
-    expect(screen.queryByText("404")).toBeNull();
-  });
-
-  it("depois de resolver, o professor segue para /alunos (sem ter visto o Dashboard)", () => {
-    const view = open("/dashboard");
-    expect(path()).toBe("/dashboard");
-    expect(screen.queryByText("DASHBOARD")).toBeNull();
-    Object.assign(roleState, { role: "teacher", roleResolved: true });
-    view.rerender(tree("/dashboard"));
-    expect(path()).toBe("/alunos");
-    expect(screen.queryByText("DASHBOARD")).toBeNull();
-    expect(screen.getByText("ALUNOS")).toBeTruthy();
   });
 });
 
@@ -158,19 +128,20 @@ describe("outros casos", () => {
 });
 
 describe("regra de destino e a tabela de rotas do app", () => {
-  it("homeFor e deniedTo nunca mandam o professor ao Dashboard", () => {
-    expect(homeFor("teacher", false)).toBe("/alunos");
-    expect(deniedTo("teacher")).toBe("/alunos");
+  it("homeFor e deniedTo: sem papel vai para /seguranca; admin e financeiro, para o Dashboard", () => {
+    expect(homeFor(null, false)).toBe("/seguranca");
+    expect(deniedTo(null)).toBe("/seguranca");
+    expect(deniedTo("financial")).toBe("/dashboard");
     expect(homeFor("admin", false)).toBe("/dashboard");
     expect(homeFor("financial", false)).toBe("/dashboard");
     expect(homeFor(null, true)).toBe("/master");
     expect(DASHBOARD_ROLES).toEqual(["admin", "financial"]);
   });
 
-  it("App.tsx: /dashboard só para DASHBOARD_ROLES e rota inexistente pelo NotFoundRoute", () => {
+  it("App.tsx: /dashboard só para DASHBOARD_ROLES e rota inexistente no 404", () => {
     const app = readFileSync("src/App.tsx", "utf-8");
     expect(app).toMatch(/path="\/dashboard"\s+element=\{\s*<ProtectedRoute requireSchool allowedRoles=\{DASHBOARD_ROLES\}>/);
-    expect(app).toContain('<Route path="*" element={<NotFoundRoute />} />');
+    expect(app).toContain('<Route path="*" element={<NotFound />} />');
   });
 
   it("o menu esconde o Dashboard de quem não está em DASHBOARD_ROLES", () => {

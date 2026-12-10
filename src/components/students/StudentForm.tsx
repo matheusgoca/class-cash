@@ -41,7 +41,7 @@ interface StudentFormProps {
   onCancel: () => void;
   classes: any[];
   isLoading?: boolean;
-  /** false (professor): sem o valor do contrato nem os serviços cobrados, e sem consultar contratos. */
+  /** false (sem permissão): sem o valor do contrato nem os serviços cobrados, e sem consultar contratos. */
   showFinance?: boolean;
 }
 

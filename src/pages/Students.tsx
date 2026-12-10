@@ -12,6 +12,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useSchool } from '@/contexts/SchoolContext';
 import { useRole } from '@/hooks/use-role';
+import { useMasterAdmin } from '@/contexts/MasterAdminContext';
 import { useUrlListState } from '@/hooks/use-url-list-state';
 import { PageHeader } from '@/components/base/PageHeader';
 import { KpiCard } from '@/components/base/KpiCard';
@@ -44,12 +45,15 @@ type RawRecord = RawStudent & Record<string, unknown>;
 
 const Students = () => {
   const { schoolId, school } = useSchool();
-  const { isTeacher, roleResolved } = useRole();
+  const { role, roleResolved } = useRole();
+  const { isMasterAdmin } = useMasterAdmin();
   const { toast } = useToast();
   const navigate = useNavigate();
-  // Professor não vê dado financeiro de aluno (regra decidida no PR 9a): nem cartões em R$, nem colunas, nem chips, e a tela
-  // nem consulta contratos e mensalidades. A carga espera o papel resolver: `role` nulo no começo é "ainda não sei", não "sem papel".
-  const showFinance = !isTeacher;
+  // Finanças e edição só para quem está na lista: admin (inclui o dono), financeiro e o master vendo a escola. Os demais não
+  // veem cartões em R$, colunas nem chips financeiros, a tela nem consulta contratos e mensalidades, e não há como editar.
+  // A carga espera o papel resolver: `role` nulo no começo é "ainda não sei", não "sem papel".
+  const canManage = isMasterAdmin || role === 'admin' || role === 'financial';
+  const showFinance = canManage;
   const list = useUrlListState({ filterKeys: FILTER_KEYS });
   const visibleChips = showFinance ? CHIPS : CHIPS.filter((c) => !FINANCE_CHIPS.includes(c.value));
   const parsedChip = parseChip(list.filters.situacao);
@@ -180,7 +184,7 @@ const Students = () => {
   const cards = studentCards(rows);
   const counts = chipCounts(rows);
   const filtered = listRows(rows, chip, search, classFilter);
-  // Ordenar por coluna financeira revelaria a ordem dos valores: para o professor essas colunas nem existem.
+  // Ordenar por coluna financeira revelaria a ordem dos valores: sem permissão essas colunas nem existem.
   const columns = Object.entries(SORT_VALUES).filter(([key]) => showFinance || !FINANCE_SORT_KEYS.includes(key)).map(([key, sortValue]) => ({ key, sortValue }));
   const sort = list.sort && columns.some((c) => c.key === list.sort!.column) ? list.sort : null;
   const ordered = sort ? sortRows(filtered, columns, sort) : defaultOrder(filtered, showFinance);
@@ -188,7 +192,6 @@ const Students = () => {
   const hasFilters = Boolean(list.filters.situacao || search || classFilter);
   const pick = (value: string) => () => list.setFilters({ situacao: value === DEFAULT_CHIP ? '' : value });
   const kpi = { error: failed, loading: !ready && !failed };
-  const canManage = !isTeacher;
 
   const newButton = (
     <Button className="h-11 gap-2" onClick={() => openForm(null)}>
@@ -198,7 +201,7 @@ const Students = () => {
   );
 
   const emptyMessage = rows.length === 0
-    ? 'Nenhum aluno cadastrado ainda. Use "Novo aluno" para começar.'
+    ? canManage ? 'Nenhum aluno cadastrado ainda. Use "Novo aluno" para começar.' : 'Nenhum aluno cadastrado ainda.'
     : search || classFilter
       ? 'Nenhum aluno com esses filtros.'
       : { ativos: 'Nenhum aluno ativo.', 'em-atraso': 'Nenhum aluno ativo com mensalidade em atraso.', bolsa: 'Nenhum aluno ativo com bolsa 100%.',
@@ -206,7 +209,7 @@ const Students = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Alunos" description={showFinance ? "Cadastro, situação financeira e contrato de cada aluno" : "Cadastro e turma de cada aluno"} actions={newButton} />
+      <PageHeader title="Alunos" description={showFinance ? "Cadastro, situação financeira e contrato de cada aluno" : "Cadastro e turma de cada aluno"} actions={canManage ? newButton : undefined} />
 
       {isOverPlanLimit(school?.plan, 'students', raw.length) && (
         <PlanLimitBanner message={`Você atingiu o limite de ${STARTER_LIMITS.students} alunos do plano Starter.`} />
@@ -265,7 +268,7 @@ const Students = () => {
             onDelete={(r) => act(deleteStudentSafely, r, { success: 'Aluno excluído.', failTitle: 'Aluno não excluído' })}
             sort={sort} onSortChange={list.setSort} loading={!ready} emptyMessage={emptyMessage} />
           {ready && <Pager page={page.page} total={ordered.length} onPageChange={list.setPage} />}
-          {ready && rows.length === 0 && <div className="flex justify-center">{newButton}</div>}
+          {canManage && ready && rows.length === 0 && <div className="flex justify-center">{newButton}</div>}
         </>
       )}
 

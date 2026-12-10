@@ -32,9 +32,9 @@ type Confirm = { kind: 'inactivate' | 'reactivate' | 'delete'; row: StudentRow }
 interface Props {
   rows: StudentRow[];
   today: string;
-  /** Perfil que pode inativar, excluir, renegociar e abrir Contratos (owner, admin, financeiro). */
+  /** Perfil que pode editar, inativar, excluir, renegociar e abrir Contratos (owner, admin, financeiro, master). */
   canManage: boolean;
-  /** false (professor): sem as colunas Mensalidade e Situação financeira. */
+  /** false (sem permissão): sem as colunas Mensalidade e Situação financeira. */
   showFinance?: boolean;
   /** Contrato vigente ou agendado: o aviso do Inativar. */
   hasOpenContract: (row: StudentRow) => boolean;
@@ -144,9 +144,11 @@ export function StudentTable({
               Renegociar
             </Button>
           )}
-          <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Editar ${r.name}`} onClick={() => onEdit(r)}>
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-          </Button>
+          {canManage && (
+            <Button type="button" variant="ghost" className="h-11 w-11 p-0" aria-label={`Editar ${r.name}`} onClick={() => onEdit(r)}>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
           {canManage && (
             <DropdownMenu open={menuFor === r.id} onOpenChange={(open) => setMenuFor(open ? r.id : null)}>
               <DropdownMenuTrigger asChild>
