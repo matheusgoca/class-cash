@@ -4,6 +4,7 @@ import { logRequest, makeReply } from "../_shared/inviteGuard.ts";
 import { decideSend, normalizeEmail, sameScope, sendThenRecord, type InviteScope } from "../_shared/inviteFlow.ts";
 import { findAccount, pendingInvites } from "../_shared/inviteStore.ts";
 import { sendInviteEmail } from "../_shared/inviteSend.ts";
+import { jwtAal, needsSecondFactor, SECOND_FACTOR_MESSAGE } from "../_shared/secondFactor.ts";
 
 // Só a origem real do app — nunca "*". Cada função já valida o Bearer token
 // internamente, mas CORS aberto facilita phishing/cópia do endpoint por site
@@ -66,6 +67,9 @@ serve(async (req) => {
 
     if (!profile?.is_master_admin) {
       return reply({ error: "Apenas master admin pode convidar donos de escola" }, 403);
+    }
+    if (needsSecondFactor({ callerIsMaster: true, schoolRequires2fa: false, callerAal: jwtAal(token) })) {
+      return reply({ error: "mfa_required", message: SECOND_FACTOR_MESSAGE }, 403);
     }
 
     const scope: InviteScope = { kind: "owner" };

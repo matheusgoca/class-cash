@@ -36,9 +36,9 @@ describe("authorizeRemoval", () => {
     expect(status(withIn({ target: { schoolId: B, isMaster: false, isAdminRole: false }, school: { ownerUserId: "owner-b", require2fa: false } }))).toBe(403);
   });
 
-  it("alvo sem escola: só o master", () => {
+  it("alvo sem escola: só o master (com o segundo fator)", () => {
     expect(status(withIn({ target: { schoolId: null, isMaster: false, isAdminRole: false }, school: null }))).toBe(403);
-    expect(status(withIn({ target: { schoolId: null, isMaster: false, isAdminRole: false }, school: null, caller: { isMaster: true, schoolId: null, isAdminRole: false } }))).toBe(200);
+    expect(status(withIn({ target: { schoolId: null, isMaster: false, isAdminRole: false }, school: null, callerAal: "aal2", caller: { isMaster: true, schoolId: null, isAdminRole: false } }))).toBe(200);
   });
 
   it("alvo master: negado para admin, owner e até para outro master", () => {
@@ -73,9 +73,12 @@ describe("authorizeRemoval", () => {
     expect(status(withIn({ ...req, callerAal: "aal2" }))).toBe(200);
   });
 
-  it("master remove membro de qualquer escola, sem exigir aal2 da escola", () => {
-    const r = authorizeRemoval(withIn({ caller: { isMaster: true, schoolId: null, isAdminRole: false }, school: { ownerUserId: "owner-1", require2fa: true } }));
-    expect(r).toEqual({ ok: true, actorRole: "master" });
+  it("master remove membro de qualquer escola, mas só com o segundo fator", () => {
+    for (const require2fa of [true, false]) {
+      const input = withIn({ caller: { isMaster: true, schoolId: null, isAdminRole: false }, school: { ownerUserId: "owner-1", require2fa } });
+      expect(status({ ...input, callerAal: "aal1" })).toBe(403);
+      expect(authorizeRemoval({ ...input, callerAal: "aal2" })).toEqual({ ok: true, actorRole: "master" });
+    }
   });
 
   it("mensagens claras em português", () => {

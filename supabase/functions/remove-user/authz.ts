@@ -2,6 +2,8 @@
 // testada no Vitest. A função só busca os dados e delega para cá. A escola considerada é SEMPRE a do perfil do
 // alvo (nunca um school_id vindo do cliente).
 
+import { needsSecondFactor, SECOND_FACTOR_MESSAGE } from "../_shared/secondFactor.ts";
+
 export interface RemovalInput {
   callerId: string;
   targetId: string;
@@ -34,7 +36,12 @@ export function authorizeRemoval(i: RemovalInput): RemovalResult {
     return deny(403, "O owner da escola não pode ser removido.");
   }
 
-  if (i.caller.isMaster) return { ok: true, actorRole: "master" };
+  if (i.caller.isMaster) {
+    if (needsSecondFactor({ callerIsMaster: true, schoolRequires2fa: false, callerAal: i.callerAal })) {
+      return deny(403, SECOND_FACTOR_MESSAGE);
+    }
+    return { ok: true, actorRole: "master" };
+  }
 
   if (!i.target.schoolId || i.caller.schoolId !== i.target.schoolId) {
     return deny(403, "Apenas admins da escola podem remover membros.");
@@ -45,8 +52,8 @@ export function authorizeRemoval(i: RemovalInput): RemovalResult {
   }
 
   // Escola que exige 2FA: quem chama precisa ter provado o segundo fator na sessão atual.
-  if (i.school?.require2fa && i.callerAal !== "aal2") {
-    return deny(403, "Confirme o seu 2FA para executar esta ação.");
+  if (needsSecondFactor({ callerIsMaster: false, schoolRequires2fa: !!i.school?.require2fa, callerAal: i.callerAal })) {
+    return deny(403, SECOND_FACTOR_MESSAGE);
   }
 
   if (i.target.isAdminRole && i.otherAdmins < 1) {
