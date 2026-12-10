@@ -7,10 +7,9 @@ import { formatCurrency } from "@/lib/calculations";
 import { dueOrPaidBetween } from "@/lib/financialBalance";
 import {
   computeDelinquency,
+  delinquencyPeriod,
   formatDelinquencyRate,
-  monthWindow,
-  rollingMonthsWindow,
-  ROLLING_DELINQUENCY_MONTHS,
+  type DelinquencyPeriod,
   type DelinquencyResult,
 } from "@/lib/delinquency";
 import { todaySaoPaulo } from "@/lib/dateUtils";
@@ -48,8 +47,8 @@ interface Loaded {
   hasData: boolean;
   current: MonthValues;
   previous: MonthValues;
-  delinquencyMonth: DelinquencyResult;
-  delinquency3m: DelinquencyResult;
+  delinquency: DelinquencyResult;
+  period: DelinquencyPeriod;
   base: SchoolBase;
 }
 
@@ -141,11 +140,11 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
   const { year, month } = parseMonthKey(selectedMonth);
   const prev = parseMonthKey(shiftMonth(selectedMonth, -1));
   const today = todaySaoPaulo();
-  // Mensalidades: M−2..M (a inadimplência de 3 meses precisa da janela inteira); serviços e despesas: M−1..M.
+  // Mensalidades: do início da janela da inadimplência até M; serviços e despesas: M−1..M.
   // Só linhas com vencimento OU pagamento na janela, filtradas no servidor e paginadas (fetchAllRows).
-  const first = parseMonthKey(shiftMonth(selectedMonth, -(ROLLING_DELINQUENCY_MONTHS - 1)));
+  const period = delinquencyPeriod(selectedMonth, today);
   const end = monthBounds(year, month).end;
-  const tuitionWindow = dueOrPaidBetween(monthBounds(first.year, first.month).start, end);
+  const tuitionWindow = dueOrPaidBetween(period.start, end);
   const moneyWindow = dueOrPaidBetween(monthBounds(prev.year, prev.month).start, end);
   // Os tipos gerados do Supabase estão desatualizados em relação ao schema real (ver CLAUDE.md).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -211,15 +210,15 @@ async function load(schoolId: string, selectedMonth: string): Promise<Loaded> {
     previous: computeMonthValues({ ...money, monthlySalaries: payrollOf(payrollWindow, prevKey), year: prev.year, month: prev.month }),
     // Definição única (delinquency.ts): vencido e não pago ÷ vencido, data de hoje em São Paulo, sem canceladas e sem
     // bolsa 100%. Sem nada vencido: "Sem histórico de cobrança".
-    delinquencyMonth: computeDelinquency(activeTuitions, monthWindow(year, month), today),
-    delinquency3m: computeDelinquency(activeTuitions, rollingMonthsWindow(year, month, ROLLING_DELINQUENCY_MONTHS), today),
+    delinquency: computeDelinquency(activeTuitions, period, today),
+    period,
     base,
   };
 }
 
-function MetricCard({ title, value, children, testId }: { title: string; value: ReactNode; children?: ReactNode; testId?: string }) {
+function MetricCard({ title, value, children, testId, cardTestId }: { title: string; value: ReactNode; children?: ReactNode; testId?: string; cardTestId?: string }) {
   return (
-    <Card>
+    <Card data-testid={cardTestId}>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
       </CardHeader>
@@ -283,13 +282,14 @@ function MonthValuesView({ month, kind, data }: { month: string; kind: MonthKind
           )}
         </MetricCard>
 
-        <MetricCard title="Inadimplência do mês" value={formatDelinquencyRate(data.delinquencyMonth.rate)} testId="monthly-delinquency">
+        <MetricCard title="Inadimplência 3 meses" value={formatDelinquencyRate(data.delinquency.rate)} testId="delinquency-rate" cardTestId="delinquency-card">
           <p>
-            {data.delinquencyMonth.rate === null
-              ? "Nenhuma mensalidade vencida no mês"
-              : `${formatCurrency(data.delinquencyMonth.overdue)} em atraso`}
+            {data.delinquency.rate === null
+              ? "Nenhuma mensalidade vencida no período"
+              : `${formatCurrency(data.delinquency.overdue)} não pago de ${formatCurrency(data.delinquency.dued)} vencido`}
           </p>
-          {!closed && <p data-testid="delinquency-3m">Em 3 meses: {formatDelinquencyRate(data.delinquency3m.rate)}</p>}
+          <p>Período: {data.period.label}</p>
+          {!data.period.selectedClosed && <p>Mês em andamento fora da taxa. Atraso de hoje em Em atraso.</p>}
         </MetricCard>
 
         <MetricCard title="Despesas do mês" value={formatCurrency(cur.salaries + expensesShown)} testId="expenses-month">

@@ -1,11 +1,10 @@
-// Inadimplência por turma: a MESMA busca e a MESMA conta para o Dashboard e para a tela Turmas (delinquency.ts, 3 meses móveis
-// terminando no mês pedido; "hoje" em São Paulo). Devolve a taxa por turma; sem nada vencido na janela = null.
+// Inadimplência por turma: a MESMA busca e a MESMA conta para o Dashboard, a tela Turmas e a Rentabilidade (delinquency.ts,
+// janela de delinquencyPeriod; "hoje" em São Paulo). Devolve a taxa por turma; sem nada vencido na janela = null.
 import { fetchAllRows } from "./fetchAllRows";
 import {
   computeDelinquencyBy,
   delinquencyServerRange,
-  rollingMonthsWindow,
-  ROLLING_DELINQUENCY_MONTHS,
+  delinquencyPeriod,
 } from "./delinquency";
 import { todaySaoPaulo } from "./dateUtils";
 
@@ -21,7 +20,7 @@ interface TuitionWithClass {
 /** `month` é 0-indexado (como no restante do card). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function fetchClassDelinquencyRates(db: any, schoolId: string, year: number, month: number, today = todaySaoPaulo()): Promise<Record<string, number | null>> {
-  const window = rollingMonthsWindow(year, month, ROLLING_DELINQUENCY_MONTHS);
+  const window = delinquencyPeriod(`${year}-${String(month + 1).padStart(2, "0")}`, today);
   const range = delinquencyServerRange(window, today);
   if (!range) return {};
   // Só baixa o que pode ter vencido na janela (vencimento até ontem); a conta é a de delinquency.ts.

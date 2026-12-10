@@ -398,7 +398,7 @@ describe("modal de detalhes", () => {
     expect(details).toContain("Recebida no mêsR$ 650,00");
     expect(details).toContain("Potencial da turma (turma cheia)R$ 2.400,00");
     expect(details).toContain("Potencial das vagas ociosasR$ 1.200,00 · 50%");
-    expect(details).toContain("Inadimplência (3 meses)0,0%");
+    expect(details).toContain("Inadimplência (3 meses, ago–out)0,0%");
     expect(d.getByTestId("details-without-contract").textContent).toContain("1 aluno sem contrato ativo");
     expect(d.getByRole("link", { name: "Ver relatório da turma" }).getAttribute("href")).toBe("/relatorios?turma=A");
 
@@ -418,7 +418,7 @@ describe("modal de detalhes", () => {
     renderCards();
     await user.click(await cardOf());
     const d = within(await screen.findByRole("dialog"));
-    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses)Sem histórico de cobrança");
+    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses, ago–out)Sem histórico de cobrança");
   });
 
   it("inadimplência no modal = valor da etiqueta; sem alunos sem contrato, a linha some", async () => {
@@ -427,7 +427,7 @@ describe("modal de detalhes", () => {
     renderCards();
     await user.click(await cardOf());
     const d = within(await screen.findByRole("dialog"));
-    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses)24,7%");
+    expect(norm(d.getByTestId("class-details").textContent)).toContain("Inadimplência (3 meses, ago–out)24,7%");
     expect(d.queryByTestId("details-without-contract")).toBeNull();
   });
 

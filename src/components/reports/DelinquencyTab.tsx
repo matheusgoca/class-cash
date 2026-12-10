@@ -102,7 +102,7 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
 
       <KpiGrid columns={4} stacked>
         <KpiCard loading={loading} label={`Inadimplência ${ROLLING_DELINQUENCY_MONTHS} meses`} value={report ? formatDelinquencyRate(report.rolling.rate) : ""}
-          hint={report && report.rolling.rate !== null ? `${formatMoney(report.rolling.overdue)} de ${formatMoney(report.rolling.dued)}` : undefined} accent={HEALTH_ACCENT[statusOfRate(report?.rolling.rate ?? null)]} higherIsBetter={false} />
+          hint={report ? (report.rolling.rate !== null ? `${formatMoney(report.rolling.overdue)} de ${formatMoney(report.rolling.dued)} · ${report.period.label}` : report.period.label) : undefined} accent={HEALTH_ACCENT[statusOfRate(report?.rolling.rate ?? null)]} higherIsBetter={false} />
         <KpiCard loading={loading} label="Em atraso hoje" value={report ? formatMoney(report.late.value) : ""}
           hint={report ? `${formatInteger(report.late.tuitions)} ${report.late.tuitions === 1 ? "mensalidade" : "mensalidades"} · ${formatInteger(report.late.students)} ${report.late.students === 1 ? "aluno" : "alunos"}` : undefined} accent="atraso" />
         <KpiCard loading={loading} label="Maior atraso" value={longest ? `${formatInteger(longest.oldestDays)} ${longest.oldestDays === 1 ? "dia" : "dias"}` : "Nenhum"}
@@ -122,8 +122,8 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
       {!loading && <Pager page={paged.page} total={paged.total} onPageChange={onPageChange} />}
 
       <p className="text-xs text-muted-foreground">
-        Inadimplência: valor vencido e não pago ÷ valor vencido, nos {ROLLING_DELINQUENCY_MONTHS} meses até o mês escolhido, sem canceladas e sem bolsa 100%. Sem nada
-        vencido na janela aparece "Sem histórico", nunca 0%. "Em atraso hoje" e "Maior atraso" contam todo o vencido, de qualquer mês, e não mudam com o mês escolhido.
+        Inadimplência: valor vencido e não pago ÷ valor vencido, nos {ROLLING_DELINQUENCY_MONTHS} últimos meses fechados até o mês escolhido{report ? ` (${report.period.label})` : ""}, sem
+        canceladas e sem bolsa 100%. Mês em andamento ou futuro fica fora. Sem nada vencido na janela aparece "Sem histórico", nunca 0%. "Em atraso hoje" e "Maior atraso" contam todo o vencido, de qualquer mês, e não mudam com o mês escolhido.
       </p>
     </div>
   );

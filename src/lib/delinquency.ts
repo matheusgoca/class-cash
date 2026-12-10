@@ -1,5 +1,6 @@
-// Inadimplência: definição ÚNICA do produto (fase 2b, 30/11/2026). Usada pelo Dashboard (mês do seletor), pelo card
-// "Saúde das Turmas" e pela aba de Inadimplência dos Relatórios (3 meses móveis terminando no mês do seletor).
+// Inadimplência: definição ÚNICA do produto (fase 2b, 30/11/2026; janela revista em 12/2026). Usada pelo cartão do
+// Dashboard, por "Saúde das Turmas", pela tela Turmas e pelos Relatórios. A janela é SEMPRE a de delinquencyPeriod():
+// os 3 últimos meses fechados até o mês escolhido (mês em andamento ou futuro fica fora da taxa).
 //
 //   taxa = valor vencido e não pago ÷ valor vencido (pago + não pago)
 //
@@ -43,13 +44,36 @@ export function monthWindow(year: number, month: number): DateWindow {
   return { start: toDateStr(new Date(year, month, 1)), end: toDateStr(new Date(year, month + 1, 0)) };
 }
 
-/** `months` meses corridos terminando no mês informado (inclusive). */
-export function rollingMonthsWindow(year: number, month: number, months: number): DateWindow {
-  return { start: toDateStr(new Date(year, month - (months - 1), 1)), end: toDateStr(new Date(year, month + 1, 0)) };
+/** Quantos meses fechados a taxa considera. */
+export const ROLLING_DELINQUENCY_MONTHS = 3;
+
+export interface DelinquencyPeriod extends DateWindow {
+  /** "set–nov"; com o ano quando a janela cruza a virada: "nov/2026–jan/2027". */
+  label: string;
+  /** false = o mês escolhido está em andamento (ou é futuro) e por isso fica fora da taxa. */
+  selectedClosed: boolean;
 }
 
-/** Janela padrão do card e dos Relatórios. */
-export const ROLLING_DELINQUENCY_MONTHS = 3;
+const SHORT_MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/**
+ * ÚNICA janela da inadimplência. `month` = 'YYYY-MM' escolhido; `today` = 'YYYY-MM-DD' de São Paulo.
+ * Mês fechado: a janela termina nele. Mês em andamento ou futuro: termina no último mês fechado.
+ */
+export function delinquencyPeriod(month: string, today: string = todaySaoPaulo()): DelinquencyPeriod {
+  const selectedClosed = month < today.slice(0, 7);
+  const [year, number] = (selectedClosed ? month : today.slice(0, 7)).split("-").map(Number);
+  const last = new Date(year, number - (selectedClosed ? 1 : 2), 1);
+  const first = new Date(last.getFullYear(), last.getMonth() - (ROLLING_DELINQUENCY_MONTHS - 1), 1);
+  const sameYear = first.getFullYear() === last.getFullYear();
+  const name = (d: Date) => SHORT_MONTHS[d.getMonth()] + (sameYear ? "" : `/${d.getFullYear()}`);
+  return {
+    start: toDateStr(first),
+    end: toDateStr(new Date(last.getFullYear(), last.getMonth() + 1, 0)),
+    label: `${name(first)}–${name(last)}`,
+    selectedClosed,
+  };
+}
 
 /**
  * Faixa de due_date que o servidor precisa devolver: do início da janela até ontem (só o que já pode ter vencido).

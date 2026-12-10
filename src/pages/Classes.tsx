@@ -27,7 +27,7 @@ import { HEALTH_VIEW } from '@/lib/classHealthView';
 import { deleteClassSafely } from '@/lib/classDeletion';
 import { currentMonthSaoPaulo } from '@/lib/dateUtils';
 import { formatDecimal, formatInteger, formatMonthLong } from '@/lib/format';
-import { ROLLING_DELINQUENCY_MONTHS } from '@/lib/delinquency';
+import { delinquencyPeriod, ROLLING_DELINQUENCY_MONTHS } from '@/lib/delinquency';
 import { isOverPlanLimit, STARTER_LIMITS } from '@/lib/planLimits';
 import {
   FILTER_KEYS, NO_CAPACITY_FILTER, SORT_VALUES, buildClassRows, classCards, classChips, defaultOrder, listRows, parseStatusFilter,
@@ -185,7 +185,7 @@ const Classes = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Turmas" description={`Turmas, professores e saúde · referência: ${monthLabel} · inadimplência em ${ROLLING_DELINQUENCY_MONTHS} meses`} actions={newButton} />
+      <PageHeader title="Turmas" description={`Turmas, professores e saúde · referência: ${monthLabel} · inadimplência: ${ROLLING_DELINQUENCY_MONTHS} últimos meses fechados (${delinquencyPeriod(month).label})`} actions={newButton} />
 
       {failed && <LoadError onRetry={() => { setStatus('loading'); load(); }} message="Não carregou a lista de turmas. Verifique a conexão e tente de novo." />}
 

@@ -11,7 +11,7 @@ import { HEALTH_VIEW } from "@/lib/classHealthView";
 import { StatusBadge } from "@/components/base/StatusBadge";
 import { FilterChips } from "@/components/base/FilterChips";
 import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
-import { formatDelinquencyRate, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
+import { delinquencyPeriod, formatDelinquencyRate, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
@@ -242,7 +242,7 @@ function ClassHealthDetails({
                 : `${formatCurrency(health.potentialRevenue)} · ${pctBR(health.potentialPct ?? 0)}`
             }
           />
-          <DetailRow label={`Inadimplência (${ROLLING_DELINQUENCY_MONTHS} meses)`} value={formatDelinquencyRate(health.defaultRate)} />
+          <DetailRow label={`Inadimplência (${ROLLING_DELINQUENCY_MONTHS} meses, ${delinquencyPeriod(selectedMonth).label})`} value={formatDelinquencyRate(health.defaultRate)} />
           {health.studentsWithoutContract > 0 && (
             <div className="py-2 text-sm font-medium" data-testid="details-without-contract">
               <dt className="sr-only">Contratos</dt>
@@ -495,8 +495,8 @@ function ClassHealthGrid({ classes, selectedMonth, openClassId, onDetailsClosed 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground" data-testid="class-health-summary">
-        Da mais crítica para a melhor · {classes.length} {classes.length === 1 ? "turma" : "turmas"} · inadimplência em{" "}
-        {ROLLING_DELINQUENCY_MONTHS} meses
+        Da mais crítica para a melhor · {classes.length} {classes.length === 1 ? "turma" : "turmas"} · inadimplência:{" "}
+        {ROLLING_DELINQUENCY_MONTHS} últimos meses fechados até o mês escolhido ({delinquencyPeriod(selectedMonth).label})
       </p>
       <FilterChips
         label="Filtrar turmas por status"
