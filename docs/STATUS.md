@@ -1,6 +1,6 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-09 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 179, 1440 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 154, 1585 testes).
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).
@@ -46,7 +46,7 @@
 
 ## 09/12: PR 10b (aba Mensalidades como lista exportável), sem migration
 
-- **PR 10b (aberta, aguardando OK do PM):** a aba Mensalidades de `/relatorios` fica **só com a lista exportável**: saem os 4 cartões (Total/Pendentes/Pagos/Atrasados). Sem migration, RPC nova ou mudança de regra de negócio.
+- **PR 10b (mergeada em 10/12, #134, aprovada pelo PM; `test:dates` 17/17 com 1637 testes):** a aba Mensalidades de `/relatorios` fica **só com a lista exportável**: saem os 4 cartões (Total/Pendentes/Pagos/Atrasados). Sem migration, RPC nova ou mudança de regra de negócio.
   - **Lista:** Aluno, Turma, Vencimento, Valor base, Valor final, Status, Data de pagamento (`DataTable`, vira cartão abaixo de 640 px como todo o app). Valor final = `getTuitionValue`; Status = `tuitionStatusLabel` (cancelada é "Cancelada", nunca "Atrasada"). Filtros: mês global ou de/até, turma global e status (chips, `?status=`). Paginação `Pager` de 30; ordenação na URL (padrão: vencimento do mais novo ao mais antigo). Regras puras em `src/lib/tuitionReportList.ts`.
   - **Exportação (CSV e Excel)** pelo `exportFile.ts`, as mesmas 7 colunas da lista, TODAS as linhas do filtro (não só a página; a busca já é por período com `fetchAllRows`). Uma tabela por arquivo: o CSV não leva mais o resumo nem as tabelas de Despesas e Serviços (a exportação antiga trazia três tabelas no mesmo arquivo).
   - **Removido:** a exportação antiga, os cartões, `formatCurrency` e rótulos locais, `PaginationCompact` (sem uso) e a dependência `papaparse`.
