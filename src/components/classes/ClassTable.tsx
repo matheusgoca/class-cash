@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { StatusBadge } from '@/components/base/StatusBadge';
+import { HealthBadges } from '@/components/classes/HealthBadges';
 import { DataTable, type DataColumn } from '@/components/base/DataTable';
 import { defaultRateLevel, type ClassHealthStatus } from '@/lib/classHealth';
 import { HEALTH_VIEW } from '@/lib/classHealthView';
@@ -133,7 +133,7 @@ export function ClassTable({ rows, onEdit, onDelete, sort, onSortChange, loading
     },
     {
       key: 'saude', header: 'Saúde', card: 'status', sortValue: SORT_VALUES.saude, className: 'whitespace-nowrap',
-      cell: (r) => <StatusBadge tone={HEALTH_VIEW[r.status].tone}>{healthLabel(r.status)}</StatusBadge>,
+      cell: (r) => <HealthBadges status={r.status} oldOverdueStudents={r.oldOverdueStudents} label={healthLabel(r.status)} />,
     },
     {
       key: 'acoes', header: 'Ações', className: 'w-px whitespace-nowrap',

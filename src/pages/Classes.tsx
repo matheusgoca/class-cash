@@ -22,7 +22,8 @@ import { ClassTable } from '@/components/classes/ClassTable';
 import { PlanLimitBanner } from '@/components/PlanLimitBanner';
 import { getFriendlyErrorMessage } from '@/lib/friendlyError';
 import { type HealthEnrollment, type HealthStudent } from '@/lib/classHealth';
-import { fetchClassDelinquencyRates } from '@/lib/classHealthData';
+import { fetchClassDelinquencyRates, fetchClassOldOverdue } from '@/lib/classHealthData';
+import { OLD_OVERDUE_DAYS } from '@/lib/classHealth';
 import { HEALTH_VIEW } from '@/lib/classHealthView';
 import { deleteClassSafely } from '@/lib/classDeletion';
 import { currentMonthSaoPaulo } from '@/lib/dateUtils';
@@ -66,7 +67,7 @@ const Classes = () => {
     const id = ++request.current;
     try {
       const [yearNum, monthNum] = month.split('-').map(Number);
-      const [classes, students, enrollments, rates] = await Promise.all([
+      const [classes, students, enrollments, rates, oldOverdue] = await Promise.all([
         fetchAllRows<RawRecord>(
           () => db.from('classes').select('*, class_teachers(teacher_id, weekly_hours, teachers(id, full_name, email, status))').eq('school_id', schoolId),
           { label: 'turmas', order: [{ column: 'name', ascending: true }] },
@@ -75,10 +76,11 @@ const Classes = () => {
         // enrollments não tem school_id: o cálculo só considera alunos da lista acima (da escola).
         fetchAllRows<HealthEnrollment>(() => db.from('enrollments').select('student_id, class_id'), { label: 'matrículas' }),
         fetchClassDelinquencyRates(db, schoolId, yearNum, monthNum - 1),
+        fetchClassOldOverdue(db, schoolId),
       ]);
       if (id !== request.current) return;
       setRaw(classes);
-      setRows(buildClassRows({ classes, students, enrollments, defaultRateByClass: rates, year: yearNum, month: monthNum - 1 }));
+      setRows(buildClassRows({ classes, students, enrollments, defaultRateByClass: rates, oldOverdueStudentsByClass: oldOverdue, year: yearNum, month: monthNum - 1 }));
       setStatus('ready');
     } catch (error) {
       console.error('Error fetching classes:', error);
@@ -185,7 +187,7 @@ const Classes = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Turmas" description={`Turmas, professores e saúde · referência: ${monthLabel} · inadimplência: ${ROLLING_DELINQUENCY_MONTHS} últimos meses fechados (${delinquencyPeriod(month).label})`} actions={newButton} />
+      <PageHeader title="Turmas" description={`Turmas, professores e saúde · referência: ${monthLabel} · inadimplência: ${ROLLING_DELINQUENCY_MONTHS} últimos meses fechados (${delinquencyPeriod(month).label}) · atraso de mais de ${OLD_OVERDUE_DAYS} dias limita a saúde a Atenção`} actions={newButton} />
 
       {failed && <LoadError onRetry={() => { setStatus('loading'); load(); }} message="Não carregou a lista de turmas. Verifique a conexão e tente de novo." />}
 

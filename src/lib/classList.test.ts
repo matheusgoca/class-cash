@@ -20,7 +20,7 @@ function build(spec: { c: RawClass; active: number; rate?: number | null }[], ex
     classes: spec.map((s) => s.c),
     students: [...parts.flatMap((p) => p.students), ...(extra.students ?? [])],
     enrollments: parts.flatMap((p) => p.enrollments),
-    defaultRateByClass: Object.fromEntries(spec.map((s) => [s.c.id, s.rate ?? null])),
+    defaultRateByClass: Object.fromEntries(spec.map((s) => [s.c.id, s.rate ?? null])), oldOverdueStudentsByClass: {},
     year: 2026,
     month: 11,
   });
@@ -62,7 +62,7 @@ describe("ocupação com e sem capacidade", () => {
       classes: [cls("x", "X", 10)],
       students: [...part.students, ...inactive],
       enrollments: [...part.enrollments, { student_id: "i1", class_id: "x" }],
-      defaultRateByClass: {}, year: 2026, month: 11,
+      defaultRateByClass: {}, oldOverdueStudentsByClass: {}, year: 2026, month: 11,
     });
     expect(r[0].activeStudents).toBe(4);
   });
@@ -76,7 +76,7 @@ describe("saúde igual à do Dashboard", () => {
     const defaultRateByClass = Object.fromEntries(SPEC.map((s) => [s.c.id, s.rate ?? null]));
     const dashboard = computeClassHealthMetrics({
       classes: SPEC.map((s) => ({ id: s.c.id, max_capacity: s.c.max_capacity, monthly_fee: 500 })),
-      students, enrollments, receivedByClass: { a: 123 }, defaultRateByClass, year: 2026, month: 11,
+      students, enrollments, receivedByClass: { a: 123 }, defaultRateByClass, oldOverdueStudentsByClass: {}, year: 2026, month: 11,
       // com contratos em vigor: o status não pode mudar por causa deles
       contracts: students.slice(0, 5).map((s, i) => ({ student_id: s.id, class_id: SPEC[0].c.id, status: "active", start_date: "2026-01-01", end_date: "2026-12-31", final_amount: 100 + i })),
     });
@@ -153,7 +153,7 @@ describe("professores", () => {
     expect(e.teachers.map((t) => t.name)).toEqual(["Ana", "Bia"]);
     const dup = buildClassRows({
       classes: [cls("q", "Q", 10, [["t1", "Ana"], ["t1", "Ana"]])],
-      students: [], enrollments: [], defaultRateByClass: {}, year: 2026, month: 11,
+      students: [], enrollments: [], defaultRateByClass: {}, oldOverdueStudentsByClass: {}, year: 2026, month: 11,
     });
     expect(dup[0].teachers).toHaveLength(1);
   });

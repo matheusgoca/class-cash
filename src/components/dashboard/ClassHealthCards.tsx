@@ -6,8 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSchool } from "@/contexts/SchoolContext";
 import { formatCurrency, formatCurrencyWhole } from "@/lib/calculations";
 import { computeClassReceivedRevenue, monthBounds } from "@/lib/classRevenue";
-import { fetchClassDelinquencyRates } from "@/lib/classHealthData";
-import { HEALTH_VIEW } from "@/lib/classHealthView";
+import { fetchClassDelinquencyRates, fetchClassOldOverdue } from "@/lib/classHealthData";
+import { LoadError } from "@/components/base/LoadError";
+import { HEALTH_VIEW, oldOverdueLabel } from "@/lib/classHealthView";
 import { StatusBadge } from "@/components/base/StatusBadge";
 import { FilterChips } from "@/components/base/FilterChips";
 import { fetchAllRows, checkRowCap, isIncompleteDataError } from "@/lib/fetchAllRows";
@@ -15,6 +16,7 @@ import { delinquencyPeriod, formatDelinquencyRate, ROLLING_DELINQUENCY_MONTHS } 
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import {
   computeClassHealthMetrics,
+  OLD_OVERDUE_DAYS,
   composeRevenueBar,
   type ClassHealthMetrics,
   type HealthContract,
@@ -243,6 +245,15 @@ function ClassHealthDetails({
             }
           />
           <DetailRow label={`Inadimplência (${ROLLING_DELINQUENCY_MONTHS} meses, ${delinquencyPeriod(selectedMonth).label})`} value={formatDelinquencyRate(health.defaultRate)} />
+          {health.oldOverdueStudents > 0 && (
+            <div className="py-2 text-sm font-medium">
+              <dt className="sr-only">Atraso antigo</dt>
+              <dd data-testid="details-old-overdue">
+                {oldOverdueLabel(health.oldOverdueStudents)} com mensalidade vencida há mais de {OLD_OVERDUE_DAYS} dias. Situação de hoje,
+                qualquer que seja o mês escolhido.
+              </dd>
+            </div>
+          )}
           {health.studentsWithoutContract > 0 && (
             <div className="py-2 text-sm font-medium" data-testid="details-without-contract">
               <dt className="sr-only">Contratos</dt>
@@ -318,9 +329,11 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
   const [classes, setClasses] = useState<ClassHealth[]>([]);
   const [loading, setLoading] = useState(true);
   const [incomplete, setIncomplete] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const fetchClassData = useCallback(async () => {
     setIncomplete(false);
+    setFailed(false);
     try {
       const [yearNum, monthNum] = selectedMonth.split("-").map(Number);
       const year = yearNum;
@@ -338,6 +351,7 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
         enrollmentsData,
         contractsData,
         defaultRateByClass,
+        oldOverdueStudentsByClass,
         paidData,
         servicesData,
         { data: teachersData },
@@ -362,6 +376,7 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
           { label: "contratos em vigor" },
         ),
         fetchClassDelinquencyRates(db, schoolId, year, month),
+        fetchClassOldOverdue(db, schoolId),
         fetchAllRows<TuitionWithClass>(
           () =>
             db.from("tuitions")
@@ -412,6 +427,7 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
         contracts: contractsData,
         receivedByClass,
         defaultRateByClass,
+        oldOverdueStudentsByClass,
         year,
         month,
       });
@@ -434,6 +450,8 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
     } catch (error) {
       console.error("Error fetching class data:", error);
       if (isIncompleteDataError(error)) setIncomplete(true);
+      // Sem os atrasos não há teto: melhor não mostrar saúde nenhuma.
+      else setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -468,6 +486,17 @@ export function ClassHealthCards({ selectedMonth, openClassId, onDetailsClosed }
   }
 
   if (incomplete) return <IncompleteDataNotice area="Saúde das turmas" />;
+  if (failed) {
+    return (
+      <LoadError
+        message="Não carregou a saúde das turmas. Verifique a conexão e tente de novo."
+        onRetry={() => {
+          setLoading(true);
+          void fetchClassData();
+        }}
+      />
+    );
+  }
 
   return <ClassHealthGrid classes={classes} selectedMonth={selectedMonth} openClassId={openClassId} onDetailsClosed={onDetailsClosed} />;
 }
@@ -496,7 +525,8 @@ function ClassHealthGrid({ classes, selectedMonth, openClassId, onDetailsClosed 
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground" data-testid="class-health-summary">
         Da mais crítica para a melhor · {classes.length} {classes.length === 1 ? "turma" : "turmas"} · inadimplência:{" "}
-        {ROLLING_DELINQUENCY_MONTHS} últimos meses fechados até o mês escolhido ({delinquencyPeriod(selectedMonth).label})
+        {ROLLING_DELINQUENCY_MONTHS} últimos meses fechados até o mês escolhido ({delinquencyPeriod(selectedMonth).label}) · atraso de mais de{" "}
+        {OLD_OVERDUE_DAYS} dias (situação de hoje) limita a saúde a Atenção
       </p>
       <FilterChips
         label="Filtrar turmas por status"

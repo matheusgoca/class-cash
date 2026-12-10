@@ -8,7 +8,7 @@
 // A folha entra INTEGRAL nos dois regimes: não há histórico de pagamento de salário.
 // O rateio (per_class, per_student, geral) é SEMPRE calculado sobre a escola inteira; o filtro de turma só recorta o resultado
 // (`filterProfitability`), então os números de uma turma filtrada são idênticos à linha dela sem filtro.
-import { classCapacity, classHealthStatus, type ClassHealthStatus } from "./classHealth";
+import { applyOldOverdue, classCapacity, classHealthStatus, type CappedHealth } from "./classHealth";
 import { computeClassCosts, unassignedSalary, type ClassCostExpenseInput } from "./classCost";
 import { computeClassRevenueSplit, monthBounds, type RevenueRegime, type RevenueSplitService, type RevenueSplitTuition } from "./classRevenue";
 import { countActiveStudentsByClass, type HealthEnrollment, type HealthStudent } from "./classHealth";
@@ -24,10 +24,10 @@ export interface ProfitClass {
   }[] | null;
 }
 
-/** Saúde da turma na Rentabilidade: a MESMA função do card Saúde das Turmas (ocupação por alunos ativos e inadimplência de 3 meses). */
-export function profitHealth(students: number, maxCapacity: number | null | undefined, defaultRate: number | null | undefined): ClassHealthStatus {
+/** Saúde da turma na Rentabilidade: a MESMA do card Saúde das Turmas (ocupação, inadimplência de 3 meses e atraso antigo). */
+export function profitHealth(students: number, maxCapacity: number | null | undefined, defaultRate: number | null | undefined, oldOverdueStudents: number): CappedHealth {
   const cap = classCapacity(maxCapacity);
-  return classHealthStatus(cap === null ? null : (students / cap) * 100, defaultRate ?? null);
+  return applyOldOverdue(classHealthStatus(cap === null ? null : (students / cap) * 100, defaultRate ?? null), oldOverdueStudents);
 }
 
 export interface ProfitExpense {

@@ -26,6 +26,9 @@ export const HEALTH_VIEW: Record<ClassHealthStatus, HealthView> = {
   nodata: { label: "Sem dados", chipLabel: "Sem dados", tone: "neutro", borderClass: "border-t-border" },
 };
 
+/** Selo do atraso antigo (a razão do teto Atenção). */
+export const oldOverdueLabel = (students: number) => `Atraso antigo: ${students} ${students === 1 ? "aluno" : "alunos"}`;
+
 export const isHealthStatus = (v: string | undefined): v is ClassHealthStatus => !!v && v in HEALTH_VIEW;
 
 /** Borda do cartão de indicador pela mesma situação das barras e da tabela (cortes únicos de classHealth.ts). */

@@ -11,7 +11,11 @@
 //   6. Inadimplência = delinquency.ts (definição única), 3 últimos meses fechados até M (delinquencyPeriod); sem base = null.
 //   7. Alunos sem contrato = alunos ativos da turma sem contrato em vigor em M nesta turma.
 //   8. Status com os limiares de sempre; o que for null (ocupação ou inadimplência) não pesa; os dois null = "nodata".
+//   9. Atraso antigo: aluno com mensalidade vencida há mais de OLD_OVERDUE_DAYS dias (situação de HOJE, em qualquer mês do
+//      seletor) limita a turma a Atenção; Crítico continua Crítico e "Sem dados" vira Atenção (applyOldOverdue).
 import { monthBounds } from "./classRevenue";
+import { isScholarshipTuition } from "./scholarship";
+import { overdueByStudent, type ListTuition } from "./tuitionList";
 
 export type ClassHealthStatus = "excellent" | "good" | "warning" | "critical" | "nodata";
 
@@ -53,6 +57,8 @@ export interface ClassHealthMetrics {
   studentsWithoutContract: number;
   /** % de inadimplência (delinquency.ts); null = sem histórico de cobrança na janela. */
   defaultRate: number | null;
+  /** Alunos com atraso antigo hoje: a razão do teto; 0 = sem teto. */
+  oldOverdueStudents: number;
   status: ClassHealthStatus;
 }
 
@@ -112,6 +118,32 @@ export function classHealthStatus(occupancyPct: number | null, defaultRate: numb
   const occ: Level = occupancyPct === null ? "excellent" : occupancyLevel(occupancyPct);
   const dr: Level = defaultRate === null ? "excellent" : defaultRateLevel(defaultRate);
   return STATUS_RANK[occ] >= STATUS_RANK[dr] ? occ : dr;
+}
+
+/** Atraso "antigo": a partir de OLD_OVERDUE_DAYS + 1 dias. */
+export const OLD_OVERDUE_DAYS = 90;
+
+/**
+ * Alunos com atraso antigo por turma. Base = overdueByStudent (a aba "Em atraso" e o "Maior atraso"): o aluno conta uma vez,
+ * na turma da parcela atrasada mais recente, com a idade da mais antiga. Paga, cancelada e bolsa 100% ficam fora.
+ */
+export function oldOverdueByClass(openRows: ListTuition[], today: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of overdueByStudent(openRows.filter((t) => !isScholarshipTuition(t)), today)) {
+    if (s.classId && s.oldestDays > OLD_OVERDUE_DAYS) out[s.classId] = (out[s.classId] ?? 0) + 1;
+  }
+  return out;
+}
+
+export interface CappedHealth {
+  status: ClassHealthStatus;
+  oldOverdueStudents: number;
+}
+
+/** Teto do atraso antigo: um aluno basta. Devolve o estado e a razão; é a saída que todas as telas usam. */
+export function applyOldOverdue(status: ClassHealthStatus, oldOverdueStudents: number): CappedHealth {
+  const capped = oldOverdueStudents > 0 && status !== "critical" ? "warning" : status;
+  return { status: capped, oldOverdueStudents };
 }
 
 export type AlertLevel = "warning" | "critical";
@@ -201,6 +233,7 @@ export function computeClassHealthMetrics({
   contracts,
   receivedByClass,
   defaultRateByClass,
+  oldOverdueStudentsByClass,
   year,
   month,
 }: {
@@ -210,6 +243,8 @@ export function computeClassHealthMetrics({
   contracts: HealthContract[];
   receivedByClass: Record<string, number>;
   defaultRateByClass: Record<string, number | null>;
+  /** Obrigatório: nenhuma tela calcula saúde sem o teto (oldOverdueByClass). */
+  oldOverdueStudentsByClass: Record<string, number>;
   year: number;
   month: number;
 }): Record<string, ClassHealthMetrics> {
@@ -261,7 +296,7 @@ export function computeClassHealthMetrics({
       receivedRevenue: receivedByClass[cls.id] || 0,
       studentsWithoutContract,
       defaultRate,
-      status: classHealthStatus(occupancyPct, defaultRate),
+      ...applyOldOverdue(classHealthStatus(occupancyPct, defaultRate), oldOverdueStudentsByClass[cls.id] ?? 0),
     };
   }
   return out;

@@ -1,13 +1,19 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1682 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1704 testes).
 
-## 10/12: janela única de inadimplência (PR aberta, sem migration)
+## 10/12: atraso antigo limita a saúde da turma (PR aberta, sem migration)
+
+- **Regra:** aluno com mensalidade vencida há mais de 90 dias (`OLD_OVERDUE_DAYS`) limita a turma a Atenção; Crítico continua Crítico; "Sem dados" vira Atenção. Um aluno basta. Situação de hoje, qualquer que seja o mês escolhido.
+- **Onde aparece:** selo "Atraso antigo: N alunos" no Dashboard (primeira etiqueta do card e linha no detalhe), em Turmas e em Relatórios (Inadimplência e Rentabilidade). Os arquivos exportados ganharam no fim a coluna "Alunos com atraso antigo".
+- **Na aba Inadimplência** a "Situação" continua sendo pela taxa (sem ocupação), agora com o mesmo teto; por isso ela pode diferir da saúde do Dashboard quando a ocupação é quem decide.
+- **Dívida:** as telas de saúde baixam todo o vencido em aberto para atribuir o aluno à turma; se o volume crescer, vale uma RPC de agregação.
+
+## 10/12: janela única de inadimplência (#142, mergeada em e29b313, sem migration)
 
 - **Regra:** a taxa usa os **3 últimos meses fechados até o mês escolhido** (`delinquencyPeriod` em `delinquency.ts`). Mês em andamento fica fora; mês futuro é tratado como em andamento. Vale para o cartão do Dashboard ("Inadimplência 3 meses"), Saúde das Turmas, Turmas e Relatórios (inclusive a saúde na Rentabilidade).
 - **Efeito aceito:** o atraso do mês em andamento só entra na taxa quando o mês fecha. Ele continua na faixa de Cobrança e em Mensalidades, aba Em atraso.
 - **Notificações ficaram fora** (sem migration): mostram quantidade e valor, não taxa. A dívida da data local continua registrada.
-- **Próximo (não começar sem o merge desta e o OK do PM):** atraso com mais de 90 dias limita a saúde da turma a Atenção, com o selo "Atraso antigo".
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).

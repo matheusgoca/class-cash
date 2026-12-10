@@ -6,7 +6,7 @@ import { KpiCard } from "@/components/base/KpiCard";
 import { KpiGrid } from "@/components/base/KpiGrid";
 import { LoadError } from "@/components/base/LoadError";
 import { Pager } from "@/components/base/Pager";
-import { StatusBadge } from "@/components/base/StatusBadge";
+import { HealthBadges } from "@/components/classes/HealthBadges";
 import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { Button } from "@/components/ui/button";
 import { ExportMenu } from "@/components/reports/ExportMenu";
@@ -15,7 +15,7 @@ import { monthKind } from "@/lib/dashboardMonth";
 import { isIncompleteDataError } from "@/lib/fetchAllRows";
 import { formatInteger, formatMoney, formatDecimal } from "@/lib/format";
 import { HEALTH_ORDER, HEALTH_VIEW, isHealthStatus } from "@/lib/classHealthView";
-import type { ClassHealthStatus } from "@/lib/classHealth";
+import { OLD_OVERDUE_DAYS, type ClassHealthStatus } from "@/lib/classHealth";
 import { computeProfitability, filterProfitability, profitHealth, type ProfitRow } from "@/lib/profitability";
 import { fetchProfitabilityData, type ProfitabilityData } from "@/lib/reportData";
 import { isPartialView, negativeInRed, type ReportView } from "@/lib/reportMonth";
@@ -28,6 +28,7 @@ const pct = (v: number | null) => (v === null ? "—" : `${formatDecimal(v)}%`);
 
 interface Row extends ProfitRow {
   health: ClassHealthStatus;
+  oldOverdueStudents: number;
 }
 
 export function ProfitabilityTab({ schoolId, month, classId, className, view, onViewChange, health, onHealthChange, onClear, sort, onSortChange, page, onPageChange }: {
@@ -80,7 +81,10 @@ export function ProfitabilityTab({ schoolId, month, classId, className, view, on
 
   const rows: Row[] = useMemo(() => {
     if (!result || !data) return [];
-    return result.rows.map((r) => ({ ...r, health: profitHealth(r.students, data.classes.find((c) => c.id === r.id)?.max_capacity, data.defaultRates[r.id]) }));
+    return result.rows.map((r) => {
+      const h = profitHealth(r.students, data.classes.find((c) => c.id === r.id)?.max_capacity, data.defaultRates[r.id], data.oldOverdue[r.id] ?? 0);
+      return { ...r, health: h.status, oldOverdueStudents: h.oldOverdueStudents };
+    });
   }, [result, data]);
 
   const chipCounts = useMemo(() => {
@@ -104,7 +108,7 @@ export function ProfitabilityTab({ schoolId, month, classId, className, view, on
     { key: "expense", header: "Despesas rateadas", align: "right", sortValue: (r) => r.expenseCost, cell: (r) => money(r.expenseCost) },
     { key: "result", header: previsto ? "Resultado previsto" : "Resultado realizado", align: "right", card: "value", sortValue: (r) => r.result, cell: (r) => <span className={cn("font-semibold", r.result < 0 && redOn && RED)}>{money(r.result)}</span> },
     { key: "margin", header: previsto ? "Margem prevista" : "Margem realizada", align: "right", sortValue: (r) => r.margin, cell: (r) => <span className={cn(r.margin !== null && r.margin < 0 && redOn && RED)}>{pct(r.margin)}</span> },
-    { key: "health", header: "Saúde", card: "status", sortValue: (r) => HEALTH_ORDER.indexOf(r.health), cell: (r) => <StatusBadge tone={HEALTH_VIEW[r.health].tone}>{HEALTH_VIEW[r.health].label}</StatusBadge> },
+    { key: "health", header: "Saúde", card: "status", sortValue: (r) => HEALTH_ORDER.indexOf(r.health), cell: (r) => <HealthBadges status={r.health} oldOverdueStudents={r.oldOverdueStudents} /> },
   ];
   const sorted = sortRows(shown, columns, sort);
   const paged = paginate(sorted, page);
@@ -119,20 +123,21 @@ export function ProfitabilityTab({ schoolId, month, classId, className, view, on
       { header: "Turma" }, { header: "Alunos", kind: "integer" }, { header: previsto ? "Receita prevista" : "Receita recebida", kind: "money" },
       { header: "Professores", kind: "money" }, { header: "Despesas rateadas", kind: "money" }, { header: previsto ? "Resultado previsto" : "Resultado realizado", kind: "money" },
       { header: previsto ? "Margem prevista (%)" : "Margem realizada (%)", kind: "percent" }, { header: "Saúde" },
+      { header: "Alunos com atraso antigo", kind: "integer" },
     ],
     rows: [
-      ...rows.map((r) => [r.name, r.students, r.revenue, r.salaryCost, r.expenseCost, r.result, r.margin, HEALTH_VIEW[r.health].label]),
+      ...rows.map((r) => [r.name, r.students, r.revenue, r.salaryCost, r.expenseCost, r.result, r.margin, HEALTH_VIEW[r.health].label, r.oldOverdueStudents]),
       ...(result.filtered ? [] : [
-        ["Receita sem turma", null, result.unassigned.revenue, null, null, null, null, ""],
-        ["Salários sem turma", null, null, result.unassigned.salaries, null, null, null, ""],
-        ["Custos gerais da escola", null, null, null, result.unassigned.generalCosts, null, null, ""],
+        ["Receita sem turma", null, result.unassigned.revenue, null, null, null, null, "", null],
+        ["Salários sem turma", null, null, result.unassigned.salaries, null, null, null, "", null],
+        ["Custos gerais da escola", null, null, null, result.unassigned.generalCosts, null, null, "", null],
       ]),
-      ["Total", null, result.totals.revenue, result.totals.salaries, result.totals.expenses, result.totals.result, result.totals.margin, ""],
+      ["Total", null, result.totals.revenue, result.totals.salaries, result.totals.expenses, result.totals.result, result.totals.margin, "", null],
     ],
   };
 
   if (incomplete) return <IncompleteDataNotice area="Rentabilidade" />;
-  if (failed) return <LoadError onRetry={load} />;
+  if (failed) return <LoadError onRetry={load} message="Não carregou o relatório. Verifique a conexão e tente de novo." />;
 
   const t = result?.totals;
   const resultAccent = partial ? "a-vencer" : t && t.result < 0 && redOn ? "atraso" : "pago";
@@ -198,6 +203,10 @@ export function ProfitabilityTab({ schoolId, month, classId, className, view, on
           recorta o resultado.
         </p>
         <p>A ocupação (e a saúde) usa as matrículas de hoje, não as do mês escolhido.</p>
+        <p>
+          Turma com aluno vencido há mais de {OLD_OVERDUE_DAYS} dias fica no máximo em Atenção e ganha o selo "Atraso antigo" (situação de hoje, qualquer que
+          seja o mês escolhido).
+        </p>
       </div>
     </div>
   );

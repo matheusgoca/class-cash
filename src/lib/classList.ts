@@ -40,17 +40,20 @@ export interface ClassRow {
   overCapacity: boolean;
   /** null = sem histórico de cobrança na janela. */
   defaultRate: number | null;
+  /** Alunos com atraso antigo hoje (selo e teto Atenção). */
+  oldOverdueStudents: number;
   status: ClassHealthStatus;
 }
 
 const FALLBACK_COLOR = "#9AA5A0";
 
 /** `month` é 0-indexado, como em computeClassHealthMetrics. */
-export function buildClassRows({ classes, students, enrollments, defaultRateByClass, year, month }: {
+export function buildClassRows({ classes, students, enrollments, defaultRateByClass, oldOverdueStudentsByClass, year, month }: {
   classes: RawClass[];
   students: HealthStudent[];
   enrollments: HealthEnrollment[];
   defaultRateByClass: Record<string, number | null>;
+  oldOverdueStudentsByClass: Record<string, number>;
   year: number;
   month: number;
 }): ClassRow[] {
@@ -62,6 +65,7 @@ export function buildClassRows({ classes, students, enrollments, defaultRateByCl
     contracts: [],
     receivedByClass: {},
     defaultRateByClass,
+    oldOverdueStudentsByClass,
     year,
     month,
   });
@@ -86,6 +90,7 @@ export function buildClassRows({ classes, students, enrollments, defaultRateByCl
       occupancyPct: m.occupancyPct,
       overCapacity: m.occupancyPct !== null && m.occupancyPct > 100,
       defaultRate: m.defaultRate,
+      oldOverdueStudents: m.oldOverdueStudents,
       status: m.status,
     };
   });

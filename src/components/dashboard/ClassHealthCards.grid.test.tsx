@@ -65,7 +65,7 @@ describe("Saúde das Turmas: ordem, filtros e expandir", () => {
     seed(PLAN);
     renderCards();
     expect((await screen.findByTestId("class-health-summary")).textContent).toBe(
-      "Da mais crítica para a melhor · 8 turmas · inadimplência: 3 últimos meses fechados até o mês escolhido (ago–out)",
+      "Da mais crítica para a melhor · 8 turmas · inadimplência: 3 últimos meses fechados até o mês escolhido (ago–out) · atraso de mais de 90 dias (situação de hoje) limita a saúde a Atenção",
     );
     expect(names()).toEqual(["Turma 2", "Turma 5", "Turma 3", "Turma 4", "Turma 7", "Turma 1"]);
   });
