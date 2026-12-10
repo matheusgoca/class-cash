@@ -11,6 +11,7 @@ import { FilterChips } from "@/components/base/FilterChips";
 import { KpiCard } from "@/components/base/KpiCard";
 import { KpiGrid } from "@/components/base/KpiGrid";
 import { Pager } from "@/components/base/Pager";
+import { ExportMenu } from "@/components/reports/ExportMenu";
 import { useSchool } from "@/contexts/SchoolContext";
 import { useToast } from "@/hooks/use-toast";
 import type { useUrlListState } from "@/hooks/use-url-list-state";
@@ -19,6 +20,7 @@ import { shiftMonth } from "@/lib/dashboardMonth";
 import { todaySaoPaulo } from "@/lib/dateUtils";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { serviceExportTable } from "@/lib/serviceExport";
 import { paginate, sortRows } from "@/lib/tableState";
 import {
   actionsFor, ALL_MONTHS, CHIPS, chargeKind, chargeTotals, dueHint, KIND_LABEL, listScope, matchesChip, matchesFilters, parseChip, serviceStrip, sortDefault,
@@ -226,6 +228,10 @@ export function ServiceChargesList({ rows, month, list, loading, failed, service
                 {services.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            <div className="sm:ml-auto">
+              <ExportMenu base="servicos" month={month} suffix={chip} disabled={loading || sorted.length === 0}
+                table={serviceExportTable(sorted, today)} />
+            </div>
           </div>
 
           {empty && !loading ? (

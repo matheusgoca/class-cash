@@ -10,11 +10,13 @@ import { FilterChips } from "@/components/base/FilterChips";
 import { KpiCard } from "@/components/base/KpiCard";
 import { KpiGrid } from "@/components/base/KpiGrid";
 import { Pager } from "@/components/base/Pager";
+import { ExportMenu } from "@/components/reports/ExportMenu";
 import { useSchool } from "@/contexts/SchoolContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { todaySaoPaulo } from "@/lib/dateUtils";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { expenseExportTable } from "@/lib/expenseExport";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { paginate, sortRows } from "@/lib/tableState";
 import {
@@ -226,6 +228,10 @@ export function ExpensesList({ rows, month, list, loading, failed, categories, c
                 {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            <div className="sm:ml-auto">
+              <ExportMenu base="despesas" month={month} suffix={chip} disabled={loading || sorted.length === 0}
+                table={expenseExportTable(sorted as ExpenseRow[], today)} />
+            </div>
           </div>
 
           <DataTable columns={columns} rows={page.rows} rowKey={(e) => e.id} rowName={(e) => e.description}

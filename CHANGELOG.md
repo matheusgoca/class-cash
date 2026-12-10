@@ -1,5 +1,9 @@
 # Application Sync Changelog
 
+## Exportar em Despesas e Serviços (2026-12-10)
+
+- Despesas (aba Lista) e Serviços (aba Cobranças) ganham "Exportar" em CSV e Excel, no mesmo formato dos Relatórios. O arquivo leva o que o filtro mostra, na ordem da tela e em todas as páginas. A soma da coluna Valor pode não bater com os cartões: a lista de Despesas inclui as atrasadas de meses anteriores e a de Serviços inclui as canceladas.
+
 ## Papéis: só Admin e Financeiro (2026-12-10)
 
 - O papel de professor sai das rotas, do menu, da Equipe e da tela de Alunos. O cadastro de professores não muda. Sem migration.
