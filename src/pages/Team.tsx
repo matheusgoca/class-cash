@@ -177,28 +177,23 @@ export default function Team() {
   const handleResend = async (invite: Invitation) => {
     setResending(invite.id);
     try {
-      // Deleta convite antigo antes de tentar reenviar
-      await (supabase as any).from("invitations").delete().eq("id", invite.id);
       const { data: { session } } = await supabase.auth.getSession();
       const res = await callInviteFunction(
         "invite-user",
-        { email: invite.email, role: invite.role, school_id: schoolId },
+        // A função só renova o convite se o envio der certo; a tela não apaga nada.
+        { email: invite.email, role: invite.role, school_id: schoolId, resend: true },
         session?.access_token ?? ""
       );
 
       if (!res.ok) {
-        if (res.code === "user_exists") {
-          toast({ title: "Usuário já possui conta", description: res.message });
-        } else {
-          toast({ title: "Erro ao reenviar", description: res.message, variant: "destructive" });
-        }
+        toast({ title: "Erro ao reenviar", description: res.message, variant: "destructive" });
       } else {
         toast({ title: "Convite reenviado!", description: `Novo link enviado para ${invite.email}.` });
       }
     } catch {
       toast({ title: "Erro ao reenviar", description: "Não foi possível reenviar o convite. Tente novamente.", variant: "destructive" });
     } finally {
-      // o convite antigo foi apagado acima: recarrega a lista em qualquer desfecho
+      // recarrega em qualquer desfecho: a data de envio pode ter mudado
       fetchInvitations();
       setResending(null);
     }

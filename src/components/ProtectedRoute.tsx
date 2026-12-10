@@ -5,6 +5,7 @@ import { useSchool } from '@/contexts/SchoolContext';
 import { useMasterAdmin } from '@/contexts/MasterAdminContext';
 import { useRole, type AppRole } from '@/hooks/use-role';
 import { deniedTo } from '@/lib/roleHome';
+import { needsPassword } from '@/lib/inviteEntry';
 import { MfaGate } from '@/components/security/MfaGate';
 
 
@@ -41,6 +42,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requireSchool
 
   if (!user) return <Navigate to="/auth" replace />;
 
+  // Conta convidada que ainda não criou a própria senha.
+  if (needsPassword(user) && !isMasterAdmin) return <Navigate to="/definir-senha" replace />;
+
   // Master admin guard
   if (requireMasterAdmin && !isMasterAdmin) {
     if (!roleResolved) return <FullPageSpinner />;
@@ -75,8 +79,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requireSchool
     );
   }
 
-  // Regular user: school not found → onboarding
-  if (requireSchool && schoolStatus === 'not_found' && location.pathname !== '/onboarding') {
+  // Regular user: school not found → onboarding (é onde o convite é aceito). Vale também para rotas que não exigem
+  // escola: quem está sem papel cai em /seguranca e não pode ficar parado ali.
+  if (!isMasterAdmin && schoolStatus === 'not_found' && location.pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />;
   }
 

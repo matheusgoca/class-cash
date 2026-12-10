@@ -6,9 +6,6 @@ verify_jwt = false
 [functions.remove-user]
 verify_jwt = false
 
-[functions.accept-invite]
-verify_jwt = false
-
 [auth]
 additional_redirect_urls = ["https://class-cash-tan.vercel.app/**", "http://localhost:8081/**"]
 site_url = "https://class-cash-tan.vercel.app"

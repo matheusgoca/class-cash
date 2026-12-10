@@ -91,7 +91,7 @@ export function getFriendlyErrorMessage(error: any, fallback?: string, overrides
     RENEG_TOTAL_BELOW_DEBT: 'O total renegociado é menor que o valor em atraso.',
     RENEG_PAST_DATE: 'A data da primeira parcela não pode ser anterior a hoje.',
     // Criação de escola (RPC create_school_from_invite)
-    SCHOOL_NO_OWNER_INVITE: 'Não há um convite de dono de escola pendente para este e-mail. Se você foi convidado para uma equipe, peça a quem convidou para liberar o seu acesso.',
+    SCHOOL_NO_OWNER_INVITE: 'Não há um convite de dono de escola válido para este e-mail (o convite vale por 30 dias). Peça um novo envio. Se o convite era para uma equipe, fale com o administrador da escola.',
     SCHOOL_ALREADY_LINKED: 'Sua conta já está ligada a uma escola. Recarregue a página.',
     SCHOOL_INVALID_DATA: 'Informe o nome da escola e ao menos um segmento.',
     INVALID_PREFERENCES: 'Não foi possível ler as preferências enviadas. Recarregue a página e tente de novo.',

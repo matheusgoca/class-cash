@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
 // Login: só entrada (acesso por convite). Convite, recuperação e "Esqueci minha senha" não dependem da aba Cadastrar.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ signIn: vi.fn(), user: null }) }));
+const mocks = vi.hoisted(() => ({
+  updateUser: vi.fn().mockResolvedValue({ error: null }),
+  setSession: vi.fn().mockResolvedValue({ error: null }),
+  invoke: vi.fn(),
+  goTo: vi.fn(),
+}));
+vi.mock('@/lib/navigation', () => ({ goTo: mocks.goTo }));
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }), setSession: vi.fn() }, functions: { invoke: vi.fn() } },
+  supabase: {
+    auth: { resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }), setSession: mocks.setSession, updateUser: mocks.updateUser },
+    functions: { invoke: mocks.invoke },
+    rpc: vi.fn(),
+  },
 }));
 
 import Auth from './Auth';
@@ -45,5 +56,17 @@ describe('Auth', () => {
     window.history.replaceState(null, '', '/auth#access_token=a&refresh_token=b&type=invite');
     renderAuth();
     expect(screen.getByText('Bem-vindo ao Class Cash!')).toBeTruthy();
+  });
+
+  it('definir a senha do convite limpa a marca e segue para o app, sem aceitar nada por aqui', async () => {
+    window.history.replaceState(null, '', '/auth#access_token=a&refresh_token=b&type=invite');
+    renderAuth();
+    const inputs = document.querySelectorAll<HTMLInputElement>('input[type="password"]');
+    fireEvent.change(inputs[0], { target: { value: 'segredo1' } });
+    fireEvent.change(inputs[1], { target: { value: 'segredo1' } });
+    fireEvent.submit(inputs[0].closest('form')!);
+    await waitFor(() => expect(mocks.goTo).toHaveBeenCalledWith('/'));
+    expect(mocks.updateUser).toHaveBeenCalledWith({ password: 'segredo1', data: { password_pending: false } });
+    expect(mocks.invoke).not.toHaveBeenCalled();
   });
 });

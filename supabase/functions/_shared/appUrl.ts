@@ -2,7 +2,7 @@
 // Origem do app para os links dos convites (redirectTo). Antes era um link FIXO na Vercel em cada função; agora vem do secret APP_URL
 // (o mesmo que os e-mails de aviso usam), mas só se a origem estiver na lista permitida, para nunca virar um redirecionamento aberto.
 //
-// ALLOWED_ORIGINS é a MESMA lista do CORS das 5 funções (invite-user, invite-school-owner, accept-invite, remove-user, reset-user-mfa);
+// ALLOWED_ORIGINS é a MESMA lista do CORS das 4 funções (invite-user, invite-school-owner, remove-user, reset-user-mfa);
 // um teste garante que elas não divergem. A origem nova do app entra na lista ANTES de qualquer troca de APP_URL.
 
 export const FALLBACK_ORIGIN = "https://class-cash-tan.vercel.app";

@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { evaluatePassword } from '@/lib/passwordRules';
 import { getFriendlyPasswordError } from '@/lib/friendlyError';
+import { passwordPayload } from '@/lib/inviteEntry';
 
 type Step = 1 | 2 | 3;
 
@@ -94,7 +95,7 @@ export function PasswordChangeFlow() {
     setBusy(true);
     setError(null);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password: next });
+      const { error: updateError } = await supabase.auth.updateUser(passwordPayload(next));
       if (updateError) throw updateError;
 
       // Encerra todos os outros dispositivos; esta sessão continua.

@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { jwtAal } from "../reset-user-mfa/authz.ts";
 import { authorizeRemoval } from "./authz.ts";
+import { normalizeEmail } from "../_shared/inviteFlow.ts";
+import { expirePendingInvites } from "../_shared/inviteStore.ts";
 
 // Só a origem real do app — nunca "*". Cada função já valida o Bearer token
 // internamente, mas CORS aberto facilita phishing/cópia do endpoint por site
@@ -122,6 +124,14 @@ serve(async (req) => {
       otherAdmins,
     });
     if (!decision.ok) return fail(decision.error, decision.status);
+
+    // 0. Convite pendente desse e-mail não pode sobreviver à remoção (revincularia uma conta recriada).
+    //    Antes de apagar qualquer coisa: se falhar, nada é removido.
+    const { data: targetUser, error: targetUserError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (targetUserError) throw targetUserError;
+    if (targetUser?.user?.email) {
+      await expirePendingInvites(supabaseAdmin, normalizeEmail(targetUser.user.email));
+    }
 
     // 1. Remove roles
     await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
