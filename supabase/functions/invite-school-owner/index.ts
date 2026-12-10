@@ -1,10 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authRedirectUrl } from "../_shared/appUrl.ts";
-import {
-  INVITE_TIMEOUT_CODE, INVITE_TIMEOUT_MESSAGE, INVITE_TIMEOUT_MS,
-  logInviteResult, logInviteStart, logRequest, makeReply, timeoutFetch,
-} from "../_shared/inviteGuard.ts";
+import { logRequest, makeReply } from "../_shared/inviteGuard.ts";
+import { decideSend, normalizeEmail, sameScope, sendThenRecord, type InviteScope } from "../_shared/inviteFlow.ts";
+import { findAccount, pendingInvites } from "../_shared/inviteStore.ts";
+import { sendInviteEmail } from "../_shared/inviteSend.ts";
 
 // Só a origem real do app — nunca "*". Cada função já valida o Bearer token
 // internamente, mas CORS aberto facilita phishing/cópia do endpoint por site
@@ -34,7 +33,8 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { email, school_name, segments, plan } = await req.json();
+    const { email: rawEmail, school_name, segments, plan, resend } = await req.json();
+    const email = typeof rawEmail === "string" ? normalizeEmail(rawEmail) : "";
 
     if (!email || !school_name || !Array.isArray(segments) || segments.length === 0) {
       return reply({ error: "email, school_name e segments são obrigatórios" }, 400);
@@ -68,88 +68,46 @@ serve(async (req) => {
       return reply({ error: "Apenas master admin pode convidar donos de escola" }, 403);
     }
 
-    // Verifica se o email já existe em auth.users ANTES de tentar o convite
-    const { data: existingUsers } = await supabaseAdmin.auth.admin.listUsers();
-    const userAlreadyExists = (existingUsers?.users ?? []).some(
-      (u: any) => u.email?.toLowerCase() === email.toLowerCase(),
-    );
-
-    if (userAlreadyExists) {
-      // Expira qualquer convite de dono pendente para esse email
-      await supabaseAdmin
-        .from("invitations")
-        .update({ status: "expired" })
-        .eq("email", email)
-        .eq("role", "owner")
-        .eq("status", "pending");
-
-      return reply({ error: "user_exists", message: "Este e-mail já possui conta no Class Cash." }, 409);
+    const scope: InviteScope = { kind: "owner" };
+    const account = await findAccount(supabaseAdmin, email);
+    const pending = await pendingInvites(supabaseAdmin, email);
+    const decision = decideSend({ account, pending, scope, resend: resend === true });
+    if (decision.action === "refuse") {
+      // Recusa não toca no convite pendente.
+      return reply({ error: decision.code, message: decision.message }, 409);
     }
+    const existing = pending.find((i) => sameScope(i, scope));
+    // No reenvio valem os dados do convite pendente, não os do pedido.
+    const school = {
+      pending_school_name: existing?.pending_school_name ?? school_name,
+      pending_school_segments: existing?.pending_school_segments ?? segments,
+      pending_school_plan: existing?.pending_school_plan ?? plan ?? "starter",
+    };
 
-    // Convite de dono já pendente para esse email?
-    const { data: existingInvite } = await supabaseAdmin
-      .from("invitations")
-      .select("id")
-      .eq("email", email)
-      .eq("role", "owner")
-      .eq("status", "pending")
-      .maybeSingle();
-
-    if (existingInvite) {
-      return reply({ error: "invite_pending", message: "Já existe um convite pendente para este e-mail." }, 409);
-    }
-
-    // Embed school data in invite metadata — Onboarding will auto-create the school on first login.
-    // Cliente dedicado com prazo de 20 s: se o SMTP do Auth pendurar, cancela a requisição e responde 504.
-    const guard = timeoutFetch(INVITE_TIMEOUT_MS);
-    const inviteClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      { auth: { autoRefreshToken: false, persistSession: false }, global: { fetch: guard.fetch } },
-    );
-    logInviteStart("invite-school-owner", email);
-    const inviteStartedAt = Date.now();
-    const { error: inviteError } = await inviteClient.auth.admin.inviteUserByEmail(email, {
-      redirectTo: authRedirectUrl(Deno.env.get("APP_URL")),
-      data: {
-        school_name, // nome da escola nova (o mesmo que o template do convite usa)
-        pending_school_name: school_name,
-        pending_school_segments: segments,
-        pending_school_plan: plan ?? "starter",
+    const sent = await sendThenRecord({
+      send: () => sendInviteEmail({
+        fn: "invite-school-owner",
+        action: decision.action,
+        email,
+        accountId: account?.id ?? null,
+        // O Onboarding usa estes dados para criar a escola no primeiro acesso.
+        data: { school_name: school.pending_school_name, ...school },
+      }),
+      record: async () => {
+        const { error } = existing
+          ? await supabaseAdmin.from("invitations")
+              .update({ email, invited_by: user.id, created_at: new Date().toISOString() })
+              .eq("id", existing.id)
+          : await supabaseAdmin.from("invitations")
+              .insert({ email, role: "owner", school_id: null, invited_by: user.id, status: "pending", ...school });
+        if (error) throw error;
+      },
+      mark: async (userId) => {
+        const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: { password_pending: true } });
+        if (error) throw error;
       },
     });
-    const inviteMs = Date.now() - inviteStartedAt;
-
-    if (guard.timedOut()) {
-      logInviteResult("invite-school-owner", { email, ok: false, status: 504, ms: inviteMs, timeout: true });
-      return reply({ error: INVITE_TIMEOUT_CODE, message: INVITE_TIMEOUT_MESSAGE }, 504);
-    }
-
-    if (inviteError) {
-      const authErr = inviteError as { status?: number; code?: string; name: string };
-      logInviteResult("invite-school-owner", {
-        email, ok: false, status: authErr.status ?? 400, ms: inviteMs,
-        codigo: authErr.code ?? authErr.name,
-      });
-      return reply({ error: inviteError.message }, 400);
-    }
-    logInviteResult("invite-school-owner", { email, ok: true, status: 200, ms: inviteMs });
-
-    // Registra o convite para o Painel Master poder ver/reenviar
-    const { error: insertError } = await supabaseAdmin
-      .from("invitations")
-      .insert({
-        email,
-        role: "owner",
-        school_id: null,
-        invited_by: user.id,
-        status: "pending",
-        pending_school_name: school_name,
-        pending_school_segments: segments,
-        pending_school_plan: plan ?? "starter",
-      });
-
-    if (insertError) throw insertError;
+    if (!sent.ok) return reply(sent.body, sent.status);
 
     return reply({ success: true });
   } catch (err: any) {

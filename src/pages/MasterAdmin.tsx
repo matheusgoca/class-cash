@@ -226,10 +226,6 @@ export default function MasterAdmin() {
   const handleResendInvite = async (invite: PendingOwnerInvite) => {
     setResendingId(invite.id);
     try {
-      // Deleta o convite antigo antes de reenviar — master admin tem acesso total
-      // à tabela invitations (bypassa o RLS de school_id, que não existe ainda aqui)
-      await (supabase as any).from('invitations').delete().eq('id', invite.id);
-
       const { data: { session } } = await supabase.auth.getSession();
       const res = await callInviteFunction(
         'invite-school-owner',
@@ -238,6 +234,8 @@ export default function MasterAdmin() {
           school_name: invite.pending_school_name,
           segments:    invite.pending_school_segments ?? [],
           plan:        invite.pending_school_plan,
+          // A função só renova o convite se o envio der certo; a tela não apaga nada.
+          resend:      true,
         },
         session?.access_token ?? '',
       );

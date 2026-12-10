@@ -131,10 +131,10 @@ describe('timeoutFetch (prazo de verdade: cancela a requisição)', () => {
 });
 
 describe('as duas funções de convite usam o guarda em todo caminho', () => {
-  const src = (f: string) => readFileSync(resolve(__dirname, '..', f, 'index.ts'), 'utf-8').replace(/\r\n/g, '\n');
-  for (const [fn, name] of [['invite-user', 'invite-user'], ['invite-school-owner', 'invite-school-owner']] as const) {
-    it(`${fn}: loga a chegada antes de tudo, responde só por reply (CORS e status), prazo de 20 s e 504 estável`, () => {
-      const s = src(fn);
+  const read = (path: string) => readFileSync(resolve(__dirname, path), 'utf-8').replace(/\r\n/g, '\n');
+  for (const name of ['invite-user', 'invite-school-owner'] as const) {
+    it(`${name}: loga a chegada antes de tudo e responde só por reply (CORS e status)`, () => {
+      const s = read(`../${name}/index.ts`);
       const body = s.slice(s.indexOf('serve(async (req) => {'));
       // 1ª instrução da função é o log da chegada, antes do CORS, do OPTIONS e do req.json()
       expect(body.indexOf(`logRequest("${name}", req, ALLOWED_ORIGINS)`)).toBeGreaterThan(0);
@@ -142,19 +142,24 @@ describe('as duas funções de convite usam o guarda em todo caminho', () => {
       expect(body.indexOf('logRequest(')).toBeLessThan(body.indexOf('req.json()'));
       // nenhuma resposta fora do reply (que carrega o CORS e registra o status)
       expect(s).not.toContain('Response.json(');
-      expect((s.match(/return reply\(/g) ?? []).length).toBeGreaterThanOrEqual(8);
-      // o convite roda num cliente com prazo e o 504 usa o código estável
-      expect(s).toContain('timeoutFetch(INVITE_TIMEOUT_MS)');
-      expect(s).toContain('global: { fetch: guard.fetch }');
-      expect(s).toContain('inviteClient.auth.admin.inviteUserByEmail(');
-      expect(s).toMatch(/if \(guard\.timedOut\(\)\) \{[\s\S]*reply\(\{ error: INVITE_TIMEOUT_CODE, message: INVITE_TIMEOUT_MESSAGE \}, 504\)/);
-      // log do início e do resultado do convite
-      expect(s).toContain(`logInviteStart("${name}", email)`);
-      expect((s.match(new RegExp(`logInviteResult\\("${name}"`, 'g')) ?? []).length).toBe(3);
-      // o convite leva só o nome da escola como user_metadata (template do Supabase)
+      expect(s).toContain('return reply(sent.body, sent.status)');
+      expect(s).toContain(`fn: "${name}"`);
+      // o convite leva o nome da escola como user_metadata (template do Supabase)
       expect(s).toMatch(/data: \{[^}]*school_name/);
       // e-mail nunca é interpolado em log novo
       expect(s).not.toMatch(/console\.log\([^)]*email/);
     });
   }
+
+  it('o envio compartilhado tem prazo de 20 s, 504 estável e log do início e do resultado', () => {
+    const s = read('./inviteSend.ts');
+    expect(s).toContain('timeoutFetch(INVITE_TIMEOUT_MS)');
+    expect(s).toContain('global: { fetch: guard.fetch }');
+    expect(s).toContain('client.auth.admin.inviteUserByEmail(');
+    expect(s).toContain('client.auth.resetPasswordForEmail(');
+    expect(s).toMatch(/if \(guard\.timedOut\(\)\) \{[\s\S]*status: 504, body: \{ error: INVITE_TIMEOUT_CODE, message: INVITE_TIMEOUT_MESSAGE \}/);
+    expect(s).toContain('logInviteStart(input.fn, input.email)');
+    expect((s.match(/logInviteResult\(input\.fn/g) ?? []).length).toBe(3);
+    expect(s).not.toMatch(/console\.log\([^)]*email/);
+  });
 });

@@ -9,6 +9,9 @@
 -- Saída: uma linha por célula; "ok" deve ser true em TODAS as linhas da fase "depois".
 -- Personagens por consulta (sem id fixo): master = is_master_admin; Teste = escola do perfil do master;
 -- Pensar = escola 'Colégio Pensar'.
+-- Nota (migration 20261210140000): a escola não insere nem altera mais convites pela API. Os casos desta matriz que
+-- esperam INSERT ou UPDATE em invitations por admin de escola passam a dar bloqueio; a cobertura atual está em
+-- supabase/tests/aceite_convite_matrix.sql.
 
 begin;
 

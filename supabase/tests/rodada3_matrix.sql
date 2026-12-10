@@ -6,6 +6,9 @@
 -- marcadora REV3 pelo conteúdo de docs/db/reversao_rodada3.sql. Com a migration já aplicada, tirar as duas marcadoras.
 -- Esperado: 'BLOQ' = 0 linhas ou erro 42501; 'ERR' = qualquer erro; 'NAO42501' = sem erro de permissão de função;
 -- 'OK' = sem erro; número/texto = igual. Saída: uma linha por célula; "ok" deve ser true em TODAS as de fase final.
+-- Nota (migration 20261210140000): a escola não insere nem altera mais convites pela API. Os casos desta matriz que
+-- esperam INSERT ou UPDATE em invitations por admin de escola passam a dar bloqueio; a cobertura atual está em
+-- supabase/tests/aceite_convite_matrix.sql.
 
 begin;
 
