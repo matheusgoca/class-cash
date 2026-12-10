@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeDelinquency, rollingMonthsWindow } from "./delinquency";
+import { computeDelinquency, delinquencyPeriod } from "./delinquency";
 import { computeDelinquencyReport, delinquencyFetchRange, statusOfRate, type ReportTuition } from "./delinquencyReport";
 
 // Hoje fixo: 08/12/2026. Mês do filtro: novembro (fechado).
@@ -34,7 +34,15 @@ const run = (classId?: string) => computeDelinquencyReport({ month: "2026-11", t
 describe("Inadimplência dos Relatórios", () => {
   it("o cartão de 3 meses é exatamente computeDelinquency (a mesma regra do Dashboard e da tela Turmas)", () => {
     const r = run();
-    expect(r.rolling).toEqual(computeDelinquency(rows, rollingMonthsWindow(2026, 10, 3), TODAY));
+    expect(r.rolling).toEqual(computeDelinquency(rows, delinquencyPeriod("2026-11", TODAY), TODAY));
+    expect(r.period.label).toBe("set–nov");
+  });
+
+  it("mês em andamento no filtro: a taxa e a tabela são as dos 3 meses fechados", () => {
+    const current = computeDelinquencyReport({ month: "2026-12", today: TODAY, classes, windowRows: rows, lateRows });
+    expect(current.period.label).toBe("set–nov");
+    expect(current.rolling).toEqual(run().rolling);
+    expect(current.rows).toEqual(run().rows);
   });
 
   it("sem nada vencido a taxa é nula (Sem histórico) e nunca 0%; com tudo pago é 0% de verdade", () => {

@@ -1,6 +1,13 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1669 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1682 testes).
+
+## 10/12: janela única de inadimplência (PR aberta, sem migration)
+
+- **Regra:** a taxa usa os **3 últimos meses fechados até o mês escolhido** (`delinquencyPeriod` em `delinquency.ts`). Mês em andamento fica fora; mês futuro é tratado como em andamento. Vale para o cartão do Dashboard ("Inadimplência 3 meses"), Saúde das Turmas, Turmas e Relatórios (inclusive a saúde na Rentabilidade).
+- **Efeito aceito:** o atraso do mês em andamento só entra na taxa quando o mês fecha. Ele continua na faixa de Cobrança e em Mensalidades, aba Em atraso.
+- **Notificações ficaram fora** (sem migration): mostram quantidade e valor, não taxa. A dívida da data local continua registrada.
+- **Próximo (não começar sem o merge desta e o OK do PM):** atraso com mais de 90 dias limita a saúde da turma a Atenção, com o selo "Atraso antigo".
 
 - **#92** definições únicas de mensalidades (Total e Pagos em `tuitionSummary.ts`).
 - **#93** contrato "em vigor hoje" e "Agendado" com uma definição só (`contractVigency.ts`).

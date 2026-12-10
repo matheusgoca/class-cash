@@ -30,13 +30,12 @@ afterEach(() => {
   mocks.calls.length = 0;
 });
 
-// Relógio fixo no meio do mês: com o relógio real, no dia 1º o vencimento day(1) ainda não "venceu" (vencido = antes de
-// hoje em São Paulo) e a taxa virava "Sem histórico de cobrança" (quebrou em 01/12/2026). Só o Date é falso.
+// Relógio fixo no mês seguinte ao testado: M é um mês fechado e entra na janela da inadimplência. Só o Date é falso.
 vi.useFakeTimers({ toFake: ["Date"] });
-vi.setSystemTime(new Date("2026-11-20T15:00:00Z"));
+vi.setSystemTime(new Date("2026-12-20T15:00:00Z"));
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const now = new Date();
+const now = new Date(2026, 10, 20);
 const M = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
 const day = (d: number) => `${M}-${pad(d)}`;
 let seq = 0;
@@ -62,17 +61,17 @@ function seed() {
 }
 
 describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
-  it("Recebido no mês e Inadimplência do mês contam todas as linhas do mês", async () => {
+  it("Recebido no mês e a inadimplência contam todas as linhas", async () => {
     seed();
     render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
     expect(await screen.findByText("Recebido no mês")).toBeTruthy();
     // 1.800 × 10 (com o corte antigo seriam no máximo 1.000 linhas, misturadas com as de outros anos)
     expect(screen.getAllByText(/^R\$\s18\.000,00$/).length).toBeGreaterThan(0);
     // 450 × 10 ÷ (1.800 × 10 + 450 × 10) = 20%
-    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("20,0%");
+    expect(screen.getByTestId("delinquency-rate").textContent).toBe("20,0%");
   });
 
-  it("busca só a janela M−2..M no servidor (vencimento ou pagamento) e pagina", async () => {
+  it("busca só a janela da inadimplência até M no servidor (vencimento ou pagamento) e pagina", async () => {
     seed();
     render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
     await screen.findByText("Recebido no mês");
@@ -88,14 +87,15 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
     expect(mocks.calls.some((c) => c.table === "students" && c.range)).toBe(true);
   });
 
-  it("mês sem nada vencido (futuro): Inadimplência do Mês mostra 'Sem histórico de cobrança', não 0%", async () => {
+  it("nada vencido na janela: 'Sem histórico de cobrança', não 0%", async () => {
     seed();
+    mocks.tables.tuitions = [];
     const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const N = `${next.getFullYear()}-${pad(next.getMonth() + 1)}`;
     mocks.tables.tuitions.push(tuition({ amount: 50, status: "pending", due_date: `${N}-10`, paid_date: null }));
     render(<FinancialMetrics selectedMonth={N} onMonthChange={() => {}} />);
-    expect((await screen.findByTestId("monthly-delinquency")).textContent).toBe("Sem histórico de cobrança");
-    expect(screen.getByText("Nenhuma mensalidade vencida no mês")).toBeTruthy();
+    expect((await screen.findByTestId("delinquency-rate")).textContent).toBe("Sem histórico de cobrança");
+    expect(screen.getByText("Nenhuma mensalidade vencida no período")).toBeTruthy();
   });
 
   it("canceladas e bolsa 100% do mês não mudam a taxa", async () => {
@@ -106,7 +106,7 @@ describe("FinancialMetrics com mais de 1.000 mensalidades", () => {
       tuition({ amount: 9999, final_amount: null, status: "overdue", due_date: day(1), paid_date: null, payment_method: "bolsa" }),
     );
     render(<FinancialMetrics selectedMonth={M} onMonthChange={() => {}} />);
-    expect((await screen.findByTestId("monthly-delinquency")).textContent).toBe("20,0%");
+    expect((await screen.findByTestId("delinquency-rate")).textContent).toBe("20,0%");
   });
 
   it("comparação com o mês anterior não leva mais o rótulo 'salário atual' (a folha é a de cada mês)", async () => {

@@ -8,7 +8,7 @@
 //      a mensalidade base da turma (classes.monthly_fee); sem nenhum dos dois, 0. Sem capacidade: null.
 //   4. Receita potencial = max(0, capacidade − alunos ativos) × ticket médio, também como % da possível.
 //   5. Recebida no mês vem de classRevenue.ts (mesmo critério do Saldo Realizado e do Relatórios).
-//   6. Inadimplência = delinquency.ts (definição única), 3 meses móveis terminando em M; sem base = null.
+//   6. Inadimplência = delinquency.ts (definição única), 3 últimos meses fechados até M (delinquencyPeriod); sem base = null.
 //   7. Alunos sem contrato = alunos ativos da turma sem contrato em vigor em M nesta turma.
 //   8. Status com os limiares de sempre; o que for null (ocupação ou inadimplência) não pesa; os dois null = "nodata".
 import { monthBounds } from "./classRevenue";

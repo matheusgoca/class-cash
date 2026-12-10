@@ -3,7 +3,7 @@ import {
   computeDelinquency,
   computeDelinquencyBy,
   monthWindow,
-  rollingMonthsWindow,
+  delinquencyPeriod,
   delinquencyServerRange,
   formatDelinquencyRate,
   NO_BILLING_HISTORY,
@@ -20,13 +20,12 @@ const T = (o: Record<string, unknown> = {}) => ({
 });
 const NOV = monthWindow(2026, 10);
 const TODAY = "2026-11-30";
+const SEP_NOV = delinquencyPeriod("2026-11", "2026-12-01"); // a janela do produto: delinquencyPeriod.test.ts
 
 describe("janelas", () => {
-  it("mês e 3 meses móveis terminando no mês, inclusive virada de ano", () => {
+  it("mês inteiro, inclusive fevereiro bissexto", () => {
     expect(monthWindow(2026, 10)).toEqual({ start: "2026-11-01", end: "2026-11-30" });
-    expect(rollingMonthsWindow(2026, 10, 3)).toEqual({ start: "2026-09-01", end: "2026-11-30" });
-    expect(rollingMonthsWindow(2027, 0, 3)).toEqual({ start: "2026-11-01", end: "2027-01-31" });
-    expect(rollingMonthsWindow(2028, 1, 1)).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+    expect(monthWindow(2028, 1)).toEqual({ start: "2028-02-01", end: "2028-02-29" });
   });
 
   it("faixa para o servidor: início da janela até ontem (o que pode ter vencido); vazia se a janela é futura", () => {
@@ -101,7 +100,7 @@ describe("computeDelinquency: vencido e não pago ÷ vencido (pago + não pago)"
     const rows = [T({ status: "overdue", due_date: "2026-10-10" }), T({ status: "paid", due_date: "2026-11-10" })];
     expect(computeDelinquency(rows, monthWindow(2026, 9), TODAY).rate).toBe(100);
     expect(computeDelinquency(rows, NOV, TODAY).rate).toBe(0);
-    expect(computeDelinquency(rows, rollingMonthsWindow(2026, 10, 3), TODAY).rate).toBe(50);
+    expect(computeDelinquency(rows, SEP_NOV, TODAY).rate).toBe(50);
   });
 
   it("mais de 1.000 mensalidades", () => {
@@ -110,7 +109,7 @@ describe("computeDelinquency: vencido e não pago ÷ vencido (pago + não pago)"
       ...Array.from({ length: 500 }, () => T({ status: "overdue", amount: 10, due_date: "2026-11-05" })),
       ...Array.from({ length: 700 }, () => T({ status: "pending", amount: 10, due_date: "2026-12-05" })),
     ];
-    const r = computeDelinquency(rows, rollingMonthsWindow(2026, 11, 3), TODAY);
+    const r = computeDelinquency(rows, SEP_NOV, TODAY);
     expect(r).toEqual({ overdue: 5000, dued: 20000, rate: 25 });
   });
 

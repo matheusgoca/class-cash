@@ -102,7 +102,7 @@ describe("Turmas no padrão: cartões", () => {
   it("o subtítulo diz o mês de referência e a janela da inadimplência", async () => {
     open();
     await screen.findByText("Turma B");
-    expect(screen.getByText(/referência: Dezembro de 2026 · inadimplência em 3 meses/)).toBeTruthy();
+    expect(screen.getByText(/referência: Dezembro de 2026 · inadimplência: 3 últimos meses fechados \(set–nov\)/)).toBeTruthy();
   });
 
   it("o cartão 'Turmas críticas' filtra pelo status e o 'Sem capacidade definida' aplica o filtro à parte", async () => {

@@ -2,7 +2,7 @@
 //
 // Definições (todas reaproveitam as que já existem, sem regra nova de saúde nem de inadimplência):
 // - Saúde = a do Dashboard: computeClassHealthMetrics (classHealth.ts), status = pior entre ocupação (80/60/40) e inadimplência
-//   (5/15/30, 3 meses móveis, delinquency.ts), para o MÊS CORRENTE de São Paulo. Os chips são os status do Dashboard.
+//   (5/15/30, 3 últimos meses fechados, delinquency.ts), para o MÊS CORRENTE de São Paulo. Os chips são os status do Dashboard.
 // - Alunos = alunos ATIVOS matriculados. Capacidade vazia ou 0 = "Sem capacidade" (classCapacity): fora da ocupação média.
 // - Ocupação média = alunos ativos ÷ capacidade, somando só as turmas COM capacidade (não é a média das porcentagens).
 // - "Sem capacidade definida" é um filtro à parte (?capacidade=sem), fora da soma dos chips: Todas = soma dos status.

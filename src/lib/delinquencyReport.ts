@@ -1,5 +1,5 @@
-// Aba Inadimplência dos Relatórios (somente leitura). Não cria conta nova: a taxa é a de delinquency.ts (3 meses móveis
-// terminando no mês do filtro), o "em atraso" é o de overdueByStudent (todo o vencido, o mesmo da aba Em atraso) e a
+// Aba Inadimplência dos Relatórios (somente leitura). Não cria conta nova: a taxa é a de delinquency.ts (3 últimos meses
+// fechados até o mês do filtro, delinquencyPeriod), o "em atraso" é o de overdueByStudent (todo o vencido, o mesmo da aba Em atraso) e a
 // situação usa os cortes de classHealth.ts (5/15/30), sem corte novo.
 import { getTuitionValue } from "./calculations";
 import { defaultRateLevel, type ClassHealthStatus } from "./classHealth";
@@ -7,9 +7,9 @@ import { addDaysToDateStr } from "./dateUtils";
 import {
   computeDelinquency,
   computeDelinquencyBy,
+  delinquencyPeriod,
   monthWindow,
-  rollingMonthsWindow,
-  ROLLING_DELINQUENCY_MONTHS,
+  type DelinquencyPeriod,
   type DelinquencyResult,
 } from "./delinquency";
 import { parseMonthKey } from "./dashboardMonth";
@@ -44,6 +44,8 @@ export interface DelinquencyBar {
 export interface DelinquencyReport {
   /** Taxa dos 3 meses (mesma regra do Dashboard e da tela Turmas), agregada nas linhas consideradas. */
   rolling: DelinquencyResult;
+  /** A janela usada na taxa e na tabela. */
+  period: DelinquencyPeriod;
   late: { value: number; tuitions: number; students: number; longest: OverdueStudent | null };
   bars: DelinquencyBar[];
   rows: DelinquencyClassRow[];
@@ -59,9 +61,8 @@ export const statusOfRate = (rate: number | null): ClassHealthStatus => (rate ==
 export function delinquencyFetchRange(month: string, today: string): { start: string; end: string } {
   const months = closedMonthsWindow(month, today);
   const first = parseMonthKey(months[0]);
-  const cur = parseMonthKey(month);
   const startBars = monthWindow(first.year, first.month).start;
-  const start3 = rollingMonthsWindow(cur.year, cur.month, ROLLING_DELINQUENCY_MONTHS).start;
+  const start3 = delinquencyPeriod(month, today).start;
   return { start: startBars < start3 ? startBars : start3, end: addDaysToDateStr(today, -1) };
 }
 
@@ -84,8 +85,7 @@ export function computeDelinquencyReport({
   lateRows: ReportTuition[];
   classId?: string | null;
 }): DelinquencyReport {
-  const cur = parseMonthKey(month);
-  const window = rollingMonthsWindow(cur.year, cur.month, ROLLING_DELINQUENCY_MONTHS);
+  const window = delinquencyPeriod(month, today);
   const keep = (t: ReportTuition) => !classId || t.class_id === classId;
 
   const byClass = computeDelinquencyBy(windowRows.map((t) => ({ ...t, key: t.class_id })), window, today);
@@ -115,6 +115,7 @@ export function computeDelinquencyReport({
 
   return {
     rolling: computeDelinquency(scopedWindow, window, today),
+    period: window,
     late: {
       value: Math.round(scopedLate.filter((t) => tuitionKind(t, today) === "overdue").reduce((s, t) => s + getTuitionValue(t), 0) * 100) / 100,
       tuitions: scopedLate.filter((t) => tuitionKind(t, today) === "overdue").length,

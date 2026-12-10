@@ -77,8 +77,14 @@ describe("Valores do mês — mês em andamento", () => {
     expect(screen.getByText(/Até agora:/).textContent).toMatch(/−?-?R\$\s?500,00/);
     expect(screen.getByText("(salários entram desde o dia 1)")).toBeTruthy();
     expect(screen.getByText("31% do previsto")).toBeTruthy();
-    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("50,0%");
-    expect(screen.getByTestId("delinquency-3m").textContent).toBe("Em 3 meses: 50,0%");
+    expect(screen.getByText("Inadimplência 3 meses")).toBeTruthy();
+    expect(screen.getByTestId("delinquency-rate").textContent).toBe("50,0%");
+    const card = money(screen.getByTestId("delinquency-card").textContent!);
+    expect(card).toContain("R$ 500,00 não pago de R$ 1.000,00 vencido");
+    expect(card).toContain("Período: fev–abr");
+    expect(card).toContain("Mês em andamento fora da taxa. Atraso de hoje em Em atraso.");
+    expect(screen.queryByText("Inadimplência do mês")).toBeNull();
+    expect(screen.queryByText(/Em 3 meses:/)).toBeNull();
     expect(money(screen.getByTestId("expenses-month").textContent!)).toBe("R$ 1.200,00");
   });
 
@@ -109,8 +115,8 @@ describe("Valores do mês — mês fechado", () => {
     // abril: 600 recebido − 1.000 − 300; março: −1.000 → +30%
     expect(screen.getByTestId("highlight-value").textContent).toMatch(/700,00/);
     expect(screen.getAllByText((_, el) => el?.tagName === "P" && /^\+30,0%\s+vs março$/.test(el.textContent ?? "")).length).toBeGreaterThan(0);
-    expect(screen.queryByTestId("delinquency-3m")).toBeNull();
-    expect(screen.getByTestId("monthly-delinquency").textContent).toBe("50,0%");
+    expect(screen.getByTestId("delinquency-rate").textContent).toBe("50,0%");
+    expect(screen.getByTestId("delinquency-card").textContent).not.toContain("Mês em andamento");
     const table = screen.getByTestId("summary-table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Linha", "Abril", "Março", "Variação"]);
   });
