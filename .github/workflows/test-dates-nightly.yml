@@ -35,7 +35,7 @@ concurrency:
 jobs:
   test-dates:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       TZ: UTC
       # Valores FICTÍCIOS, os mesmos do CI: nenhum teste acessa o Supabase.

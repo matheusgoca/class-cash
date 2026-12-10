@@ -85,7 +85,7 @@ export function DataCards<Row>({ columns, rows, rowKey, rowName, actions, sort, 
                   </dl>
                 );
               })()}
-              {actions && (
+              {actions && actions(row).length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {actions(row).map((a) => (
                     <Button key={a.label} type="button" variant={a.primary ? "default" : "outline"} disabled={a.disabled} onClick={a.onClick}

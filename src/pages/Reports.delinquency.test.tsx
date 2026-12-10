@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 const mocks = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
@@ -12,6 +12,8 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 
 import Reports from "./Reports";
+import { HEALTH_ACCENT } from "@/lib/classHealthView";
+import { statusOfRate } from "@/lib/delinquencyReport";
 import { currentMonthSaoPaulo } from "@/lib/dateUtils";
 import { shiftMonth } from "@/lib/dashboardMonth";
 
@@ -65,5 +67,48 @@ describe("Relatórios, aba Inadimplência (definição única, 3 meses até o m�
     render(<MemoryRouter initialEntries={["/relatorios?aba=inadimplencia"]}><Reports /></MemoryRouter>);
     await waitFor(() => expect(plain(card("Inadimplência 3 meses"))).toContain("Sem histórico de cobrança"));
     expect(plain(card("Inadimplência 3 meses"))).not.toContain("0%");
+  });
+
+  it("cor do cartão = nível das barras e da tabela (20,3% é Atenção, âmbar, não vermelho)", async () => {
+    n = 0;
+    const m1 = shiftMonth(currentMonthSaoPaulo(), -1);
+    mocks.tables = {
+      classes: [{ id: "A", school_id: S, name: "1º Ano" }],
+      tuitions: [
+        ...Array.from({ length: 797 }, () => tu({ amount: 10, final_amount: 10, status: "paid", due_date: `${m1}-05`, paid_date: `${m1}-05` })),
+        ...Array.from({ length: 203 }, () => tu({ amount: 10, status: "overdue", due_date: `${m1}-05` })),
+      ],
+    };
+    render(<MemoryRouter initialEntries={["/relatorios?aba=inadimplencia"]}><Reports /></MemoryRouter>);
+    await waitFor(() => expect(plain(card("Inadimplência 3 meses"))).toContain("20,3%"), { timeout: 5000 });
+    const c = card("Inadimplência 3 meses");
+    expect(c.className).toContain("border-t-status-atencao");
+    expect(c.className).not.toContain("border-t-status-atraso");
+    expect(HEALTH_ACCENT[statusOfRate(20.3)]).toBe("atencao");
+    // a mesma classificação da tabela: "Atenção"
+    const row = screen.getByText("1º Ano").closest("tr")!;
+    expect(row.textContent).toContain("Atenção");
+    // e dos demais cortes (5/15/30), pela mesma função
+    expect([2, 10, 20, 31].map((r) => HEALTH_ACCENT[statusOfRate(r)])).toEqual(["previsto", "pago", "atencao", "atraso"]);
+    expect(HEALTH_ACCENT[statusOfRate(null)]).toBe("neutro");
+  });
+
+  it("'Ver alunos em atraso' some (mostra '—') na turma sem aluno em atraso e fica na que tem", async () => {
+    n = 0;
+    const m1 = shiftMonth(currentMonthSaoPaulo(), -1);
+    mocks.tables = {
+      classes: [{ id: "A", school_id: S, name: "1º Ano" }, { id: "B", school_id: S, name: "2º Ano" }],
+      tuitions: [
+        tu({ amount: 10, status: "overdue", due_date: `${m1}-05` }),
+        tu({ amount: 10, final_amount: 10, status: "paid", due_date: `${m1}-05`, paid_date: `${m1}-05`, contracts: { class_id: "B", classes: { name: "2º Ano" } } }),
+      ],
+    };
+    render(<MemoryRouter initialEntries={["/relatorios?aba=inadimplencia"]}><Reports /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText("2º Ano")).toBeTruthy());
+    const rowA = screen.getByText("1º Ano").closest("tr")!;
+    const rowB = screen.getByText("2º Ano").closest("tr")!;
+    expect(within(rowA).getByRole("button", { name: /Ver alunos em atraso/ })).toBeTruthy();
+    expect(within(rowB).queryByRole("button", { name: /Ver alunos em atraso/ })).toBeNull();
+    expect(within(rowB).getByTestId("sem-acao").textContent).toBe("—");
   });
 });

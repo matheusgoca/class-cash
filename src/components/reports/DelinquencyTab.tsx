@@ -11,10 +11,10 @@ import { IncompleteDataNotice } from "@/components/common/IncompleteDataNotice";
 import { ExportMenu } from "@/components/reports/ExportMenu";
 import { todaySaoPaulo } from "@/lib/dateUtils";
 import { formatDelinquencyRate, NO_BILLING_HISTORY, ROLLING_DELINQUENCY_MONTHS } from "@/lib/delinquency";
-import { computeDelinquencyReport, type DelinquencyBar, type DelinquencyClassRow } from "@/lib/delinquencyReport";
+import { computeDelinquencyReport, statusOfRate, type DelinquencyBar, type DelinquencyClassRow } from "@/lib/delinquencyReport";
 import { isIncompleteDataError } from "@/lib/fetchAllRows";
 import { formatInteger, formatMoney, formatMonthLong } from "@/lib/format";
-import { HEALTH_ORDER, HEALTH_VIEW } from "@/lib/classHealthView";
+import { HEALTH_ACCENT, HEALTH_ORDER, HEALTH_VIEW } from "@/lib/classHealthView";
 import type { ClassHealthStatus } from "@/lib/classHealth";
 import { fetchDelinquencyData, type DelinquencyData } from "@/lib/reportData";
 import type { ExportTable } from "@/lib/exportFile";
@@ -102,7 +102,7 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
 
       <KpiGrid columns={4} stacked>
         <KpiCard loading={loading} label={`Inadimplência ${ROLLING_DELINQUENCY_MONTHS} meses`} value={report ? formatDelinquencyRate(report.rolling.rate) : ""}
-          hint={report && report.rolling.rate !== null ? `${formatMoney(report.rolling.overdue)} de ${formatMoney(report.rolling.dued)}` : undefined} accent="atraso" higherIsBetter={false} />
+          hint={report && report.rolling.rate !== null ? `${formatMoney(report.rolling.overdue)} de ${formatMoney(report.rolling.dued)}` : undefined} accent={HEALTH_ACCENT[statusOfRate(report?.rolling.rate ?? null)]} higherIsBetter={false} />
         <KpiCard loading={loading} label="Em atraso hoje" value={report ? formatMoney(report.late.value) : ""}
           hint={report ? `${formatInteger(report.late.tuitions)} ${report.late.tuitions === 1 ? "mensalidade" : "mensalidades"} · ${formatInteger(report.late.students)} ${report.late.students === 1 ? "aluno" : "alunos"}` : undefined} accent="atraso" />
         <KpiCard loading={loading} label="Maior atraso" value={longest ? `${formatInteger(longest.oldestDays)} ${longest.oldestDays === 1 ? "dia" : "dias"}` : "Nenhum"}
@@ -118,7 +118,7 @@ export function DelinquencyTab({ schoolId, month, classId, className, sort, onSo
 
       <DataTable dense columns={columns} rows={paged.rows} rowKey={(r) => r.id} rowName={(r) => r.name} sort={sort} onSortChange={onSortChange}
         loading={loading} emptyMessage="Nenhuma turma para mostrar"
-        actions={(r) => [{ label: "Ver alunos em atraso", onClick: () => navigate(`/mensalidades?aba=atraso&turma=${r.id}`), outlined: true }]} />
+        actions={(r) => (r.lateStudents === 0 ? [] : [{ label: "Ver alunos em atraso", onClick: () => navigate(`/mensalidades?aba=atraso&turma=${r.id}`), outlined: true }])} />
       {!loading && <Pager page={paged.page} total={paged.total} onPageChange={onPageChange} />}
 
       <p className="text-xs text-muted-foreground">
