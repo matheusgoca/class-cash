@@ -235,6 +235,14 @@ describe("Despesas: exportar", () => {
     expect(lines[1]).toBe("Reforma;Sem categoria;1º Ano;10/12/2026;100,00;A pagar;;PIX;Não;'=2+2");
   });
 
+  it.each(["=2+2", "+2+2", "-2+2", "@SOMA(A1)"])("Observações começando como fórmula (%s) sai com apóstrofo", async (texto) => {
+    mocks.tables.expenses = [ex({ description: "Reforma", notes: texto })];
+    renderAt();
+    await screen.findByText("Reforma");
+    const { lines } = await exportCsv();
+    expect(lines[1].split(";").at(-1)).toBe(`'${texto}`);
+  });
+
   it("respeita situação, busca e mês; o nome do arquivo leva a situação", async () => {
     renderAt("/despesas?status=atrasadas&search=luz");
     await screen.findByText("Luz dez");

@@ -206,6 +206,14 @@ describe("Serviços: exportar", () => {
     expect(lines[1]).toBe('Eva;Uniforme;10/12/2026;100,00;A vencer;;PIX;"Camiseta; tamanho M"');
   });
 
+  it.each(["=2+2", "+2+2", "-2+2", "@SOMA(A1)"])("Descrição da cobrança começando como fórmula (%s) sai com apóstrofo", async (texto) => {
+    mocks.tables.service_charges = [ch({ students: { full_name: "Eva" }, description: texto })];
+    renderAt();
+    await screen.findByText("Eva");
+    const { lines } = await exportCsv();
+    expect(lines[1].split(";").at(-1)).toBe(`'${texto}`);
+  });
+
   it("respeita situação e serviço; o nome do arquivo leva a situação", async () => {
     renderAt("/servicos?status=em-aberto&servico=pas");
     await screen.findByText("Bia Atrasada");
