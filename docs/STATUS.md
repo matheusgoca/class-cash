@@ -25,6 +25,11 @@
 - **#112** Contratos no padrão (sem migration): status derivado, cabeçalho com "Hoje", quatro cartões, faixa de Rematrícula, chips e filtros na URL, tabela de 30 por página, menu "…" só com ações válidas e confirmação que abre depois que o menu fecha; mensagem de permissão certa na edição do valor. Baseline: 1260.
 - **#110** Professor "inativo desde" e folha mensal (D6, migration `20261206120000`, **aplicada em produção em 06/12**). Smoke pós-migration em leitura: coluna criada e vazia nos inativos existentes, trigger e funções (`teacher_in_payroll`, `get_payroll_by_month`) presentes, RPC responde para todas as escolas e a folha dos 6 últimos meses ficou igual à de antes (efeito zero, sem backfill). Baseline: 1222.
 
+## 10/12: criação de escola no servidor (PR aberta, NÃO aplicada em produção)
+
+- A escola passa a ser criada só pela RPC `create_school_from_invite` (escola, vínculo do perfil, papel e aceite do convite numa transação); o `accept-invite` deixa o convite de dono pendente. Matriz: `supabase/tests/criar_escola_matrix.sql` (32/32 em `BEGIN…ROLLBACK`). Reversão: `docs/db/reversao_criar_escola_no_servidor.sql`.
+- **Ordem de deploy (na mesma janela, só com OK do PM):** 1) `supabase functions deploy accept-invite`; 2) `supabase db push` (com `--dry-run` antes), migration `20261210120000`; 3) merge do PR (a Vercel publica o front). Depois, rodar a matriz sem os marcadores e o bloco "antes".
+
 ## 09/12: PR 10a (Relatórios em abas: Rentabilidade e Inadimplência), sem migration
 
 - **PR 10a (aberta, aguardando OK do PM):** `/relatorios` vira três abas (Rentabilidade, Inadimplência, Mensalidades). Sem migration, RPC nova ou mudança de regra de negócio. A 10b (aba Mensalidades nova e exportação das três) é a próxima.

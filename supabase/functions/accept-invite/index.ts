@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { acceptedAtSignIn } from "../_shared/invitePolicy.ts";
 
 // Só a origem real do app — nunca "*". Cada função já valida o Bearer token
 // internamente, mas CORS aberto facilita phishing/cópia do endpoint por site
@@ -67,6 +68,11 @@ serve(async (req) => {
       return Response.json({ error: "no_invite", message: "Nenhum convite pendente encontrado para este email" }, { status: 404, headers: corsHeaders });
     }
 
+    // Convite de dono: nada a gravar agora (ver _shared/invitePolicy.ts).
+    if (!acceptedAtSignIn(invite.role)) {
+      return Response.json({ success: true, school_id: null, role: invite.role }, { headers: corsHeaders });
+    }
+
     // Update profile with school_id
     const { error: profileError } = await supabaseAdmin
       .from("profiles")
@@ -78,22 +84,15 @@ serve(async (req) => {
       return Response.json({ error: profileError.message }, { status: 500, headers: corsHeaders });
     }
 
-    // user_roles.role é um enum Postgres (admin/financial/teacher) — "owner"
-    // NUNCA foi um valor válido ali. Dono de escola sempre teve permissão via
-    // "admin" (checada em toda RLS como role IN ('admin','financial')); quem
-    // é de fato dono vem de schools.owner_user_id, não desta coluna. Gravar
-    // "owner" aqui direto sempre falhava com erro de tipo, e é exatamente
-    // por isso que convites de dono nunca chegavam a ser marcados como
-    // aceitos (a função retornava erro antes de chegar lá).
+    // user_roles.role é um enum Postgres (admin/financial/teacher). Convite de dono não chega aqui.
     //
     // onConflict explícito porque a PK de user_roles é `id`, não `user_id`
     // (só tem UNIQUE(user_id)); sem isso um upsert sem conflito detectado na
     // PK vira um INSERT puro, que falha com violação de UNIQUE se a linha
     // já existir.
-    const roleToStore = invite.role === "owner" ? "admin" : invite.role;
     const { error: roleError } = await supabaseAdmin
       .from("user_roles")
-      .upsert({ user_id: user.id, role: roleToStore }, { onConflict: "user_id" });
+      .upsert({ user_id: user.id, role: invite.role }, { onConflict: "user_id" });
 
     if (roleError) {
       console.error("user_roles upsert error:", roleError);
