@@ -1,12 +1,20 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
+**Atualizado em:** 2026-12-11 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
 
-## 10/12: segundo fator nas ações administrativas sensíveis (PR aberta, sem migration)
+## 11/12: segundo fator para poderes de master e escritas de cadastro (PR aberta, sem merge)
+
+- Migration `20261211130000`, **já aplicada em produção em 11/12**; teste manual do PM passou (janela master, entrada com código, admin da escola de testes).
+- Matriz em `supabase/tests/segundo_fator_cadastro_matrix.sql` (antes, depois e reversão, só na escola de testes); reversão em `docs/db/reversao_segundo_fator_suporte_e_cadastro.sql`, pela CLI (`db query --linked -f`), seguida de `migration repair --status reverted 20261211130000 --linked`.
+- Matrizes antigas rodadas de novo: só a `mfa_rls_matrix.sql` (G6b) mudou de expectativa. Na escola de testes não há mais conta financeira; as matrizes que escolhem personagens por consulta precisam de uma (nos ensaios, um admin vira financeiro dentro da transação, que é desfeita).
+- PR separada de front, sem merge: o master sem segundo fator vai direto à ativação (sem carência).
+- Não começar a PR de Contratos.
+
+## 10/12: segundo fator nas ações administrativas sensíveis (#145, mergeada em 8ff719f, sem migration)
 
 - Funções **já publicadas em produção em 10/12**: `reset-user-mfa` v15, `remove-user` v22, `invite-school-owner` v22, `invite-user` v27.
 - A regra vive em `supabase/functions/_shared/secondFactor.ts`; matriz em `_shared/secondFactorMatrix.test.ts`.
-- **Pendente:** teste manual (convidar e remover um e-mail de teste na escola de testes, com o segundo fator).
+- Teste manual do PM passou (convite e remoção na escola de testes, com o segundo fator).
 - Reversão: publicar de novo as quatro funções a partir de `30420a4`.
 
 ## 10/12: vínculo professor–turma grava a escola (#144, mergeada em 7f363a6)
