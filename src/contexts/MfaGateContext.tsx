@@ -87,7 +87,8 @@ export const MfaGateProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // 'enroll_blocked' sem carência = exigido, sem fator, sem aal2. Pede ao
       // banco para iniciar a carência (idempotente) ANTES de liberar a tela:
       // é isso que evita a corrida com as queries das páginas.
-      if (result === 'enroll_blocked') {
+      // Master não tem carência (ver resolveMfaGate): não inicia uma.
+      if (result === 'enroll_blocked' && !isMasterAdmin) {
         const { data, error } = await supabase.rpc('start_mfa_grace');
         if (error) throw error;
         const iso = data as string | null;

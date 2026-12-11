@@ -19,6 +19,9 @@ export function resolveMfaGate(i: MfaGateInput): MfaGateState {
   if (i.hasVerifiedFactor) return "challenge";
   const required = i.isMasterAdmin || (i.schoolRequires2fa && i.isAdminOrOwner);
   if (!required) return "ok";
+  // Master sem fator não tem carência: sem o segundo fator ele não exerce poder de master
+  // (o banco exige aal2), então a tela o leva direto à ativação em vez de mostrar um painel vazio.
+  if (i.isMasterAdmin) return "enroll_blocked";
   if (i.graceUntil && i.graceUntil.getTime() > i.now.getTime()) return "enroll_grace";
   return "enroll_blocked";
 }
