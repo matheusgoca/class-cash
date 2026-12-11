@@ -1,8 +1,15 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1708 testes).
+**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
 
-## 10/12: vínculo professor–turma grava a escola (PR aberta)
+## 10/12: segundo fator nas ações administrativas sensíveis (PR aberta, sem migration)
+
+- Funções **já publicadas em produção em 10/12**: `reset-user-mfa` v15, `remove-user` v22, `invite-school-owner` v22, `invite-user` v27.
+- A regra vive em `supabase/functions/_shared/secondFactor.ts`; matriz em `_shared/secondFactorMatrix.test.ts`.
+- **Pendente:** teste manual (convidar e remover um e-mail de teste na escola de testes, com o segundo fator).
+- Reversão: publicar de novo as quatro funções a partir de `30420a4`.
+
+## 10/12: vínculo professor–turma grava a escola (#144, mergeada em 7f363a6)
 
 - Migration `20261211120000`, **já aplicada em produção em 10/12**; vínculos antigos preenchidos e checagem zerada em todas as escolas.
 - Scripts em `docs/db/` (preenchimento, checagem, reversão), matriz em `supabase/tests/vinculo_professor_turma_matrix.sql` e teste de regressão.

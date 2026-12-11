@@ -2,6 +2,13 @@
 // de Deno/Supabase para poder ser testada no Vitest (não há Deno/Docker na
 // máquina de desenvolvimento). A função só busca os dados e delega para cá.
 
+import { needsSecondFactor, SECOND_FACTOR_MESSAGE } from "../_shared/secondFactor.ts";
+
+export { jwtAal } from "../_shared/secondFactor.ts";
+
+export const MASTER_SELF_RESET_MESSAGE =
+  "A conta master não redefine o próprio 2FA por aqui. A recuperação é feita pelo painel do Supabase.";
+
 export interface AuthzInput {
   callerId: string;
   targetId: string;
@@ -21,13 +28,20 @@ export type AuthzResult =
 const deny = (status: number, error: string): AuthzResult => ({ ok: false, status, error });
 
 export function authorizeMfaReset(i: AuthzInput): AuthzResult {
+  if (i.callerId === i.targetId && i.caller.isMaster) return deny(403, MASTER_SELF_RESET_MESSAGE);
+
   if (!i.target?.schoolId) return deny(404, "Usuário não encontrado.");
 
-  if (i.callerId === i.targetId && !i.caller.isMaster) {
+  if (i.callerId === i.targetId) {
     return deny(403, "Peça a outro administrador (ou ao suporte) para redefinir o seu 2FA.");
   }
 
-  if (i.caller.isMaster) return { ok: true, actorRole: "master" };
+  if (i.caller.isMaster) {
+    if (needsSecondFactor({ callerIsMaster: true, schoolRequires2fa: false, callerAal: i.callerAal })) {
+      return deny(403, SECOND_FACTOR_MESSAGE);
+    }
+    return { ok: true, actorRole: "master" };
+  }
 
   // O master do Class Cash também pode ser owner/admin de uma escola. Sem esta
   // regra, qualquer admin dela removeria o 2FA do master.
@@ -41,24 +55,10 @@ export function authorizeMfaReset(i: AuthzInput): AuthzResult {
     return deny(403, "Apenas admins da escola podem redefinir o 2FA de um membro.");
   }
 
-  // Se a escola exige 2FA, quem chama precisa ter provado o segundo fator na
-  // sessão atual; senão uma senha roubada bastaria para tirar o 2FA dos outros.
-  if (i.school?.require2fa && i.callerAal !== "aal2") {
-    return deny(403, "Confirme o seu 2FA para executar esta ação.");
+  // Se a escola exige 2FA, quem chama precisa ter provado o segundo fator na sessão atual.
+  if (needsSecondFactor({ callerIsMaster: false, schoolRequires2fa: !!i.school?.require2fa, callerAal: i.callerAal })) {
+    return deny(403, SECOND_FACTOR_MESSAGE);
   }
 
   return { ok: true, actorRole: "admin" };
-}
-
-/** Lê o claim `aal` do payload do JWT (sem validar assinatura: o token já passou por auth.getUser). */
-export function jwtAal(token: string): string {
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return "aal1";
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
-    const aal = JSON.parse(json)?.aal;
-    return typeof aal === "string" ? aal : "aal1";
-  } catch {
-    return "aal1";
-  }
 }

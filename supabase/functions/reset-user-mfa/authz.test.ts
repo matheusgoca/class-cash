@@ -50,32 +50,27 @@ describe("authorizeMfaReset", () => {
     });
   });
 
-  it("escola que exige 2FA: o chamador precisa estar em aal2 (senha roubada não basta)", () => {
+  it("escola que exige 2FA: o chamador precisa estar em aal2", () => {
     const required = { ...base, school: { ownerUserId: "owner-1", require2fa: true } };
     expect(authorizeMfaReset({ ...required, callerAal: "aal1" })).toMatchObject({ ok: false, status: 403 });
     expect(authorizeMfaReset({ ...required, callerAal: "aal2" })).toEqual({ ok: true, actorRole: "admin" });
   });
 
-  it("master pode qualquer usuário de qualquer escola, sem exigir aal2 da escola", () => {
-    const r = authorizeMfaReset({
-      ...base,
-      callerId: "master-1",
-      callerAal: "aal1",
-      caller: { isMaster: true, schoolId: null, isAdminRole: false },
-      school: { ownerUserId: "owner-1", require2fa: true },
-    });
-    expect(r).toEqual({ ok: true, actorRole: "master" });
+  const master = { callerId: "master-1", caller: { isMaster: true, schoolId: null, isAdminRole: false } };
+
+  it("master pode qualquer usuário de qualquer escola, mas só com o segundo fator", () => {
+    for (const require2fa of [true, false]) {
+      const input = { ...base, ...master, school: { ownerUserId: "owner-1", require2fa } };
+      expect(authorizeMfaReset({ ...input, callerAal: "aal1" })).toMatchObject({ ok: false, status: 403 });
+      expect(authorizeMfaReset({ ...input, callerAal: "aal2" })).toEqual({ ok: true, actorRole: "master" });
+    }
   });
 
-  it("master pode redefinir o próprio 2FA", () => {
-    const r = authorizeMfaReset({
-      ...base,
-      callerId: "master-1",
-      targetId: "master-1",
-      caller: { isMaster: true, schoolId: null, isAdminRole: false },
-      target: { schoolId: SCHOOL, isMaster: true },
-    });
-    expect(r).toEqual({ ok: true, actorRole: "master" });
+  it("master não redefine o próprio 2FA, nem com o segundo fator, tendo escola ou não", () => {
+    for (const schoolId of [SCHOOL, null]) {
+      const r = authorizeMfaReset({ ...base, ...master, targetId: "master-1", target: { schoolId, isMaster: true } });
+      expect(r).toMatchObject({ ok: false, status: 403 });
+    }
   });
 
   it("ESCALADA: admin de escola NÃO pode redefinir o 2FA de um master, mesmo na mesma escola", () => {

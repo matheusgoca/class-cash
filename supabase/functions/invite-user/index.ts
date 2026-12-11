@@ -4,6 +4,7 @@ import { logRequest, makeReply } from "../_shared/inviteGuard.ts";
 import { decideSend, normalizeEmail, sameScope, sendThenRecord, type InviteScope } from "../_shared/inviteFlow.ts";
 import { findAccount, pendingInvites } from "../_shared/inviteStore.ts";
 import { sendInviteEmail } from "../_shared/inviteSend.ts";
+import { jwtAal, needsSecondFactor, SECOND_FACTOR_MESSAGE } from "../_shared/secondFactor.ts";
 
 // Só a origem real do app — nunca "*". Cada função já valida o Bearer token
 // internamente, mas CORS aberto facilita phishing/cópia do endpoint por site
@@ -72,7 +73,7 @@ serve(async (req) => {
     // school_id — isso dava match pra qualquer membro da escola, não só o owner)
     const { data: targetSchool } = await supabaseAdmin
       .from("schools")
-      .select("owner_user_id, name")
+      .select("owner_user_id, name, require_2fa")
       .eq("id", school_id)
       .single();
 
@@ -90,6 +91,9 @@ serve(async (req) => {
 
     if (!isMasterAdmin && !isOwner && !isAdmin) {
       return reply({ error: "Apenas admins podem convidar membros" }, 403);
+    }
+    if (needsSecondFactor({ callerIsMaster: isMasterAdmin, schoolRequires2fa: !!targetSchool?.require_2fa, callerAal: jwtAal(token) })) {
+      return reply({ error: "mfa_required", message: SECOND_FACTOR_MESSAGE }, 403);
     }
 
     const scope: InviteScope = { kind: "staff", schoolId: school_id };
