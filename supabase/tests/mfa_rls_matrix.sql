@@ -157,7 +157,8 @@ begin
   delete from public.mfa_grace where user_id = u_master;
   perform pg_temp.rec('G6a master sem fator/carência: students (todas as escolas)', pg_temp.run_as(u_master, 'aal1', q_stu_all), '0');
   insert into public.mfa_grace (user_id, grace_until) values (u_master, now() + interval '3 days');
-  perform pg_temp.rec('G6b master na carência: vê todas as escolas', pg_temp.run_as(u_master, 'aal1', q_stu_all), b_stu_all::text);
+  -- Sem exceção de carência para o master: em aal1 ele não exerce poder de master, só vê a própria escola.
+  perform pg_temp.rec('G6b master na carência (aal1): só a escola de casa', pg_temp.run_as(u_master, 'aal1', q_stu_all), b_stu_a::text);
   insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at, friendly_name)
   values (gen_random_uuid(), u_master, 'totp', 'verified', now(), now(), 'teste');
   perform pg_temp.rec('G6c master com fator + aal1: bloqueado', pg_temp.run_as(u_master, 'aal1', q_stu_all), '0');

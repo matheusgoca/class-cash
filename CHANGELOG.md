@@ -1,5 +1,9 @@
 # Application Sync Changelog
 
+## Segundo fator para poderes de master e escritas de cadastro (2026-12-11)
+
+- Os poderes de master passam a valer só com o segundo fator verificado na sessão, e as escritas de cadastro (escola, papéis, convites, perfil e relatórios de bug) seguem a mesma regra das escolas que exigem 2FA. Migration `20261211130000`; reversão em `docs/db/`.
+
 ## Escola no vínculo professor–turma (2026-12-10)
 
 - O vínculo entre professor e turma passa a gravar a escola da turma. Migration `20261211120000`.

@@ -1,11 +1,14 @@
 # Status do projeto — passagem de bastão
 
-**Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
+**Atualizado em:** 2026-12-11 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
 
-## 10/12: onde paramos
+## 11/12: segundo fator para poderes de master e escritas de cadastro (PR aberta, sem merge)
 
-- #144 e #145 mergeadas; CI do push em `main` verde em `8ff719f`.
-- A etapa seguinte está preparada **só na máquina principal** (arquivos fora do git, nada aplicado) e aguarda o OK do PM. Não começar a PR de Contratos.
+- Migration `20261211130000`, **já aplicada em produção em 11/12**; teste manual do PM passou (janela master, entrada com código, admin da escola de testes).
+- Matriz em `supabase/tests/segundo_fator_cadastro_matrix.sql` (antes, depois e reversão, só na escola de testes); reversão em `docs/db/reversao_segundo_fator_suporte_e_cadastro.sql`, pela CLI (`db query --linked -f`), seguida de `migration repair --status reverted 20261211130000 --linked`.
+- Matrizes antigas rodadas de novo: só a `mfa_rls_matrix.sql` (G6b) mudou de expectativa. Na escola de testes não há mais conta financeira; as matrizes que escolhem personagens por consulta precisam de uma (nos ensaios, um admin vira financeiro dentro da transação, que é desfeita).
+- PR separada de front, sem merge: o master sem segundo fator vai direto à ativação (sem carência).
+- Não começar a PR de Contratos.
 
 ## 10/12: segundo fator nas ações administrativas sensíveis (#145, mergeada em 8ff719f, sem migration)
 
