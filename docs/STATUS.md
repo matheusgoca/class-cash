@@ -2,11 +2,16 @@
 
 **Atualizado em:** 2026-12-10 (`main` com os PRs #92 a #99, o #101, o #102, o #104, o #106, o #108, o #110, o #112, o #118, o #121, o #122, o #124 (PR 8), o #125 (PR 9a), o #127 e o #128 mergeados; `ci-baseline.json` é a fonte da linha de base: tsc 5, eslint 146, 1739 testes).
 
-## 10/12: segundo fator nas ações administrativas sensíveis (PR aberta, sem migration)
+## 10/12: onde paramos
+
+- #144 e #145 mergeadas; CI do push em `main` verde em `8ff719f`.
+- A etapa seguinte está preparada **só na máquina principal** (arquivos fora do git, nada aplicado) e aguarda o OK do PM. Não começar a PR de Contratos.
+
+## 10/12: segundo fator nas ações administrativas sensíveis (#145, mergeada em 8ff719f, sem migration)
 
 - Funções **já publicadas em produção em 10/12**: `reset-user-mfa` v15, `remove-user` v22, `invite-school-owner` v22, `invite-user` v27.
 - A regra vive em `supabase/functions/_shared/secondFactor.ts`; matriz em `_shared/secondFactorMatrix.test.ts`.
-- **Pendente:** teste manual (convidar e remover um e-mail de teste na escola de testes, com o segundo fator).
+- Teste manual do PM passou (convite e remoção na escola de testes, com o segundo fator).
 - Reversão: publicar de novo as quatro funções a partir de `30420a4`.
 
 ## 10/12: vínculo professor–turma grava a escola (#144, mergeada em 7f363a6)
