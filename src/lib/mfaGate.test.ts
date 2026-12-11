@@ -49,10 +49,31 @@ describe("resolveMfaGate", () => {
 
   it("master admin é exigido mesmo sem toggle de escola nenhum", () => {
     const m = { ...base, isMasterAdmin: true, isAdminOrOwner: false, schoolRequires2fa: false };
-    expect(resolveMfaGate({ ...m, graceUntil: new Date("2026-11-25T00:00:00Z") })).toBe("enroll_grace");
     expect(resolveMfaGate({ ...m, graceUntil: null })).toBe("enroll_blocked");
     expect(resolveMfaGate({ ...m, hasVerifiedFactor: true })).toBe("challenge");
     expect(resolveMfaGate({ ...m, hasVerifiedFactor: true, currentLevel: "aal2" })).toBe("ok");
+  });
+});
+
+describe("resolveMfaGate: master sem fator", () => {
+  const m = { ...base, isMasterAdmin: true, isAdminOrOwner: false };
+
+  it("não tem carência: vai direto à ativação, mesmo com uma carência registrada", () => {
+    const vigente = new Date("2026-11-25T00:00:00Z");
+    expect(resolveMfaGate({ ...m, graceUntil: vigente })).toBe("enroll_blocked");
+    expect(resolveMfaGate({ ...m, schoolRequires2fa: true, graceUntil: vigente })).toBe("enroll_blocked");
+  });
+
+  it("dono de escola que também é master segue a regra do master", () => {
+    expect(resolveMfaGate({ ...m, isAdminOrOwner: true, graceUntil: new Date("2026-11-25T00:00:00Z") })).toBe(
+      "enroll_blocked",
+    );
+  });
+
+  it("a carência das escolas continua valendo para quem não é master", () => {
+    expect(
+      resolveMfaGate({ ...base, schoolRequires2fa: true, graceUntil: new Date("2026-11-25T00:00:00Z") }),
+    ).toBe("enroll_grace");
   });
 });
 
